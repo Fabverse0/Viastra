@@ -1,13 +1,7 @@
 package areas
 
 import (
-	"encoding/json"
-	"errors"
-	"strings"
-	"unicode"
-	"unicode/utf8"
-
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 type areaError string
@@ -25,38 +19,20 @@ const (
 	ErrArchived      areaError = "area_archived"
 )
 
-// A field distinguishes omission from an explicit zero value and rejects null.
-type field[T any] struct {
-	value T
-	set   bool
-}
-
-func (f *field[T]) UnmarshalJSON(data []byte) error {
-	var value *T
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	if value == nil {
-		return errors.New("field must not be null")
-	}
-	*f = field[T]{value: *value, set: true}
-	return nil
-}
-
 type areaFields struct {
-	Name  field[string] `json:"name"`
-	Color field[string] `json:"color"`
-	Icon  field[string] `json:"icon"`
+	Name  request.Field[string] `json:"name"`
+	Color request.Field[string] `json:"color"`
+	Icon  request.Field[string] `json:"icon"`
 }
 
 type patchInput struct {
 	areaFields
-	Archived field[bool] `json:"archived"`
+	Archived request.Field[bool] `json:"archived"`
 }
 
 func validateDetails(name, color, icon string) (string, error) {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" || utf8.RuneCountInString(trimmed) > 50 || strings.ContainsFunc(name, unicode.IsControl) {
+	trimmed, ok := request.SingleLine(name, 50)
+	if !ok {
 		return "", errInvalidName
 	}
 	switch color {
@@ -70,13 +46,4 @@ func validateDetails(name, color, icon string) (string, error) {
 		return "", errInvalidIcon
 	}
 	return trimmed, nil
-}
-
-func parseID(raw string) (pgtype.UUID, bool) {
-	var id pgtype.UUID
-	if len(raw) != 36 || raw[8] != '-' || raw[13] != '-' || raw[18] != '-' || raw[23] != '-' {
-		return id, false
-	}
-	err := id.Scan(raw)
-	return id, err == nil && id.Valid
 }

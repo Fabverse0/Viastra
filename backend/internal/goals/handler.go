@@ -2,18 +2,16 @@ package goals
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 type Handler struct {
@@ -106,7 +104,7 @@ func (h *Handler) reorderMilestones(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		IDs []field[string] `json:"ids"`
+		IDs []request.Field[string] `json:"ids"`
 	}
 	if !readBody(w, r, &input) {
 		return
@@ -117,7 +115,7 @@ func (h *Handler) reorderMilestones(w http.ResponseWriter, r *http.Request) {
 	}
 	ids := make([]pgtype.UUID, 0, len(input.IDs))
 	for _, raw := range input.IDs {
-		id, ok := parseID(raw.value)
+		id, ok := request.ParseID(raw.Value)
 		if !ok {
 			h.writeError(w, r, errOrderOutdated)
 			return
@@ -132,7 +130,7 @@ func (h *Handler) reorderMilestones(w http.ResponseWriter, r *http.Request) {
 }
 
 func readRouteID(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
-	id, ok := parseID(chi.URLParam(r, "id"))
+	id, ok := request.ParseID(chi.URLParam(r, "id"))
 	if !ok {
 		httpserver.WriteError(w, r, http.StatusNotFound, string(errNotFound))
 	}
@@ -169,11 +167,5 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		httpserver.WriteError(w, r, http.StatusUnprocessableEntity, string(expected))
 		return
 	}
-	attrs := []any{"error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context())}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		attrs = append(attrs, "sqlstate", pgErr.Code)
-	}
-	h.logger.ErrorContext(r.Context(), "goals request failed", attrs...)
-	httpserver.WriteError(w, r, http.StatusInternalServerError, "internal")
+	httpserver.WriteInternalError(w, r, h.logger, "goals request failed", err)
 }

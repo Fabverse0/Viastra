@@ -1,16 +1,14 @@
 package dailylog
 
 import (
-	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 const (
@@ -34,44 +32,15 @@ const (
 	errInvalidRange     logError = "invalid_range"
 )
 
-// A field distinguishes omission from an explicit zero value and rejects null.
-type field[T any] struct {
-	value T
-	set   bool
-}
-
-func (f *field[T]) UnmarshalJSON(data []byte) error {
-	var value *T
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	if value == nil {
-		return errors.New("field must not be null")
-	}
-	*f = field[T]{value: *value, set: true}
-	return nil
-}
-
-// A nullableField also accepts null, which clears the stored value.
-type nullableField[T any] struct {
-	value *T
-	set   bool
-}
-
-func (f *nullableField[T]) UnmarshalJSON(data []byte) error {
-	f.set = true
-	return json.Unmarshal(data, &f.value)
-}
-
 type patchInput struct {
-	Mood      nullableField[int16] `json:"mood"`
-	MoodTags  field[[]string]      `json:"moodTags"`
-	Note      field[string]        `json:"note"`
-	Gratitude field[string]        `json:"gratitude"`
+	Mood      request.Nullable[int16] `json:"mood"`
+	MoodTags  request.Field[[]string] `json:"moodTags"`
+	Note      request.Field[string]   `json:"note"`
+	Gratitude request.Field[string]   `json:"gratitude"`
 }
 
 func (in patchInput) empty() bool {
-	return !in.Mood.set && !in.MoodTags.set && !in.Note.set && !in.Gratitude.set
+	return !in.Mood.Set && !in.MoodTags.Set && !in.Note.Set && !in.Gratitude.Set
 }
 
 // params validates the sent fields. Unsent ones hold the values of a new row,
@@ -79,21 +48,21 @@ func (in patchInput) empty() bool {
 func (in patchInput) params() (dailylogdb.UpsertLogParams, error) {
 	params := dailylogdb.UpsertLogParams{
 		MoodTags:     []string{},
-		Note:         in.Note.value,
-		Gratitude:    in.Gratitude.value,
-		SetMood:      in.Mood.set,
-		SetMoodTags:  in.MoodTags.set,
-		SetNote:      in.Note.set,
-		SetGratitude: in.Gratitude.set,
+		Note:         in.Note.Value,
+		Gratitude:    in.Gratitude.Value,
+		SetMood:      in.Mood.Set,
+		SetMoodTags:  in.MoodTags.Set,
+		SetNote:      in.Note.Set,
+		SetGratitude: in.Gratitude.Set,
 	}
-	if mood := in.Mood.value; mood != nil {
+	if mood := in.Mood.Value; mood != nil {
 		if *mood < 1 || *mood > 5 {
 			return params, errInvalidMood
 		}
 		params.Mood = pgtype.Int2{Int16: *mood, Valid: true}
 	}
-	if in.MoodTags.set {
-		tags, err := cleanTags(in.MoodTags.value)
+	if in.MoodTags.Set {
+		tags, err := cleanTags(in.MoodTags.Value)
 		if err != nil {
 			return params, err
 		}
@@ -112,8 +81,8 @@ func (in patchInput) params() (dailylogdb.UpsertLogParams, error) {
 func cleanTags(raw []string) ([]string, error) {
 	tags := make([]string, 0, maxTags)
 	for _, value := range raw {
-		tag := strings.TrimSpace(value)
-		if tag == "" || utf8.RuneCountInString(tag) > maxTagLength || strings.ContainsFunc(value, unicode.IsControl) {
+		tag, ok := request.SingleLine(value, maxTagLength)
+		if !ok {
 			return nil, errInvalidMoodTags
 		}
 		if slices.ContainsFunc(tags, func(kept string) bool { return strings.EqualFold(kept, tag) }) {

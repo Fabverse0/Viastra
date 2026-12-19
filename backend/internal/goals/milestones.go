@@ -11,11 +11,11 @@ import (
 )
 
 func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUID, input milestoneFields) (Milestone, error) {
-	title, err := validateTitle(input.Title.value)
+	title, err := validateTitle(input.Title.Value)
 	if err != nil {
 		return Milestone{}, err
 	}
-	dueDate, err := input.DueDate.date()
+	dueDate, err := optionalDate(input.DueDate.Value)
 	if err != nil {
 		return Milestone{}, err
 	}
@@ -30,7 +30,7 @@ func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUI
 			return err
 		}
 		row, err = q.CreateMilestone(ctx, goalsdb.CreateMilestoneParams{
-			UserID: userID, GoalID: goalID, Title: title, DueDate: dueDate, Celebrate: input.Celebrate.value, Position: position,
+			UserID: userID, GoalID: goalID, Title: title, DueDate: dueDate, Celebrate: input.Celebrate.Value, Position: position,
 		})
 		return err
 	})
@@ -38,14 +38,14 @@ func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUI
 }
 
 func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, input milestonePatch) (Milestone, error) {
-	if input.Title.set {
-		title, err := validateTitle(input.Title.value)
+	if input.Title.Set {
+		title, err := validateTitle(input.Title.Value)
 		if err != nil {
 			return Milestone{}, err
 		}
-		input.Title.value = title
+		input.Title.Value = title
 	}
-	dueDate, err := input.DueDate.date()
+	dueDate, err := optionalDate(input.DueDate.Value)
 	if err != nil {
 		return Milestone{}, err
 	}
@@ -60,11 +60,11 @@ func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, in
 			return err
 		}
 		update := goalsdb.UpdateMilestoneParams{
-			UserID: userID, ID: id, Title: input.Title.or(current.Title), DueDate: current.DueDate,
-			Celebrate: input.Celebrate.or(current.Celebrate), Position: current.Position,
-			Completed: input.Completed.or(current.CompletedAt.Valid), Archived: input.Archived.or(current.ArchivedAt.Valid),
+			UserID: userID, ID: id, Title: input.Title.Or(current.Title), DueDate: current.DueDate,
+			Celebrate: input.Celebrate.Or(current.Celebrate), Position: current.Position,
+			Completed: input.Completed.Or(current.CompletedAt.Valid), Archived: input.Archived.Or(current.ArchivedAt.Valid),
 		}
-		if input.DueDate.set {
+		if input.DueDate.Set {
 			update.DueDate = dueDate
 		}
 		if current.ArchivedAt.Valid && !update.Archived {

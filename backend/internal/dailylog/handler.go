@@ -2,14 +2,11 @@ package dailylog
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -105,11 +102,5 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, action stri
 		httpserver.WriteError(w, r, http.StatusUnprocessableEntity, string(refused))
 		return
 	}
-	// Database messages can contain what the user wrote and connection details.
-	attrs := []any{"error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context())}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-		attrs = append(attrs, "sqlstate", pgErr.Code)
-	}
-	h.logger.ErrorContext(r.Context(), action, attrs...)
-	httpserver.WriteError(w, r, http.StatusInternalServerError, "internal")
+	httpserver.WriteInternalError(w, r, h.logger, action, err)
 }

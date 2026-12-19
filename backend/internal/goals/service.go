@@ -90,11 +90,11 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input goalFiel
 	switch {
 	case !fields.areaID.Valid:
 		return Goal{}, errInvalidArea
-	case !input.Title.set:
+	case !input.Title.Set:
 		return Goal{}, errInvalidTitle
 	case !fields.startDate.Valid || !fields.endDate.Valid:
 		return Goal{}, errInvalidDate
-	case !input.ProgressType.set:
+	case !input.ProgressType.Set:
 		return Goal{}, errInvalidType
 	}
 	var row goalsdb.Goal
@@ -103,9 +103,9 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input goalFiel
 			return err
 		}
 		row, err = goalsdb.New(tx).CreateGoal(ctx, goalsdb.CreateGoalParams{
-			UserID: userID, AreaID: fields.areaID, Title: fields.Title.value, Description: fields.Description.value,
-			StartDate: fields.startDate, EndDate: fields.endDate, ProgressType: fields.ProgressType.value,
-			ManualProgress: fields.ManualProgress.value,
+			UserID: userID, AreaID: fields.areaID, Title: fields.Title.Value, Description: fields.Description.Value,
+			StartDate: fields.startDate, EndDate: fields.endDate, ProgressType: fields.ProgressType.Value,
+			ManualProgress: fields.ManualProgress.Value,
 		})
 		return err
 	})
@@ -117,7 +117,7 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 	if err != nil {
 		return Goal{}, err
 	}
-	if input.Status.set && !validStatus(input.Status.value) {
+	if input.Status.Set && !validStatus(input.Status.Value) {
 		return Goal{}, errInvalidStatus
 	}
 	var goal Goal
@@ -159,11 +159,11 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 func goalUpdate(current goalsdb.Goal, fields parsedGoalFields, input goalPatch) goalsdb.UpdateGoalParams {
 	update := goalsdb.UpdateGoalParams{
 		UserID: current.UserID, ID: current.ID, AreaID: current.AreaID,
-		Title: fields.Title.or(current.Title), Description: fields.Description.or(current.Description),
-		StartDate: current.StartDate, EndDate: current.EndDate, Status: input.Status.or(current.Status),
-		ProgressType:   fields.ProgressType.or(current.ProgressType),
-		ManualProgress: fields.ManualProgress.or(current.ManualProgress),
-		Archived:       input.Archived.or(current.ArchivedAt.Valid),
+		Title: fields.Title.Or(current.Title), Description: fields.Description.Or(current.Description),
+		StartDate: current.StartDate, EndDate: current.EndDate, Status: input.Status.Or(current.Status),
+		ProgressType:   fields.ProgressType.Or(current.ProgressType),
+		ManualProgress: fields.ManualProgress.Or(current.ManualProgress),
+		Archived:       input.Archived.Or(current.ArchivedAt.Valid),
 	}
 	if fields.areaID.Valid {
 		update.AreaID = fields.areaID

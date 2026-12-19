@@ -105,21 +105,21 @@ func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (Note, error)
 }
 
 func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFields) (Note, error) {
-	title, err := validateTitle(input.Title.value)
+	title, err := validateTitle(input.Title.Value)
 	if err != nil {
 		return Note{}, err
 	}
-	if err := validateBody(input.Body.value); err != nil {
+	if err := validateBody(input.Body.Value); err != nil {
 		return Note{}, err
 	}
 	frontmatter := []byte("{}")
-	if input.Frontmatter.set {
-		if frontmatter, err = validateFrontmatter(input.Frontmatter.value); err != nil {
+	if input.Frontmatter.Set {
+		if frontmatter, err = validateFrontmatter(input.Frontmatter.Value); err != nil {
 			return Note{}, err
 		}
 	}
 	row, err := s.queries.CreateNote(ctx, notesdb.CreateNoteParams{
-		UserID: userID, Title: title, Body: input.Body.value, Frontmatter: frontmatter,
+		UserID: userID, Title: title, Body: input.Body.Value, Frontmatter: frontmatter,
 	})
 	if err != nil {
 		return Note{}, err
@@ -128,33 +128,33 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFiel
 }
 
 func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patchInput) (Note, error) {
-	if !input.Title.set && !input.Body.set && !input.Frontmatter.set && !input.Archived.set {
+	if !input.Title.Set && !input.Body.Set && !input.Frontmatter.Set && !input.Archived.Set {
 		return s.get(ctx, userID, id)
 	}
 	// Fields that were not sent stay null, and the query keeps their stored value.
 	params := notesdb.UpdateNoteParams{UserID: userID, ID: id}
-	if input.Title.set {
-		title, err := validateTitle(input.Title.value)
+	if input.Title.Set {
+		title, err := validateTitle(input.Title.Value)
 		if err != nil {
 			return Note{}, err
 		}
 		params.Title = pgtype.Text{String: title, Valid: true}
 	}
-	if input.Body.set {
-		if err := validateBody(input.Body.value); err != nil {
+	if input.Body.Set {
+		if err := validateBody(input.Body.Value); err != nil {
 			return Note{}, err
 		}
-		params.Body = pgtype.Text{String: input.Body.value, Valid: true}
+		params.Body = pgtype.Text{String: input.Body.Value, Valid: true}
 	}
-	if input.Frontmatter.set {
-		frontmatter, err := validateFrontmatter(input.Frontmatter.value)
+	if input.Frontmatter.Set {
+		frontmatter, err := validateFrontmatter(input.Frontmatter.Value)
 		if err != nil {
 			return Note{}, err
 		}
 		params.Frontmatter = frontmatter
 	}
-	if input.Archived.set {
-		params.Archived = pgtype.Bool{Bool: input.Archived.value, Valid: true}
+	if input.Archived.Set {
+		params.Archived = pgtype.Bool{Bool: input.Archived.Value, Valid: true}
 	}
 
 	row, err := s.queries.UpdateNote(ctx, params)

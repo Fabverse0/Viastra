@@ -1,8 +1,6 @@
 package goals
 
 import (
-	"encoding/json"
-	"errors"
 	"net/url"
 	"strings"
 	"time"
@@ -11,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 type goalError string
@@ -31,61 +30,27 @@ const (
 	errInvalidArchive goalError = "invalid_archived"
 )
 
-type field[T any] struct {
-	value T
-	set   bool
-}
-
-func (f *field[T]) UnmarshalJSON(data []byte) error {
-	var value *T
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	if value == nil {
-		return errors.New("field must not be null")
-	}
-	*f = field[T]{value: *value, set: true}
-	return nil
-}
-
-func (f field[T]) or(current T) T {
-	if f.set {
-		return f.value
-	}
-	return current
-}
-
-type dueDateField struct {
-	value *string
-	set   bool
-}
-
-func (f *dueDateField) UnmarshalJSON(data []byte) error {
-	f.set = true
-	return json.Unmarshal(data, &f.value)
-}
-
-func (f dueDateField) date() (pgtype.Date, error) {
-	if f.value == nil {
+func optionalDate(raw *string) (pgtype.Date, error) {
+	if raw == nil {
 		return pgtype.Date{}, nil
 	}
-	return parseDate(*f.value)
+	return parseDate(*raw)
 }
 
 type goalFields struct {
-	AreaID         field[string] `json:"areaId"`
-	Title          field[string] `json:"title"`
-	Description    field[string] `json:"description"`
-	StartDate      field[string] `json:"startDate"`
-	EndDate        field[string] `json:"endDate"`
-	ProgressType   field[string] `json:"progressType"`
-	ManualProgress field[int16]  `json:"manualProgress"`
+	AreaID         request.Field[string] `json:"areaId"`
+	Title          request.Field[string] `json:"title"`
+	Description    request.Field[string] `json:"description"`
+	StartDate      request.Field[string] `json:"startDate"`
+	EndDate        request.Field[string] `json:"endDate"`
+	ProgressType   request.Field[string] `json:"progressType"`
+	ManualProgress request.Field[int16]  `json:"manualProgress"`
 }
 
 type goalPatch struct {
 	goalFields
-	Status   field[string] `json:"status"`
-	Archived field[bool]   `json:"archived"`
+	Status   request.Field[string] `json:"status"`
+	Archived request.Field[bool]   `json:"archived"`
 }
 
 type parsedGoalFields struct {
@@ -97,32 +62,32 @@ type parsedGoalFields struct {
 
 func (f goalFields) parse() (parsedGoalFields, error) {
 	parsed := parsedGoalFields{goalFields: f}
-	if f.AreaID.set {
+	if f.AreaID.Set {
 		var ok bool
-		parsed.areaID, ok = parseID(f.AreaID.value)
+		parsed.areaID, ok = request.ParseID(f.AreaID.Value)
 		if !ok {
 			return parsedGoalFields{}, errInvalidArea
 		}
 	}
-	if f.Title.set {
-		title, err := validateTitle(f.Title.value)
+	if f.Title.Set {
+		title, err := validateTitle(f.Title.Value)
 		if err != nil {
 			return parsedGoalFields{}, err
 		}
-		parsed.Title.value = title
+		parsed.Title.Value = title
 	}
-	if utf8.RuneCountInString(f.Description.value) > 10000 || strings.ContainsRune(f.Description.value, 0) {
+	if utf8.RuneCountInString(f.Description.Value) > 10000 || strings.ContainsRune(f.Description.Value, 0) {
 		return parsedGoalFields{}, errInvalidDesc
 	}
 	var err error
-	if f.StartDate.set {
-		parsed.startDate, err = parseDate(f.StartDate.value)
+	if f.StartDate.Set {
+		parsed.startDate, err = parseDate(f.StartDate.Value)
 		if err != nil {
 			return parsedGoalFields{}, err
 		}
 	}
-	if f.EndDate.set {
-		parsed.endDate, err = parseDate(f.EndDate.value)
+	if f.EndDate.Set {
+		parsed.endDate, err = parseDate(f.EndDate.Value)
 		if err != nil {
 			return parsedGoalFields{}, err
 		}
@@ -130,30 +95,30 @@ func (f goalFields) parse() (parsedGoalFields, error) {
 	if err := validateRange(parsed.startDate, parsed.endDate); err != nil {
 		return parsedGoalFields{}, err
 	}
-	if f.ProgressType.set && f.ProgressType.value != "auto" && f.ProgressType.value != "manual" {
+	if f.ProgressType.Set && f.ProgressType.Value != "auto" && f.ProgressType.Value != "manual" {
 		return parsedGoalFields{}, errInvalidType
 	}
-	if f.ManualProgress.value < 0 || f.ManualProgress.value > 100 {
+	if f.ManualProgress.Value < 0 || f.ManualProgress.Value > 100 {
 		return parsedGoalFields{}, errInvalidManual
 	}
 	return parsed, nil
 }
 
 type milestoneFields struct {
-	Title     field[string] `json:"title"`
-	DueDate   dueDateField  `json:"dueDate"`
-	Celebrate field[bool]   `json:"celebrate"`
+	Title     request.Field[string]    `json:"title"`
+	DueDate   request.Nullable[string] `json:"dueDate"`
+	Celebrate request.Field[bool]      `json:"celebrate"`
 }
 
 type milestonePatch struct {
 	milestoneFields
-	Completed field[bool] `json:"completed"`
-	Archived  field[bool] `json:"archived"`
+	Completed request.Field[bool] `json:"completed"`
+	Archived  request.Field[bool] `json:"archived"`
 }
 
 func validateTitle(title string) (string, error) {
-	title = strings.TrimSpace(title)
-	if title == "" || utf8.RuneCountInString(title) > 200 || strings.ContainsRune(title, 0) {
+	title, ok := request.SingleLine(title, 200)
+	if !ok {
 		return "", errInvalidTitle
 	}
 	return title, nil
@@ -187,19 +152,10 @@ func openStatus(status string) bool {
 	return status == "active" || status == "paused"
 }
 
-func parseID(raw string) (pgtype.UUID, bool) {
-	var id pgtype.UUID
-	if len(raw) != 36 || raw[8] != '-' || raw[13] != '-' || raw[18] != '-' || raw[23] != '-' {
-		return id, false
-	}
-	err := id.Scan(raw)
-	return id, err == nil && id.Valid
-}
-
 func listParams(userID pgtype.UUID, query url.Values) (goalsdb.ListGoalsParams, error) {
 	params := goalsdb.ListGoalsParams{UserID: userID}
 	if raw := query.Get("areaId"); raw != "" {
-		id, ok := parseID(raw)
+		id, ok := request.ParseID(raw)
 		if !ok {
 			return params, errInvalidArea
 		}
