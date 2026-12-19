@@ -195,6 +195,9 @@ func TestGoalAndMilestoneLifecycle(t *testing.T) {
 	detail := a.detail(t, token, path)
 	wantMilestoneOrder(t, detail, two.ID, one.ID, three.ID)
 	wantProgress(t, detail.Goal, 100)
+	// The list and PATCH load milestones with a different query than the detail.
+	wantProgress(t, a.list(t, token, "")[0], 100)
+	wantProgress(t, a.patchGoal(t, token, path, `{}`), 100)
 	if detail.Status != "active" || detail.CompletedAt != nil {
 		t.Fatalf("progress changed the goal status: %+v", detail.Goal)
 	}
