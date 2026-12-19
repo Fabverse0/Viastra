@@ -2,7 +2,6 @@ package httpserver
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
@@ -39,11 +38,6 @@ func healthHandler(logger *slog.Logger, db Pinger) http.HandlerFunc {
 			body = healthResponse{Status: "degraded", Database: "unavailable"}
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(code)
-		if err := json.NewEncoder(w).Encode(body); err != nil {
-			logger.WarnContext(r.Context(), "health check: write response", "error", err)
-		}
+		WriteJSON(w, r, code, body)
 	}
 }

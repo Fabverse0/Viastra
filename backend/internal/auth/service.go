@@ -1,0 +1,144 @@
+// Package auth signs people in with Google and manages their sessions.
+// It owns the users and sessions tables.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/auth/authdb"
+)
+
+const (
+	sessionLifetime = 30 * 24 * time.Hour
+	// Extending at most once a day avoids a database write on every request.
+	sessionExtendAfter = 24 * time.Hour
+)
+
+var (
+	// ErrNotAllowed means the account is archived or not on the allow list.
+	ErrNotAllowed = errors.New("account is not allowed to sign in")
+	// ErrNoSession means the session is missing, expired or revoked.
+	ErrNoSession = errors.New("no active session")
+)
+
+// User is the signed-in person, as seen by other modules.
+type User struct {
+	ID       pgtype.UUID `json:"id"`
+	Email    string      `json:"email"`
+	Name     string      `json:"name"`
+	TimeZone string      `json:"timeZone"`
+	Locale   string      `json:"locale"`
+}
+
+type Service struct {
+	queries       *authdb.Queries
+	allowedEmails []string
+}
+
+// NewService expects allowedEmails in lower case.
+func NewService(db authdb.DBTX, allowedEmails []string) *Service {
+	return &Service{queries: authdb.New(db), allowedEmails: allowedEmails}
+}
+
+// SignIn creates or updates the user and returns a new session token.
+func (s *Service) SignIn(ctx context.Context, identity Identity) (string, error) {
+	if !s.allowed(identity.Email) {
+		return "", ErrNotAllowed
+	}
+	user, err := s.queries.UpsertUser(ctx, authdb.UpsertUserParams{
+		GoogleID: identity.GoogleID,
+		Email:    identity.Email,
+		Name:     identity.Name,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotAllowed
+	}
+	if err != nil {
+		return "", fmt.Errorf("save user: %w", err)
+	}
+
+	token := rand.Text()
+	err = s.queries.CreateSession(ctx, authdb.CreateSessionParams{
+		UserID:    user.ID,
+		TokenHash: hashToken(token),
+		ExpiresAt: newExpiry(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("create session: %w", err)
+	}
+	return token, nil
+}
+
+// Authenticate returns the owner of a session token. extended reports whether
+// the session was prolonged, in which case the cookie needs a new lifetime too.
+func (s *Service) Authenticate(ctx context.Context, token string) (user User, extended bool, err error) {
+	row, err := s.queries.GetActiveSession(ctx, hashToken(token))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, false, ErrNoSession
+	}
+	if err != nil {
+		return User{}, false, fmt.Errorf("get session: %w", err)
+	}
+	// Removing an email from the list also ends that person's existing sessions.
+	if !s.allowed(row.User.Email) {
+		return User{}, false, ErrNoSession
+	}
+
+	if time.Until(row.ExpiresAt.Time) < sessionLifetime-sessionExtendAfter {
+		err := s.queries.ExtendSession(ctx, authdb.ExtendSessionParams{
+			ID:        row.SessionID,
+			UserID:    row.User.ID,
+			ExpiresAt: newExpiry(),
+		})
+		if err != nil {
+			return User{}, false, fmt.Errorf("extend session: %w", err)
+		}
+		extended = true
+	}
+
+	return User{
+		ID:       row.User.ID,
+		Email:    row.User.Email,
+		Name:     row.User.Name,
+		TimeZone: row.User.TimeZone,
+		Locale:   row.User.Locale,
+	}, extended, nil
+}
+
+func (s *Service) SignOut(ctx context.Context, token string) error {
+	if err := s.queries.RevokeSession(ctx, hashToken(token)); err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) SignOutEverywhere(ctx context.Context, userID pgtype.UUID) error {
+	if err := s.queries.RevokeUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) allowed(email string) bool {
+	return slices.Contains(s.allowedEmails, strings.ToLower(email))
+}
+
+// hashToken can be a plain hash because tokens are long and random, unlike passwords.
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func newExpiry() pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: time.Now().Add(sessionLifetime), Valid: true}
+}

@@ -7,19 +7,28 @@ package authdb
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getUserByID = `-- name: GetUserByID :one
-SELECT id, google_id, email, name, time_zone, locale, created_at, updated_at, archived_at
-FROM users
-WHERE id = $1
-  AND archived_at IS NULL
+const upsertUser = `-- name: UpsertUser :one
+INSERT INTO users (google_id, email, name)
+VALUES ($1, $2, $3)
+ON CONFLICT (google_id) DO UPDATE
+SET email = excluded.email,
+    name = excluded.name,
+    updated_at = now()
+WHERE users.archived_at IS NULL
+RETURNING id, google_id, email, name, time_zone, locale, created_at, updated_at, archived_at
 `
 
-func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByID, id)
+type UpsertUserParams struct {
+	GoogleID string
+	Email    string
+	Name     string
+}
+
+// Returns no row when the account is archived.
+func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, upsertUser, arg.GoogleID, arg.Email, arg.Name)
 	var i User
 	err := row.Scan(
 		&i.ID,
