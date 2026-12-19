@@ -118,6 +118,18 @@ Claude Code dan Codex boleh bekerja bersama. Agent yang berbicara dengan penggun
 - Pembagiannya ditulis di rencana: siapa mengerjakan apa dan file mana yang disentuh. Setelah pengguna setuju, agent utama boleh langsung membagi tugas.
 - Agent tambahan yang bekerja bersamaan maksimal 3 dari Claude Code dan 3 dari Codex. Itu batas atas, bukan target, supaya kuota tidak cepat habis.
 
+**Memilih model**
+- Pakai model termurah yang cukup untuk tugasnya, dan sebutkan modelnya ke pengguna.
+
+| Tingkat tugas | Contoh | Codex | Claude Code |
+| --- | --- | --- | --- |
+| Ringan | terjemahan, dokumentasi, perbaikan kecil | Terra | Haiku atau Sonnet |
+| Sedang | satu modul biasa | Sol | Sonnet |
+| Berat | tugas berulang, keamanan, bug yang sulit | Sol dengan effort lebih tinggi | Opus |
+
+- Astra hanya dipakai kalau pengguna memintanya.
+- Tugas yang sangat kecil dikerjakan agent utama sendiri.
+
 **Supaya tidak bentrok**
 - Agent yang menulis kode bersamaan memakai worktree dan branch masing-masing. Satu file hanya dipegang satu agent.
 - Migration, `go.mod`, `package.json`, dan file terjemahan hanya diubah satu agent pada satu waktu.
