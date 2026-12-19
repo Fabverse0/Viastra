@@ -58,6 +58,17 @@ http://localhost:5173/api/auth/google/callback
 
 Isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` di `.env` dari client itu, lalu isi `ALLOWED_EMAILS` dengan alamat Google yang boleh masuk.
 
+Di Windows, nyalakan semuanya dengan satu perintah:
+
+```powershell
+.\dev.ps1
+```
+
+Skrip ini menyalakan database, menjalankan migration, lalu menjalankan backend dan frontend. Tekan `Ctrl+C` untuk menghentikan backend dan frontend. Database tetap menyala sampai `docker compose stop` dijalankan.
+
+<details>
+<summary>Menjalankan satu per satu (macOS dan Linux)</summary>
+
 Nyalakan database dan jalankan migration:
 
 ```sh
@@ -79,6 +90,8 @@ cd frontend
 npm ci
 npm run dev
 ```
+
+</details>
 
 Buka <http://localhost:5173>. Setelah masuk dengan Google, halamannya menampilkan status **ok** kalau backend dan database sudah tersambung.
 
