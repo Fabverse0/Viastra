@@ -79,6 +79,23 @@ func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]DailyLog,
 	return items, nil
 }
 
+const lockMood = `-- name: LockMood :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'dailylog:mood:' || $1::uuid::text || ':' ||
+    ($2::date - DATE '2000-01-01')::text, 0
+))
+`
+
+type LockMoodParams struct {
+	UserID  pgtype.UUID
+	LogDate pgtype.Date
+}
+
+func (q *Queries) LockMood(ctx context.Context, arg LockMoodParams) error {
+	_, err := q.db.Exec(ctx, lockMood, arg.UserID, arg.LogDate)
+	return err
+}
+
 const upsertLog = `-- name: UpsertLog :one
 INSERT INTO daily_logs (user_id, log_date, mood, mood_tags, note, gratitude)
 VALUES (

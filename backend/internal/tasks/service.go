@@ -16,6 +16,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
+	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
 type Service struct {
@@ -78,7 +79,10 @@ func (s *Service) create(ctx context.Context, user auth.User, in taskFields) (ta
 			DueDate: fields.DueDate, RecurrenceRule: fields.RecurrenceRule, RecurrenceStart: fields.RecurrenceStart,
 			CompletedAt: fields.CompletedAt,
 		})
-		return err
+		if err != nil || !row.CompletedAt.Valid {
+			return err
+		}
+		return appendCompletion(ctx, tx, row, pgtype.Date{}, true)
 	})
 	return taskFromRow(row), err
 }
@@ -122,9 +126,22 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in 
 			DueDate: row.DueDate, RecurrenceRule: row.RecurrenceRule, RecurrenceStart: row.RecurrenceStart,
 			CompletedAt: row.CompletedAt, Archived: archived,
 		})
-		return err
+		if err != nil || current.CompletedAt.Valid == row.CompletedAt.Valid {
+			return err
+		}
+		return appendCompletion(ctx, tx, row, pgtype.Date{}, row.CompletedAt.Valid)
 	})
 	return taskFromRow(row), err
+}
+
+func appendCompletion(ctx context.Context, tx pgx.Tx, task tasksdb.Task, date pgtype.Date, completed bool) error {
+	kind := timeline.TaskReopened
+	if completed {
+		kind = timeline.TaskCompleted
+	}
+	return timeline.Append(ctx, tx, task.UserID, timeline.Event{
+		Type: kind, EntityID: task.ID, EntityDate: date, Title: task.Title,
+	})
 }
 
 func (s *Service) checkLink(ctx context.Context, tx pgx.Tx, row tasksdb.Task) error {

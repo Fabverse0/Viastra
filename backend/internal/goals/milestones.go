@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
+	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
 const (
@@ -91,7 +92,14 @@ func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, in
 			}
 		}
 		row, err = q.UpdateMilestone(ctx, update)
-		return err
+		if err != nil || current.CompletedAt.Valid == row.CompletedAt.Valid {
+			return err
+		}
+		kind := timeline.MilestoneReopened
+		if row.CompletedAt.Valid {
+			kind = timeline.MilestoneCompleted
+		}
+		return timeline.Append(ctx, tx, userID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
 	})
 	return milestoneFromRow(row), err
 }
