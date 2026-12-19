@@ -408,3 +408,6 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-19 | goose dan Paraglide resmi dipakai. PostgreSQL memakai versi 19, yang juga didukung Neon. Port lokal: 5434 untuk database, 8081 untuk backend. |
 | 2026-12-19 | Frontend dan API memakai satu alamat, dengan API di bawah `/api`. Login Google memakai sesi di database selama 30 hari dan dibatasi lewat `ALLOWED_EMAILS`. Lihat ADR 0003. |
 | 2026-12-20 | Claude Code dan Codex boleh berbagi tugas dengan worktree terpisah, dan saling me-review kode. Plugin superpowers tidak dipakai, hanya dua kebiasaannya yang diambil: test lebih dulu untuk logika inti, dan review sebelum merge. |
+| 2026-12-20 | Tujuh area bawaan dibuat saat daftar area pertama kali dibuka, memakai bahasa pengguna. "Organisasi" memakai nama umum. Area tidak bisa diarsipkan selama masih punya goal aktif atau ditunda (dipasang bersama modul goal). |
+| 2026-12-20 | Status goal: aktif, ditunda, selesai, dibatalkan. Pengguna sendiri yang menandai goal selesai, dan aplikasi hanya menawarkan saat progresnya 100%. |
+| 2026-12-20 | Agent tambahan memakai model termurah yang cukup untuk tugasnya. Rinciannya di `AGENTS.md`. |

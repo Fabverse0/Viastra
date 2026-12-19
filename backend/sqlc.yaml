@@ -11,3 +11,13 @@ sql:
         out: internal/auth/authdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: areas
+    engine: postgresql
+    schema: migrations
+    queries: queries/areas
+    gen:
+      go:
+        package: areasdb
+        out: internal/areas/areasdb
+        sql_package: pgx/v5
+        omit_unused_structs: true

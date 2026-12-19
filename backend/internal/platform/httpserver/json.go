@@ -1,10 +1,29 @@
 package httpserver
 
 import (
+	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 )
+
+const maxJSONBody = 64 * 1024
+
+// ReadJSON reads one JSON object with no unknown fields or trailing data.
+func ReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	if err != nil {
+		return err
+	}
+	body = bytes.TrimLeft(body, " \t\r\n")
+	if len(body) == 0 || body[0] != '{' {
+		return errors.New("expected a JSON object")
+	}
+	return jsonv2.Unmarshal(body, dst, jsonv2.RejectUnknownMembers(true))
+}
 
 // WriteJSON sends body as JSON. Responses hold personal data, so they are never cached.
 func WriteJSON(w http.ResponseWriter, r *http.Request, code int, body any) {
