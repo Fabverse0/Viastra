@@ -1,0 +1,7 @@
+{
+  "enabledPlugins": {
+    "qt-development-skills@anthropic-plugin-directory": true,
+    "antislop@anti-slop": true,
+    "svelte@svelte": true
+  }
+}
