@@ -16,6 +16,15 @@ ORDER BY created_at DESC, id DESC;
 -- name: GetGoal :one
 SELECT * FROM goals WHERE user_id = $1 AND id = $2;
 
+-- name: GoalTitleExists :one
+-- Archived goals count too, so importing again never brings back a copy.
+SELECT EXISTS (
+    SELECT 1 FROM goals
+    WHERE user_id = sqlc.arg(user_id) AND area_id = sqlc.arg(area_id)
+      AND lower(title) = lower(sqlc.arg(title)::text)
+      AND start_date BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
+);
+
 -- name: CreateGoal :one
 INSERT INTO goals (user_id, area_id, title, description, start_date, end_date, progress_type, manual_progress)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

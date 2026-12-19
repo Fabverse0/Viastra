@@ -48,6 +48,36 @@ func (q *Queries) CreateArea(ctx context.Context, arg CreateAreaParams) (Area, e
 	return i, err
 }
 
+const findByName = `-- name: FindByName :one
+SELECT id, user_id, name, color, icon, position, created_at, updated_at, archived_at FROM areas
+WHERE user_id = $1 AND lower(name) = lower($2::text)
+ORDER BY (archived_at IS NOT NULL), position, id
+LIMIT 1
+`
+
+type FindByNameParams struct {
+	UserID pgtype.UUID
+	Name   string
+}
+
+// Compares names as areas_active_name_idx does. An active area wins over archived ones.
+func (q *Queries) FindByName(ctx context.Context, arg FindByNameParams) (Area, error) {
+	row := q.db.QueryRow(ctx, findByName, arg.UserID, arg.Name)
+	var i Area
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Color,
+		&i.Icon,
+		&i.Position,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+	)
+	return i, err
+}
+
 const getArea = `-- name: GetArea :one
 SELECT id, user_id, name, color, icon, position, created_at, updated_at, archived_at FROM areas WHERE user_id = $1 AND id = $2
 `

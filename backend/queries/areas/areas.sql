@@ -15,6 +15,13 @@ ORDER BY archived_at DESC, id DESC;
 -- name: GetArea :one
 SELECT * FROM areas WHERE user_id = $1 AND id = $2;
 
+-- name: FindByName :one
+-- Compares names as areas_active_name_idx does. An active area wins over archived ones.
+SELECT * FROM areas
+WHERE user_id = sqlc.arg(user_id) AND lower(name) = lower(sqlc.arg(name)::text)
+ORDER BY (archived_at IS NOT NULL), position, id
+LIMIT 1;
+
 -- name: NextPosition :one
 SELECT (COALESCE(max(position), 0) + 1)::integer FROM areas
 WHERE user_id = $1 AND archived_at IS NULL;

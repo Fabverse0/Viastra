@@ -415,3 +415,5 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Perhitungan RRULE dibuat sendiri di `internal/recurrence`, tanpa library. Lihat ADR 0002. |
 | 2026-12-20 | Progres goal otomatis adalah rata-rata milestone yang tidak diarsipkan, dibulatkan ke bawah. Goal tanpa milestone belum punya persentase. Lihat ADR 0004. |
 | 2026-12-20 | Aturan tugas: perubahan jadwal berulang berlaku mulai hari ini dan riwayat lama tetap tersimpan. Fokus hanya bisa diatur untuk hari ini dan besok. Tugas berulang yang terlewat tidak dihitung terlambat. Area boleh diarsipkan walaupun masih punya tugas. |
+| 2026-12-20 | Timeline menyimpan peristiwa lewat modul pemilik datanya dan hanya menampilkan status terakhir. Rinciannya di ADR 0005. |
+| 2026-12-20 | Impor goal punya mode pratinjau, dibatasi 500 goal dan milestone per file, dan tidak mengubah goal yang sudah ada. Goal bertipe `target` disimpan sebagai `manual` sampai Fase 2. |

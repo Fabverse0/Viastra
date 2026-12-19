@@ -52,14 +52,8 @@ func (s *Service) List(ctx context.Context, userID pgtype.UUID, locale string, a
 	// Only an empty list may need the defaults, so the usual read takes no lock.
 	if err == nil && !archived && len(rows) == 0 {
 		err = s.withLock(ctx, userID, func(q *areasdb.Queries) error {
-			exists, err := q.HasAreas(ctx, userID)
-			if err != nil {
+			if err := ensureDefaults(ctx, q, userID, locale); err != nil {
 				return err
-			}
-			if !exists {
-				if err := createDefaults(ctx, q, userID, locale); err != nil {
-					return err
-				}
 			}
 			rows, err = q.ListActive(ctx, userID)
 			return err
@@ -73,6 +67,15 @@ func (s *Service) List(ctx context.Context, userID pgtype.UUID, locale string, a
 		areas = append(areas, fromRow(row))
 	}
 	return areas, nil
+}
+
+// ensureDefaults gives a user who never had an area the default ones.
+func ensureDefaults(ctx context.Context, q *areasdb.Queries, userID pgtype.UUID, locale string) error {
+	exists, err := q.HasAreas(ctx, userID)
+	if err != nil || exists {
+		return err
+	}
+	return createDefaults(ctx, q, userID, locale)
 }
 
 func createDefaults(ctx context.Context, q *areasdb.Queries, userID pgtype.UUID, locale string) error {

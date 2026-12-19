@@ -25,7 +25,17 @@ Atribut ditulis tepat di bawah heading dalam bentuk `- nama: nilai`. Teks setela
 | `due` | Milestone | Tanggal `YYYY-MM-DD` |
 | `celebrate` | Milestone | `true` kalau layak dirayakan |
 
-Tipe `target` baru didukung di Fase 2, tapi sudah boleh ditulis dari sekarang.
+Tipe `target` baru didukung di Fase 2, tapi sudah boleh ditulis dari sekarang. Untuk sementara goal-nya diimpor sebagai `manual` dengan progres 0, dan targetnya disimpan sebagai baris terakhir deskripsi, misalnya `Target: 500 km`. `progress` boleh tidak ditulis, artinya `auto`.
+
+Aturan penulisan:
+
+- Atribut menempel tepat di bawah heading, tanpa baris kosong. Daftar setelah baris kosong atau setelah teks masuk ke deskripsi.
+- Semua goal berlaku dari 1 Januari sampai 31 Desember tahun `period`.
+- Teks di bawah area dan milestone tidak disimpan, hanya deskripsi goal.
+- Komentar Markdown (`<!-- ... -->`) yang dimulai di awal baris dilewati.
+- Satu file memuat paling banyak 500 goal dan milestone.
+- Kalau ada kesalahan, tidak ada satu pun yang diimpor.
+- Mengimpor ulang tidak menggandakan apa pun. Goal yang judulnya sudah ada di area dan tahun yang sama dilewati beserta milestone-nya, walaupun sudah diarsipkan. Perubahan pada goal itu tidak diterapkan.
 
 Importer melewati bagian "Cara mengisi", blok kode, dan area yang masih kosong.
 
