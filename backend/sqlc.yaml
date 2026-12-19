@@ -41,3 +41,13 @@ sql:
         out: internal/notes/notesdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: dailylog
+    engine: postgresql
+    schema: migrations
+    queries: queries/dailylog
+    gen:
+      go:
+        package: dailylogdb
+        out: internal/dailylog/dailylogdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
