@@ -126,8 +126,12 @@ func validateFocusTask(task tasksdb.Task, date time.Time, alreadyFocused bool) e
 	if task.ArchivedAt.Valid {
 		return errInvalidFocusTask
 	}
+	// A task that was completed or rescheduled after it was chosen may stay.
+	if alreadyFocused {
+		return nil
+	}
 	if !task.RecurrenceRule.Valid {
-		if task.CompletedAt.Valid && !alreadyFocused {
+		if task.CompletedAt.Valid {
 			return errInvalidFocusTask
 		}
 		return nil

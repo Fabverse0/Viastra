@@ -50,7 +50,10 @@ const (
 	errInvalidFocusDate  ValidationError = "invalid_focus_date"
 )
 
-var errNotFound = errors.New("not_found")
+var (
+	errNotFound     = errors.New("not_found")
+	errTaskArchived = errors.New("task_archived")
+)
 
 type taskFields struct {
 	Title           request.Field[string]    `json:"title"`
@@ -104,9 +107,11 @@ func taskText(title, notes string) (string, error) {
 	return trimmed, nil
 }
 
+// parseDate accepts the years 2000 to 2099. That refuses mistyped years and
+// keeps every rule with COUNT inside the recurrence package's search limit.
 func parseDate(raw string) (time.Time, bool) {
 	date, err := time.Parse(time.DateOnly, raw)
-	return date, err == nil && date.Year() > 0
+	return date, err == nil && date.Year() >= 2000 && date.Year() < 2100
 }
 
 func pgDate(date time.Time) pgtype.Date {

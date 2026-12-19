@@ -139,7 +139,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	switch {
 	case errors.Is(err, errNotFound), errors.Is(err, areas.ErrNotFound), errors.Is(err, goals.ErrMilestoneNotFound):
 		httpserver.WriteError(w, r, http.StatusNotFound, "not_found")
-	case errors.Is(err, areas.ErrArchived), errors.Is(err, goals.ErrMilestoneArchived):
+	case errors.Is(err, areas.ErrArchived), errors.Is(err, goals.ErrMilestoneArchived), errors.Is(err, errTaskArchived):
 		httpserver.WriteError(w, r, http.StatusConflict, err.Error())
 	default:
 		if invalid, ok := errors.AsType[ValidationError](err); ok {

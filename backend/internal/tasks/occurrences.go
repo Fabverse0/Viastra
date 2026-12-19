@@ -69,6 +69,9 @@ func (s *Service) setOccurrence(ctx context.Context, user auth.User, id pgtype.U
 		if err != nil {
 			return err
 		}
+		if task.ArchivedAt.Valid {
+			return errTaskArchived
+		}
 		dateParam := pgDate(date)
 		row, err := q.GetOccurrence(ctx, tasksdb.GetOccurrenceParams{UserID: user.ID, TaskID: id, OccurrenceDate: dateParam})
 		switch {

@@ -25,6 +25,8 @@ CREATE TABLE tasks (
     CHECK (recurrence_rule IS NULL OR (due_date IS NULL AND completed_at IS NULL))
 );
 
+CREATE INDEX tasks_user_updated_idx ON tasks (user_id, updated_at DESC, id DESC);
+CREATE INDEX tasks_user_area_idx ON tasks (user_id, area_id);
 CREATE INDEX tasks_user_due_idx ON tasks (user_id, due_date);
 CREATE INDEX tasks_user_completed_idx ON tasks (user_id, completed_at);
 CREATE INDEX tasks_user_milestone_idx ON tasks (user_id, milestone_id);

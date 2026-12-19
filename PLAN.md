@@ -414,3 +414,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Tujuh skill desain dari `emilkowalski/skills` disimpan di repo supaya semua agent memakainya. `DESIGN.md` menjadi penentu kalau sarannya bertentangan. |
 | 2026-12-20 | Perhitungan RRULE dibuat sendiri di `internal/recurrence`, tanpa library. Lihat ADR 0002. |
 | 2026-12-20 | Progres goal otomatis adalah rata-rata milestone yang tidak diarsipkan, dibulatkan ke bawah. Goal tanpa milestone belum punya persentase. Lihat ADR 0004. |
+| 2026-12-20 | Aturan tugas: perubahan jadwal berulang berlaku mulai hari ini dan riwayat lama tetap tersimpan. Fokus hanya bisa diatur untuk hari ini dan besok. Tugas berulang yang terlewat tidak dihitung terlambat. Area boleh diarsipkan walaupun masih punya tugas. |
