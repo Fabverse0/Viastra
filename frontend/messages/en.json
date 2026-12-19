@@ -1,0 +1,15 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"app_name": "Viastra",
+	"page_title": "Backend status | Viastra",
+	"status_heading": "Backend status",
+	"status_loading": "Checking the backend.",
+	"status_ok": "ok",
+	"status_ok_detail": "The backend and database are connected.",
+	"status_degraded": "degraded",
+	"status_degraded_detail": "The backend is running but cannot reach the database. Check that the PostgreSQL container is up.",
+	"status_unreachable": "unreachable",
+	"status_unreachable_detail": "The backend is not responding. Check that the server has been started.",
+	"check_again": "Check again",
+	"switch_language": "Ganti ke Bahasa Indonesia"
+}
