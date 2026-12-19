@@ -13,6 +13,8 @@ import (
 	"time"
 	_ "time/tzdata" // Users' time zones must load without system zone files.
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -24,6 +26,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
+	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
 const shutdownTimeout = 10 * time.Second
@@ -76,6 +79,10 @@ func run() error {
 	})
 	inbox.NewHandler(inboxService, logger).Register(router, authHandler.RequireUser)
 	dailylog.NewHandler(dailylog.NewService(pool, time.Now), logger).Register(router, authHandler.RequireUser)
+	timeline.NewHandler(timeline.NewService(pool), logger).Register(router, authHandler.RequireUser, func(ctx context.Context) (pgtype.UUID, string) {
+		user := auth.CurrentUser(ctx)
+		return user.ID, user.TimeZone
+	})
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
