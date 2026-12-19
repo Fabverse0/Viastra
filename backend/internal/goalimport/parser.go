@@ -33,6 +33,8 @@ const (
 const (
 	maxTargetRunes = 30
 	maxUnitRunes   = 50
+	// Goals and milestones together. It bounds how long an import holds the lock.
+	maxEntries = 500
 )
 
 // attributeNames are the attributes of goals and milestones together.
@@ -53,6 +55,8 @@ const (
 	codeInvalidFormat         = "invalid_format"
 	codeInvalidPeriod         = "invalid_period"
 	codeUnclosedCodeBlock     = "unclosed_code_block"
+	codeUnclosedComment       = "unclosed_comment"
+	codeTooManyEntries        = "too_many_entries"
 	codeUnknownHeading        = "unknown_heading"
 	codeInvalidAreaName       = "invalid_area_name"
 	codeAreaArchived          = "area_archived"
@@ -135,6 +139,8 @@ type parser struct {
 	// heading still sets them, so its content does not report further problems.
 	area *docArea
 	goal *docGoal
+	// entries counts the goals and milestones so far.
+	entries int
 }
 
 // parse reads a whole document and reports everything that is wrong with it.
@@ -216,8 +222,8 @@ func (p *parser) frontmatter(lines []string) int {
 	return end + 1
 }
 
-// split cuts the lines from start into blocks and drops the code blocks. Text
-// before the first heading is introduction and is not kept.
+// split cuts the lines from start into blocks and drops the code blocks and
+// comments. Text before the first heading is introduction and is not kept.
 func (p *parser) split(lines []string, start int) []block {
 	var blocks []block
 	add := func(line textLine) {
@@ -227,11 +233,22 @@ func (p *parser) split(lines []string, start int) []block {
 		}
 	}
 	fence, fenceLine := "", 0
+	commentLine := 0
 	for i := start; i < len(lines); i++ {
 		line, number := lines[i], i+1
 		if fence != "" {
 			if closesFence(line, fence) {
 				fence = ""
+			}
+			continue
+		}
+		// As in Markdown, a comment that starts a line hides whole lines.
+		if text, ok := unindent(line); commentLine == 0 && ok && strings.HasPrefix(text, "<!--") {
+			commentLine = number
+		}
+		if commentLine > 0 {
+			if strings.Contains(line, "-->") {
+				commentLine = 0
 			}
 			continue
 		}
@@ -249,6 +266,9 @@ func (p *parser) split(lines []string, start int) []block {
 	if fence != "" {
 		// Everything after it would otherwise be dropped without a word.
 		p.problem(fenceLine, codeUnclosedCodeBlock)
+	}
+	if commentLine > 0 {
+		p.problem(commentLine, codeUnclosedComment)
 	}
 	return blocks
 }
@@ -270,12 +290,22 @@ func (p *parser) blocks(blocks []block) {
 			p.areaBlock(b)
 		case goalLevel:
 			p.flushGoal()
+			p.countEntry(b.line)
 			p.goalBlock(b)
 		case milestoneLevel:
+			p.countEntry(b.line)
 			p.milestoneBlock(b)
 		default:
 			p.problem(b.line, codeUnknownHeading)
 		}
+	}
+}
+
+// countEntry reports the first goal or milestone over the limit.
+func (p *parser) countEntry(line int) {
+	p.entries++
+	if p.entries == maxEntries+1 {
+		p.problem(line, codeTooManyEntries)
 	}
 }
 
@@ -539,7 +569,7 @@ func heading(line string) (int, string, bool) {
 		return 0, "", false
 	}
 	spaced := rest == "" || isSpace(rest[0])
-	title := strings.TrimSpace(rest)
+	title := trimClosingHashes(strings.TrimSpace(rest))
 	if spaced && level >= areaLevel && level <= milestoneLevel {
 		return level, title, true
 	}
@@ -549,6 +579,16 @@ func heading(line string) (int, string, bool) {
 		}
 	}
 	return 0, "", false
+}
+
+// trimClosingHashes removes the optional "##" at the end of a heading. It must
+// follow a space, so "Learn C#" keeps its last character.
+func trimClosingHashes(title string) string {
+	text := strings.TrimRight(title, "#")
+	if text != "" && !isSpace(text[len(text)-1]) {
+		return title
+	}
+	return trimEnd(text)
 }
 
 // opensFence returns the run of backticks or tildes that starts a code block,

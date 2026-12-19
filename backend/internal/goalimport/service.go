@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,6 +149,7 @@ func importGoals(
 	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC)
 	results := make([]GoalResult, 0, len(list))
+	var created []goals.NewGoal
 	for _, goal := range list {
 		newGoal := goals.NewGoal{
 			AreaID: areaID, Title: goal.title, Description: goal.description, ProgressType: goal.progressType,
@@ -170,13 +172,17 @@ func importGoals(
 			result.Status = statusSkipped
 			summary.GoalsSkipped++
 		} else {
-			if err := goals.CreateInTx(ctx, tx, userID, newGoal); err != nil {
-				return nil, fmt.Errorf("create goal: %w", err)
-			}
+			created = append(created, newGoal)
 			summary.GoalsCreated++
 			summary.MilestonesCreated += len(goal.milestones)
 		}
 		results = append(results, result)
+	}
+	// The goals API lists the newest first, so the last goal is created first.
+	for _, goal := range slices.Backward(created) {
+		if err := goals.CreateInTx(ctx, tx, userID, goal); err != nil {
+			return nil, fmt.Errorf("create goal: %w", err)
+		}
 	}
 	return results, nil
 }

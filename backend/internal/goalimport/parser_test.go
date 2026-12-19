@@ -67,6 +67,9 @@ func TestParseReportsProblems(t *testing.T) {
 		{"invalid celebrate", goal + "#### Milestone: M\n- celebrate: yes\n", []string{"invalid_celebrate@4"}},
 		{"unclosed code block", goal + "```\n### Goal: H\n", []string{"unclosed_code_block@3"}},
 		{"fence closed by the other style", goal + "~~~\n```\n", []string{"unclosed_code_block@3"}},
+		{"unclosed comment", goal + "<!-- note\n### Goal: H\n", []string{"unclosed_comment@3"}},
+		{"too many entries", goal + strings.Repeat("#### Milestone: M\n", maxEntries+5),
+			[]string{"too_many_entries@" + strconv.Itoa(maxEntries+2)}},
 		{"every problem is listed", "### Goal: G\n## Area: A\n### Goal: H\n- progress: x\n#### Milestone:\n",
 			[]string{"goal_outside_area@1", "invalid_progress@4", "invalid_milestone_title@5"}},
 	}
@@ -304,4 +307,30 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestParseSkipsComments(t *testing.T) {
+	doc := parse(header + strings.Join([]string{
+		"## Area: A", "<!--", "### Goal: Hidden", "```", "-->", "### Goal: Shown", "<!-- one line -->", "- progress: manual",
+		"Text with <!-- an inline comment --> stays.", "  <!-- ## Area: B", "--> end", "```", "<!--", "```", "Last line.",
+	}, "\n"))
+	if len(doc.problems) != 0 || len(doc.areas) != 1 || len(doc.areas[0].goals) != 1 {
+		t.Fatalf("document = %+v", doc)
+	}
+	goal := doc.areas[0].goals[0]
+	want := "Text with <!-- an inline comment --> stays.\nLast line."
+	if goal.title != "Shown" || goal.progressType != "manual" || goal.description != want {
+		t.Fatalf("goal = %+v", goal)
+	}
+}
+
+func TestParseClosingHashes(t *testing.T) {
+	doc := parse(header + "## Cara mengisi ##\n### Goal: Skipped\n## Area: A ##\n### Goal: Learn C# ### \n#### Milestone: Learn F#\n")
+	if len(doc.problems) != 0 || len(doc.areas) != 1 || len(doc.areas[0].goals) != 1 {
+		t.Fatalf("document = %+v", doc)
+	}
+	area := doc.areas[0]
+	if goal := area.goals[0]; area.name != "A" || goal.title != "Learn C#" || goal.milestones[0].title != "Learn F#" {
+		t.Fatalf("area = %+v", area)
+	}
 }

@@ -202,12 +202,13 @@ func TestDryRunMatchesRealRunAndStoresNothing(t *testing.T) {
 		if goal.StartDate != "2027-01-01" || goal.EndDate != "2027-12-31" || goal.Status != "active" || goal.ManualProgress != 0 {
 			t.Errorf("goal = %+v", goal)
 		}
-		if goal.Title == "Run" && goal.Description != "Target: 500 km" {
-			t.Errorf("description = %q", goal.Description)
+		if goal.Title == "Run" && (goal.Description != "Target: 500 km" || goal.ProgressType != "manual") {
+			t.Errorf("goal = %+v", goal)
 		}
 		detail := a.request(t, token, http.MethodGet, "/api/goals/"+goal.ID.String(), "")
 		milestones := decode[struct{ Milestones []goals.Milestone }](t, detail).Milestones
-		if goal.Title == "Portfolio" && (len(milestones) != 2 || milestones[0].Title != "Phase 1" || milestones[1].Position != 2) {
+		if goal.Title == "Portfolio" && (len(milestones) != 2 || milestones[0].Title != "Phase 1" || milestones[1].Position != 2 ||
+			!milestones[0].Celebrate || milestones[1].Celebrate) {
 			t.Errorf("milestones = %+v", milestones)
 		}
 	}
@@ -420,4 +421,22 @@ func TestDocumentSizeLimit(t *testing.T) {
 	wantStatus(t, a.request(t, token, http.MethodPost, importPath, escaped(maxDocumentBytes+1)), 422, "document_too_large")
 	huge := body(t, strings.Repeat("x", maxRequestBytes), true)
 	wantStatus(t, a.request(t, token, http.MethodPost, importPath, huge), 400, "invalid_json")
+}
+
+// The goals API lists the newest goal first.
+func TestGoalsKeepDocumentOrder(t *testing.T) {
+	a := newTestApp(t)
+	token := a.signIn(t, "owner")
+	result := a.run(t, token, header+"## Area: Hobi\n### Goal: One\n### Goal: Two\n### Goal: Three\n", false)
+	list := decode[struct{ Goals []goals.Goal }](t, a.request(t, token, http.MethodGet, "/api/goals", "")).Goals
+	var stored, reported []string
+	for _, goal := range list {
+		stored = append(stored, goal.Title)
+	}
+	for _, goal := range result.Areas[0].Goals {
+		reported = append(reported, goal.Title)
+	}
+	if want := []string{"One", "Two", "Three"}; !slices.Equal(stored, want) || !slices.Equal(reported, want) {
+		t.Fatalf("stored = %v, reported = %v, want %v", stored, reported, want)
+	}
 }
