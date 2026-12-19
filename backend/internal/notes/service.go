@@ -1,0 +1,184 @@
+// Package notes manages each person's Markdown notes.
+package notes
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
+)
+
+type Note struct {
+	ID          pgtype.UUID     `json:"id"`
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	Frontmatter json.RawMessage `json:"frontmatter"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	UpdatedAt   time.Time       `json:"updatedAt"`
+	ArchivedAt  *time.Time      `json:"archivedAt"`
+}
+
+// A Summary is a note in a list, without its full body.
+type Summary struct {
+	ID         pgtype.UUID `json:"id"`
+	Title      string      `json:"title"`
+	Excerpt    string      `json:"excerpt"`
+	UpdatedAt  time.Time   `json:"updatedAt"`
+	ArchivedAt *time.Time  `json:"archivedAt"`
+}
+
+type Page struct {
+	Notes      []Summary `json:"notes"`
+	NextCursor *string   `json:"nextCursor"`
+}
+
+type Service struct {
+	queries *notesdb.Queries
+}
+
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{queries: notesdb.New(pool)}
+}
+
+func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery) (Page, error) {
+	// One extra row shows whether another page follows.
+	params := notesdb.ListNotesParams{
+		UserID: userID, Archived: query.archived, MaxRows: int32(query.limit) + 1, //nolint:gosec // At most maxLimit.
+		BeforeUpdatedAt: query.after.updatedAt, BeforeID: query.after.id,
+	}
+	var rows []notesdb.ListNotesRow
+	var err error
+	if query.search == "" {
+		rows, err = s.queries.ListNotes(ctx, params)
+	} else {
+		var found []notesdb.SearchNotesRow
+		found, err = s.queries.SearchNotes(ctx, notesdb.SearchNotesParams{
+			UserID: params.UserID, Archived: params.Archived, MaxRows: params.MaxRows,
+			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, Query: query.search,
+		})
+		for _, row := range found {
+			rows = append(rows, notesdb.ListNotesRow(row))
+		}
+		// A long run of negations, such as 64 dashes, overflows the query parser.
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "54000" {
+			err = errInvalidQuery
+		}
+	}
+	if err != nil {
+		return Page{}, err
+	}
+
+	var page Page
+	if len(rows) > query.limit {
+		rows = rows[:query.limit]
+		last := rows[len(rows)-1]
+		next := encodeCursor(last.UpdatedAt.Time, last.ID)
+		page.NextCursor = &next
+	}
+	page.Notes = make([]Summary, 0, len(rows))
+	for _, row := range rows {
+		page.Notes = append(page.Notes, Summary{
+			ID: row.ID, Title: row.Title, Excerpt: row.Excerpt,
+			UpdatedAt: row.UpdatedAt.Time.UTC(), ArchivedAt: optionalTime(row.ArchivedAt),
+		})
+	}
+	return page, nil
+}
+
+func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (Note, error) {
+	row, err := s.queries.GetNote(ctx, notesdb.GetNoteParams{UserID: userID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Note{}, errNotFound
+	}
+	if err != nil {
+		return Note{}, err
+	}
+	return fromRow(row), nil
+}
+
+func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFields) (Note, error) {
+	title, err := validateTitle(input.Title.value)
+	if err != nil {
+		return Note{}, err
+	}
+	if err := validateBody(input.Body.value); err != nil {
+		return Note{}, err
+	}
+	frontmatter := []byte("{}")
+	if input.Frontmatter.set {
+		if frontmatter, err = validateFrontmatter(input.Frontmatter.value); err != nil {
+			return Note{}, err
+		}
+	}
+	row, err := s.queries.CreateNote(ctx, notesdb.CreateNoteParams{
+		UserID: userID, Title: title, Body: input.Body.value, Frontmatter: frontmatter,
+	})
+	if err != nil {
+		return Note{}, err
+	}
+	return fromRow(notesdb.GetNoteRow(row)), nil
+}
+
+func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patchInput) (Note, error) {
+	if !input.Title.set && !input.Body.set && !input.Frontmatter.set && !input.Archived.set {
+		return s.get(ctx, userID, id)
+	}
+	// Fields that were not sent stay null, and the query keeps their stored value.
+	params := notesdb.UpdateNoteParams{UserID: userID, ID: id}
+	if input.Title.set {
+		title, err := validateTitle(input.Title.value)
+		if err != nil {
+			return Note{}, err
+		}
+		params.Title = pgtype.Text{String: title, Valid: true}
+	}
+	if input.Body.set {
+		if err := validateBody(input.Body.value); err != nil {
+			return Note{}, err
+		}
+		params.Body = pgtype.Text{String: input.Body.value, Valid: true}
+	}
+	if input.Frontmatter.set {
+		frontmatter, err := validateFrontmatter(input.Frontmatter.value)
+		if err != nil {
+			return Note{}, err
+		}
+		params.Frontmatter = frontmatter
+	}
+	if input.Archived.set {
+		params.Archived = pgtype.Bool{Bool: input.Archived.value, Valid: true}
+	}
+
+	row, err := s.queries.UpdateNote(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Note{}, errNotFound
+	}
+	if err != nil {
+		return Note{}, err
+	}
+	return fromRow(notesdb.GetNoteRow(row)), nil
+}
+
+func fromRow(row notesdb.GetNoteRow) Note {
+	return Note{
+		ID: row.ID, Title: row.Title, Body: row.Body, Frontmatter: row.Frontmatter,
+		CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+		ArchivedAt: optionalTime(row.ArchivedAt),
+	}
+}
+
+func optionalTime(value pgtype.Timestamptz) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	at := value.Time.UTC()
+	return &at
+}
