@@ -412,3 +412,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Status goal: aktif, ditunda, selesai, dibatalkan. Pengguna sendiri yang menandai goal selesai, dan aplikasi hanya menawarkan saat progresnya 100%. |
 | 2026-12-20 | Agent tambahan memakai model termurah yang cukup untuk tugasnya. Rinciannya di `AGENTS.md`. |
 | 2026-12-20 | Tujuh skill desain dari `emilkowalski/skills` disimpan di repo supaya semua agent memakainya. `DESIGN.md` menjadi penentu kalau sarannya bertentangan. |
+| 2026-12-20 | Perhitungan RRULE dibuat sendiri di `internal/recurrence`, tanpa library. Lihat ADR 0002. |
