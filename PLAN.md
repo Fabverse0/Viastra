@@ -195,11 +195,11 @@ Seperti di Obsidian, catatan bisa menyebut goal, tugas, repo, atau pencapaian, d
 | Router | Chi |
 | Database | PostgreSQL |
 | Akses database | pgx + sqlc (SQL ditulis sendiri, kode Go dihasilkan) |
-| Migration | goose (kandidat) |
+| Migration | goose |
 | Real-time | Server-Sent Events (SSE) |
 | Frontend | Svelte 5 + SvelteKit sebagai SPA (adapter-static) |
 | Tampilan | Tailwind CSS + shadcn-svelte |
-| i18n frontend | Paraglide (kandidat) |
+| i18n frontend | Paraglide |
 | Mobile | PWA |
 | Container | Docker dan Docker Compose |
 | CI | GitHub Actions |
@@ -406,3 +406,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-19 | Batas hari jam 03.00, dua bahasa, maksimal 3 fokus harian. |
 | 2026-12-19 | Patokan selesai semua fase: 15 Januari 2027. Fase 1 wajib selesai 31 Desember 2026. |
 | 2026-12-19 | Agent yang dipakai hanya Claude Code dan Codex. Antigravity tidak dipakai (plan Plus hanya satu model). File instruksi agent cukup AGENTS.md dan CLAUDE.md. |
+| 2026-12-19 | goose dan Paraglide resmi dipakai. PostgreSQL memakai versi 19, yang juga didukung Neon. Port lokal: 5434 untuk database, 8081 untuk backend. |

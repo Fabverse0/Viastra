@@ -41,6 +41,7 @@ frontend/
   messages/         file terjemahan id dan en
 docs/
   adr/              catatan keputusan arsitektur
+go.work             supaya gopls mengenali backend dari root
 ```
 
 Backend adalah modular monolith. Satu modul tidak boleh langsung mengakses tabel milik modul lain. Kalau butuh datanya, panggil fungsi yang disediakan modul pemiliknya.
@@ -64,7 +65,7 @@ Backend adalah modular monolith. Satu modul tidak boleh langsung mengakses tabel
 
 ## Dua bahasa
 
-Semua teks tampilan wajib lewat file terjemahan di `frontend/messages/`. Jangan menulis teks langsung di komponen. Teks baru harus ada di kedua bahasa.
+Semua teks tampilan wajib lewat file terjemahan di `frontend/messages/`. Jangan menulis teks langsung di komponen. Teks baru harus ada di kedua bahasa. `frontend/src/lib/paraglide/` adalah hasil generate, jangan diubah manual.
 
 ## Kualitas
 
