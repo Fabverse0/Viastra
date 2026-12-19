@@ -411,3 +411,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Tujuh area bawaan dibuat saat daftar area pertama kali dibuka, memakai bahasa pengguna. "Organisasi" memakai nama umum. Area tidak bisa diarsipkan selama masih punya goal aktif atau ditunda (dipasang bersama modul goal). |
 | 2026-12-20 | Status goal: aktif, ditunda, selesai, dibatalkan. Pengguna sendiri yang menandai goal selesai, dan aplikasi hanya menawarkan saat progresnya 100%. |
 | 2026-12-20 | Agent tambahan memakai model termurah yang cukup untuk tugasnya. Rinciannya di `AGENTS.md`. |
+| 2026-12-20 | Tujuh skill desain dari `emilkowalski/skills` disimpan di repo supaya semua agent memakainya. `DESIGN.md` menjadi penentu kalau sarannya bertentangan. |

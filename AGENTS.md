@@ -108,6 +108,20 @@ Pakai kalau tersedia di agent yang sedang bekerja. Kalau tidak ada, kerjakan pem
 | Sebelum merge fitur besar | `code-review` |
 | Perubahan yang menyangkut login, data pribadi, token, atau izin akses | `security-review` |
 
+**Skill desain** tersimpan di `.claude/skills/` (Claude Code) dan `.agents/skills/` (Codex). Kedua salinannya harus sama. Sumbernya https://github.com/emilkowalski/skills commit `82d613b`, lisensi MIT.
+
+| Saat | Yang dipakai |
+| --- | --- |
+| Memilih arah desain | `prototype` |
+| Pengguna mengoreksi desain | `learn-taste`, hasilnya ditulis ke `DESIGN.md` |
+| Membuat tampilan untuk HP | `mobile-native` |
+| Membuat animasi | `animate` |
+| Sebelum merge tampilan | `break-ui`, ditambah `animation-performance` dan `review-animations` kalau ada animasi |
+
+- `prototype`, `learn-taste`, dan `review-animations` hanya jalan kalau pengguna memanggilnya. Ingatkan pengguna saat waktunya tepat.
+- Kalau saran skill dan `antislop` bertentangan, ikuti `DESIGN.md`. Kalau `DESIGN.md` belum mengaturnya, tanyakan ke pengguna.
+- Sebagian contohnya memakai React. Pakai padanannya di Svelte, dan jangan menambah library animasi kalau transisi bawaan Svelte atau CSS sudah cukup.
+
 ## Pembagian tugas antar agent
 
 Claude Code dan Codex boleh bekerja bersama. Agent yang berbicara dengan pengguna menjadi **agent utama**: ia menyusun rencana, membagi tugas, memeriksa hasil, dan melapor.
