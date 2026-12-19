@@ -133,6 +133,15 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The new cookie replaces the old one, so nothing else could end that session.
+	if old := h.cookies.get(r, sessionCookie); old != "" {
+		if err := h.service.SignOut(r.Context(), old); err != nil {
+			h.logger.ErrorContext(r.Context(), "revoke replaced session",
+				"error", err,
+				"request_id", middleware.GetReqID(r.Context()),
+			)
+		}
+	}
 	h.cookies.set(w, sessionCookie, token, sessionLifetime)
 	redirect(w, r, "/")
 }

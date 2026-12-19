@@ -46,11 +46,14 @@ func NewGoogle(clientID, clientSecret, baseURL string) *Google {
 func newGoogle(cfg oidc.ProviderConfig, clientID, clientSecret, baseURL string) *Google {
 	client := &http.Client{Timeout: 10 * time.Second}
 	provider := cfg.NewProvider(oidc.ClientContext(context.Background(), client))
+	endpoint := provider.Endpoint()
+	// Without this, the library guesses and may send the one-time code twice.
+	endpoint.AuthStyle = oauth2.AuthStyleInParams
 	return &Google{
 		oauth: oauth2.Config{
 			ClientID:     clientID,
 			ClientSecret: clientSecret,
-			Endpoint:     provider.Endpoint(),
+			Endpoint:     endpoint,
 			RedirectURL:  baseURL + CallbackPath,
 			Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
 		},

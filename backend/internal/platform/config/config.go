@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode"
 )
 
 type Config struct {
@@ -56,9 +57,15 @@ func Load() (Config, error) {
 	}
 
 	for email := range strings.SplitSeq(required("ALLOWED_EMAILS"), ",") {
-		if email = strings.ToLower(strings.TrimSpace(email)); email != "" {
-			cfg.AllowedEmails = append(cfg.AllowedEmails, email)
+		if email = strings.TrimSpace(email); email == "" {
+			continue
 		}
+		// Sign-in refuses non-ASCII addresses, so such an entry would never work.
+		if strings.ContainsFunc(email, func(r rune) bool { return r > unicode.MaxASCII }) {
+			errs = append(errs, errors.New("ALLOWED_EMAILS must only contain ASCII characters"))
+			continue
+		}
+		cfg.AllowedEmails = append(cfg.AllowedEmails, strings.ToLower(email))
 	}
 
 	return cfg, errors.Join(errs...)

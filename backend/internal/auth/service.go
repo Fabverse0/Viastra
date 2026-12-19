@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -130,6 +131,10 @@ func (s *Service) SignOutEverywhere(ctx context.Context, userID pgtype.UUID) err
 }
 
 func (s *Service) allowed(email string) bool {
+	// ToLower turns some non-ASCII letters into ASCII ones, so a different address could match.
+	if strings.ContainsFunc(email, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return false
+	}
 	return slices.Contains(s.allowedEmails, strings.ToLower(email))
 }
 
