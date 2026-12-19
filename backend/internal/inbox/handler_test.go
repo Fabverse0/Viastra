@@ -60,11 +60,12 @@ func (f *fakeTasks) create(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, t
 }
 
 type testApp struct {
-	db     *pgxpool.Pool
-	auth   *auth.Service
-	router http.Handler
-	logs   *bytes.Buffer
-	tasks  *fakeTasks
+	db      *pgxpool.Pool
+	auth    *auth.Service
+	router  http.Handler
+	logs    *bytes.Buffer
+	tasks   *fakeTasks
+	service *Service
 }
 
 func newTestApp(t *testing.T) *testApp {
@@ -92,7 +93,7 @@ func newTestApp(t *testing.T) *testApp {
 		return errors.Is(err, errFakeRefused) || errors.Is(err, notes.ErrInvalidInput)
 	})
 	NewHandler(service, logger).Register(router, authHandler.RequireUser)
-	return &testApp{db: db, auth: authService, router: router, logs: logs, tasks: tasks}
+	return &testApp{db: db, auth: authService, router: router, logs: logs, tasks: tasks, service: service}
 }
 
 func (a *testApp) signIn(t *testing.T, name string) string {

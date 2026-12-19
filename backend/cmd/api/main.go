@@ -17,6 +17,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
+	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
@@ -65,8 +66,15 @@ func run() error {
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
 	goals.NewHandler(goals.NewService(pool, areaService, tasks.CountMilestoneTasks), logger).Register(router, authHandler.RequireUser)
-	tasks.NewHandler(tasks.NewService(pool, areaService, time.Now), logger).Register(router, authHandler.RequireUser)
-	notes.NewHandler(notes.NewService(pool), logger).Register(router, authHandler.RequireUser)
+	taskService := tasks.NewService(pool, areaService, time.Now)
+	tasks.NewHandler(taskService, logger).Register(router, authHandler.RequireUser)
+	noteService := notes.NewService(pool)
+	notes.NewHandler(noteService, logger).Register(router, authHandler.RequireUser)
+	inboxService := inbox.NewService(pool, taskService.CreateInTx, noteService.CreateInTx, func(err error) bool {
+		_, invalidTask := errors.AsType[tasks.ValidationError](err)
+		return invalidTask || errors.Is(err, notes.ErrInvalidInput)
+	})
+	inbox.NewHandler(inboxService, logger).Register(router, authHandler.RequireUser)
 	dailylog.NewHandler(dailylog.NewService(pool, time.Now), logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
