@@ -116,7 +116,7 @@ Claude Code dan Codex boleh bekerja bersama. Agent yang berbicara dengan penggun
 - Dibagi kalau ada bagian yang benar-benar terpisah, atau saat butuh reviewer.
 - Pekerjaan kecil dan bagian yang saling bergantung dikerjakan satu agent.
 - Pembagiannya ditulis di rencana: siapa mengerjakan apa dan file mana yang disentuh. Setelah pengguna setuju, agent utama boleh langsung membagi tugas.
-- Maksimal 2 agent tambahan bekerja bersamaan, supaya kuota tidak cepat habis.
+- Maksimal 3 agent tambahan bekerja bersamaan, gabungan Claude Code dan Codex, supaya kuota tidak cepat habis.
 
 **Supaya tidak bentrok**
 - Agent yang menulis kode bersamaan memakai worktree dan branch masing-masing. Satu file hanya dipegang satu agent.
