@@ -18,6 +18,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
+	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
@@ -69,6 +70,7 @@ func run() error {
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
 	goals.NewHandler(goals.NewService(pool, areaService, tasks.CountMilestoneTasks), logger).Register(router, authHandler.RequireUser)
+	goalimport.NewHandler(goalimport.NewService(areaService), logger).Register(router, authHandler.RequireUser)
 	taskService := tasks.NewService(pool, areaService, time.Now)
 	tasks.NewHandler(taskService, logger).Register(router, authHandler.RequireUser)
 	noteService := notes.NewService(pool)
