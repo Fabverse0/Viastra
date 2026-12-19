@@ -71,7 +71,8 @@ Semua teks tampilan wajib lewat file terjemahan di `frontend/messages/`. Jangan 
 
 ## Kualitas
 
-- Logika inti wajib punya test, terutama progres goal, tugas berulang, dan batas hari.
+- Logika inti wajib punya test, terutama progres goal, tugas berulang, dan batas hari. Untuk ketiganya, tulis test lebih dulu dan pastikan test itu gagal sebelum kodenya dibuat.
+- Setiap fitur besar di-review sebelum merge. Temuannya dicek ke kode dulu sebelum diperbaiki.
 - Test yang butuh database memakai `dbtest.New`, yang membuat schema sementara di `TEST_DATABASE_URL`.
 - Jalankan test dan lint sebelum menyatakan pekerjaan selesai. Laporkan hasilnya apa adanya, termasuk yang gagal.
 - **Kode Svelte**: jalankan `svelte-autofixer` sampai tidak ada lagi masalah atau saran.
@@ -95,6 +96,42 @@ Semua teks tampilan wajib lewat file terjemahan di `frontend/messages/`. Jangan 
 - Setelah selesai, jelaskan alur kodenya. Pengguna adalah backend developer yang baru belajar Go.
 - Minta izin sebelum memasang tool global, push, atau membuat pull request.
 - Pengguna memakai Windows. Pastikan perintahnya cocok.
+
+## Skill dan tool
+
+Pakai kalau tersedia di agent yang sedang bekerja. Kalau tidak ada, kerjakan pemeriksaannya dengan cara lain dan sebutkan di laporan.
+
+| Saat | Yang dipakai |
+| --- | --- |
+| Memakai library atau fitur library yang belum ada di kode | `context7` atau dokumentasi resmi. Jangan kirim rahasia, data pribadi, atau kode project dalam pertanyaannya. |
+| Membuat atau mengubah tampilan dan teks | `antislop`, lalu cek di browser termasuk lebar 320px |
+| Sebelum merge fitur besar | `code-review` |
+| Perubahan yang menyangkut login, data pribadi, token, atau izin akses | `security-review` |
+
+## Pembagian tugas antar agent
+
+Claude Code dan Codex boleh bekerja bersama. Agent yang berbicara dengan pengguna menjadi **agent utama**: ia menyusun rencana, membagi tugas, memeriksa hasil, dan melapor.
+
+**Kapan dibagi**
+- Dibagi kalau ada bagian yang benar-benar terpisah, atau saat butuh reviewer.
+- Pekerjaan kecil dan bagian yang saling bergantung dikerjakan satu agent.
+- Pembagiannya ditulis di rencana: siapa mengerjakan apa dan file mana yang disentuh. Setelah pengguna setuju, agent utama boleh langsung membagi tugas.
+- Agent tambahan yang bekerja bersamaan maksimal 3 dari Claude Code dan 3 dari Codex. Itu batas atas, bukan target, supaya kuota tidak cepat habis.
+
+**Supaya tidak bentrok**
+- Agent yang menulis kode bersamaan memakai worktree dan branch masing-masing. Satu file hanya dipegang satu agent.
+- Migration, `go.mod`, `package.json`, dan file terjemahan hanya diubah satu agent pada satu waktu.
+- Bentuk request dan response API disepakati sebelum backend dan frontend dikerjakan bersamaan.
+- `.env` tidak ikut ke worktree. Isi `TEST_DATABASE_URL` lewat environment variable. Test yang dilewati tidak dihitung lulus.
+- Server lokal hanya dijalankan agent utama, karena port-nya tetap.
+
+**Review silang**
+- Kode buatan Claude Code di-review Codex, dan sebaliknya. Kalau salah satunya tidak tersedia, pakai agent baru yang tidak ikut menulis kodenya dan beri tahu pengguna.
+- Reviewer hanya melapor dan tidak mengubah kode.
+
+**Tugas untuk agent lain** harus berisi tujuan, batasan, file yang boleh disentuh, dan cara memeriksa hasilnya, karena ia tidak melihat percakapan. Jangan sertakan rahasia.
+
+**Agent yang menerima tugas** tidak membagi tugas lagi, tidak push, dan tidak membuat pull request. Agent utama menjalankan ulang test dan lint pada hasil gabungan sebelum menyatakan selesai.
 
 ## Dokumentasi keputusan
 

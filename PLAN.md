@@ -379,7 +379,7 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 - Keputusan arsitektur dipegang pengguna. Setiap fitur selesai, agent menjelaskan alurnya.
 - Logika inti wajib punya test, terutama perhitungan progres, tugas berulang, dan batas hari jam 03.00.
 - Catatan keputusan arsitektur (ADR) ditulis di `docs/adr/`.
-- Aturan kerja dua agent (pembagian branch, siapa yang me-review) ditulis menyusul di file instruksi agent.
+- Aturan kerja dua agent (pembagian tugas, worktree, dan review silang) ditulis di `AGENTS.md`.
 
 ---
 
@@ -388,7 +388,6 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 - Arah desain dan tampilan (sebelum mulai frontend).
 - Alur onboarding pertama kali.
 - Target performa.
-- Aturan kerja dua agent (Claude Code dan Codex).
 - Daftar ide parkir (diisi sambil implementasi).
 - Bobot milestone yang berbeda.
 - Sinkron dua arah Google Calendar.
@@ -408,3 +407,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-19 | Agent yang dipakai hanya Claude Code dan Codex. Antigravity tidak dipakai (plan Plus hanya satu model). File instruksi agent cukup AGENTS.md dan CLAUDE.md. |
 | 2026-12-19 | goose dan Paraglide resmi dipakai. PostgreSQL memakai versi 19, yang juga didukung Neon. Port lokal: 5434 untuk database, 8081 untuk backend. |
 | 2026-12-19 | Frontend dan API memakai satu alamat, dengan API di bawah `/api`. Login Google memakai sesi di database selama 30 hari dan dibatasi lewat `ALLOWED_EMAILS`. Lihat ADR 0003. |
+| 2026-12-20 | Claude Code dan Codex boleh berbagi tugas dengan worktree terpisah, dan saling me-review kode. Plugin superpowers tidak dipakai, hanya dua kebiasaannya yang diambil: test lebih dulu untuk logika inti, dan review sebelum merge. |
