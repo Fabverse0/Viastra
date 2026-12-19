@@ -6,6 +6,12 @@ SELECT * FROM daily_logs
 WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
 ORDER BY log_date;
 
+-- name: LockMood :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'dailylog:mood:' || sqlc.arg(user_id)::uuid::text || ':' ||
+    (sqlc.arg(log_date)::date - DATE '2000-01-01')::text, 0
+));
+
 -- One statement, so that concurrent edits of different fields both survive:
 -- a conflicting insert waits for the other and then updates its committed row.
 -- name: UpsertLog :one

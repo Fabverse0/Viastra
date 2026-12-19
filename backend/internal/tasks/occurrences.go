@@ -92,7 +92,8 @@ func (s *Service) setOccurrence(ctx context.Context, user auth.User, id pgtype.U
 			return nil
 		}
 		params := tasksdb.UpsertOccurrenceParams{UserID: user.ID, TaskID: id, OccurrenceDate: dateParam, Status: status}
-		if status == "done" {
+		wasDone, done := row.Status == "done", status == "done"
+		if done {
 			loc, err := userLocation(user)
 			if err != nil {
 				return err
@@ -108,6 +109,9 @@ func (s *Service) setOccurrence(ctx context.Context, user auth.User, id pgtype.U
 			return err
 		}
 		response = occurrenceFromRow(taskFromRow(task), date.Format(time.DateOnly), row)
+		if wasDone != done {
+			return appendCompletion(ctx, tx, task, dateParam, done)
+		}
 		return nil
 	})
 	return response, err

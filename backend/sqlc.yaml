@@ -71,3 +71,13 @@ sql:
         out: internal/inbox/inboxdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: timeline
+    engine: postgresql
+    schema: migrations
+    queries: queries/timeline
+    gen:
+      go:
+        package: timelinedb
+        out: internal/timeline/timelinedb
+        sql_package: pgx/v5
+        omit_unused_structs: true

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
+	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
 type areaService interface {
@@ -159,6 +160,14 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 			shares = byGoal[id]
 		}
 		goal = goalFromRow(row, shares)
+		wasCompleted, completed := current.Status == "completed", row.Status == "completed"
+		if wasCompleted != completed {
+			kind := timeline.GoalReopened
+			if completed {
+				kind = timeline.GoalCompleted
+			}
+			return timeline.Append(ctx, tx, userID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
+		}
 		return nil
 	})
 	return goal, err

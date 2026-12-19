@@ -15,6 +15,7 @@ import (
 
 	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
+	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
 type Note struct {
@@ -42,11 +43,12 @@ type Page struct {
 }
 
 type Service struct {
+	pool    *pgxpool.Pool
 	queries *notesdb.Queries
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{queries: notesdb.New(pool)}
+	return &Service{pool: pool, queries: notesdb.New(pool)}
 }
 
 func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery) (Page, error) {
@@ -109,7 +111,7 @@ func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (Note, error)
 // CreateInTx creates a note inside the caller's transaction. A title or content
 // that the notes API would refuse returns an error matching ErrInvalidInput.
 func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, content string) (pgtype.UUID, error) {
-	note, err := insert(ctx, s.queries.WithTx(tx), userID, noteFields{
+	note, err := insert(ctx, tx, userID, noteFields{
 		Title: request.Field[string]{Value: title, Set: true},
 		Body:  request.Field[string]{Value: content, Set: true},
 	})
@@ -120,10 +122,16 @@ func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID,
 }
 
 func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFields) (Note, error) {
-	return insert(ctx, s.queries, userID, input)
+	var note Note
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		note, err = insert(ctx, tx, userID, input)
+		return err
+	})
+	return note, err
 }
 
-func insert(ctx context.Context, queries *notesdb.Queries, userID pgtype.UUID, input noteFields) (Note, error) {
+func insert(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, input noteFields) (Note, error) {
 	title, err := validateTitle(input.Title.Value)
 	if err != nil {
 		return Note{}, err
@@ -137,10 +145,15 @@ func insert(ctx context.Context, queries *notesdb.Queries, userID pgtype.UUID, i
 			return Note{}, err
 		}
 	}
-	row, err := queries.CreateNote(ctx, notesdb.CreateNoteParams{
+	row, err := notesdb.New(tx).CreateNote(ctx, notesdb.CreateNoteParams{
 		UserID: userID, Title: title, Body: input.Body.Value, Frontmatter: frontmatter,
 	})
 	if err != nil {
+		return Note{}, err
+	}
+	if err := timeline.Append(ctx, tx, userID, timeline.Event{
+		Type: timeline.NoteCreated, EntityID: row.ID, Title: row.Title,
+	}); err != nil {
 		return Note{}, err
 	}
 	return fromRow(notesdb.GetNoteRow(row)), nil
