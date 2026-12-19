@@ -50,7 +50,7 @@ func TestSingleLine(t *testing.T) {
 	if got, ok := SingleLine("  Lari 🏃 ", 6); !ok || got != "Lari 🏃" {
 		t.Fatalf("SingleLine = %q, %v", got, ok)
 	}
-	for _, text := range []string{"", "  ", "Lari 🏃🏃", "a\nb", "a\x00", "a\t"} {
+	for _, text := range []string{"", "  ", "Lari 🏃🏃", "a\nb", "a\x00", "a\t", "a\u2028b", "a\u2029b"} {
 		if _, ok := SingleLine(text, 6); ok {
 			t.Errorf("%q was accepted", text)
 		}

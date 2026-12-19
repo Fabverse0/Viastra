@@ -119,15 +119,22 @@ func TestCrossSiteWritesAreRejected(t *testing.T) {
 
 func TestMalformedQueryIsRejected(t *testing.T) {
 	router := newRouter(t, databaseUp)
-	router.Get("/search", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	for _, path := range []string{"/api/search", "/api/auth/callback"} {
+		router.Get(path, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	}
 
-	for query, want := range map[string]int{
-		"": 204, "q=a%20b&q=": 204, "q=%zz": 400, "q=a;limit=1": 400,
+	for target, want := range map[string]int{
+		"/api/search":              204,
+		"/api/search?q=a%20b&q=":   204,
+		"/api/search?q=%zz":        400,
+		"/api/search?q=a;limit=1":  400,
+		"/api/auth/callback?q=%zz": 204,
+		"/health?q=%zz":            200,
 	} {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?"+query, nil))
+		router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
 		if rec.Code != want {
-			t.Errorf("query %q: status = %d, want %d", query, rec.Code, want)
+			t.Errorf("%s: status = %d, want %d", target, rec.Code, want)
 		}
 	}
 }

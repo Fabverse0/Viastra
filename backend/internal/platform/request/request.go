@@ -62,6 +62,10 @@ func ParseID(raw string) (pgtype.UUID, bool) {
 // longer than limit characters, or holds line breaks or other control characters.
 func SingleLine(text string, limit int) (string, bool) {
 	trimmed := strings.TrimSpace(text)
-	ok := trimmed != "" && utf8.RuneCountInString(trimmed) <= limit && !strings.ContainsFunc(text, unicode.IsControl)
+	ok := trimmed != "" && utf8.RuneCountInString(trimmed) <= limit && !strings.ContainsFunc(text, breaksLine)
 	return trimmed, ok
+}
+
+func breaksLine(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }
