@@ -1,0 +1,23 @@
+-- name: GetLog :one
+SELECT * FROM daily_logs WHERE user_id = $1 AND log_date = $2;
+
+-- name: ListLogs :many
+SELECT * FROM daily_logs
+WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
+ORDER BY log_date;
+
+-- One statement, so that concurrent edits of different fields both survive:
+-- a conflicting insert waits for the other and then updates its committed row.
+-- name: UpsertLog :one
+INSERT INTO daily_logs (user_id, log_date, mood, mood_tags, note, gratitude)
+VALUES (
+    sqlc.arg(user_id), sqlc.arg(log_date), sqlc.narg(mood),
+    sqlc.arg(mood_tags), sqlc.arg(note), sqlc.arg(gratitude)
+)
+ON CONFLICT (user_id, log_date) DO UPDATE SET
+    mood = CASE WHEN sqlc.arg(set_mood)::boolean THEN EXCLUDED.mood ELSE daily_logs.mood END,
+    mood_tags = CASE WHEN sqlc.arg(set_mood_tags)::boolean THEN EXCLUDED.mood_tags ELSE daily_logs.mood_tags END,
+    note = CASE WHEN sqlc.arg(set_note)::boolean THEN EXCLUDED.note ELSE daily_logs.note END,
+    gratitude = CASE WHEN sqlc.arg(set_gratitude)::boolean THEN EXCLUDED.gratitude ELSE daily_logs.gratitude END,
+    updated_at = statement_timestamp()
+RETURNING *;
