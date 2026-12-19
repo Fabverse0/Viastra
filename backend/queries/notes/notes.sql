@@ -29,7 +29,8 @@ RETURNING id, title, body, frontmatter, created_at, updated_at, archived_at;
 
 -- name: UpdateNote :one
 -- A null argument keeps the stored value. Every column on the right of SET is
--- the old value, so updated_at can tell whether anything differs.
+-- the old value, so updated_at can tell whether anything differs. Frontmatter is
+-- compared as text because jsonb calls 1 and 1.0 equal but stores them differently.
 UPDATE notes
 SET title = COALESCE(sqlc.narg(title)::text, title),
     body = COALESCE(sqlc.narg(body)::text, body),
@@ -40,10 +41,10 @@ SET title = COALESCE(sqlc.narg(title)::text, title),
                       ELSE archived_at
                   END,
     updated_at = CASE
-        WHEN (title, body, frontmatter, archived_at IS NOT NULL) IS DISTINCT FROM (
+        WHEN (title, body, frontmatter::text, archived_at IS NOT NULL) IS DISTINCT FROM (
             COALESCE(sqlc.narg(title)::text, title),
             COALESCE(sqlc.narg(body)::text, body),
-            COALESCE(sqlc.narg(frontmatter)::jsonb, frontmatter),
+            COALESCE(sqlc.narg(frontmatter)::jsonb, frontmatter)::text,
             COALESCE(sqlc.narg(archived)::boolean, archived_at IS NOT NULL)
         ) THEN statement_timestamp()
         ELSE updated_at

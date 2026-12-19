@@ -344,6 +344,19 @@ func TestPatch(t *testing.T) {
 		unchanged(body)
 	}
 
+	version := func() (xmin string) {
+		t.Helper()
+		if err := a.db.QueryRow(t.Context(), "SELECT xmin::text FROM notes WHERE id = $1", note.ID).Scan(&xmin); err != nil {
+			t.Fatal(err)
+		}
+		return xmin
+	}
+	before := version()
+	unchanged(`{}`)
+	if version() != before {
+		t.Fatal("an empty patch rewrote the row")
+	}
+
 	step := func(body string, apply func(*Note)) {
 		t.Helper()
 		a.setUpdatedAt(t, note, old)
@@ -366,6 +379,8 @@ func TestPatch(t *testing.T) {
 	unchanged(`{"frontmatter":{"b":2,"a":1}}`)
 	// The object is replaced, not merged.
 	step(`{"frontmatter":{"c":3}}`, func(n *Note) { n.Frontmatter = json.RawMessage(`{"c":3}`) })
+	// jsonb treats these numbers as equal but keeps the new spelling.
+	step(`{"frontmatter":{"c":3.00}}`, func(n *Note) { n.Frontmatter = json.RawMessage(`{"c":3.00}`) })
 	step(`{"frontmatter":{}}`, func(n *Note) { n.Frontmatter = json.RawMessage(`{}`) })
 
 	step(`{"archived":true}`, func(*Note) {})
@@ -389,7 +404,7 @@ func TestConcurrentPatch(t *testing.T) {
 	token := a.signIn(t, "one")
 	note := a.create(t, token, "Title", "Body")
 
-	// Hold the row lock so both updates start before either of them finishes.
+	// Hold the row lock until both updates wait for it, so neither sees the other's result first.
 	tx, err := a.db.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -401,7 +416,13 @@ func TestConcurrentPatch(t *testing.T) {
 	for _, body := range []string{`{"title":"New title"}`, `{"body":"New body"}`} {
 		go func() { responses <- a.request(t, token, http.MethodPatch, notePath(note), body) }()
 	}
-	time.Sleep(200 * time.Millisecond)
+	for waiting := 0; waiting < 2; time.Sleep(5 * time.Millisecond) {
+		err := a.db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UPDATE notes%'`).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}

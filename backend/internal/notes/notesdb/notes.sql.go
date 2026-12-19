@@ -220,10 +220,10 @@ SET title = COALESCE($1::text, title),
                       ELSE archived_at
                   END,
     updated_at = CASE
-        WHEN (title, body, frontmatter, archived_at IS NOT NULL) IS DISTINCT FROM (
+        WHEN (title, body, frontmatter::text, archived_at IS NOT NULL) IS DISTINCT FROM (
             COALESCE($1::text, title),
             COALESCE($2::text, body),
-            COALESCE($3::jsonb, frontmatter),
+            COALESCE($3::jsonb, frontmatter)::text,
             COALESCE($4::boolean, archived_at IS NOT NULL)
         ) THEN statement_timestamp()
         ELSE updated_at
@@ -252,7 +252,8 @@ type UpdateNoteRow struct {
 }
 
 // A null argument keeps the stored value. Every column on the right of SET is
-// the old value, so updated_at can tell whether anything differs.
+// the old value, so updated_at can tell whether anything differs. Frontmatter is
+// compared as text because jsonb calls 1 and 1.0 equal but stores them differently.
 func (q *Queries) UpdateNote(ctx context.Context, arg UpdateNoteParams) (UpdateNoteRow, error) {
 	row := q.db.QueryRow(ctx, updateNote,
 		arg.Title,

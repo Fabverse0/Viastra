@@ -128,6 +128,9 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFiel
 }
 
 func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patchInput) (Note, error) {
+	if !input.Title.set && !input.Body.set && !input.Frontmatter.set && !input.Archived.set {
+		return s.get(ctx, userID, id)
+	}
 	// Fields that were not sent stay null, and the query keeps their stored value.
 	params := notesdb.UpdateNoteParams{UserID: userID, ID: id}
 	if input.Title.set {
