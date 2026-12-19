@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
-const frontendOrigin = "http://localhost:5173"
+const baseURL = "http://localhost:5173"
 
 type pingFunc func(ctx context.Context) error
 
@@ -22,8 +24,17 @@ func databaseUp(context.Context) error { return nil }
 func serve(t *testing.T, ping pingFunc, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	NewRouter(slog.New(slog.DiscardHandler), ping, []string{frontendOrigin}).ServeHTTP(rec, req)
+	newRouter(t, ping).ServeHTTP(rec, req)
 	return rec
+}
+
+func newRouter(t *testing.T, ping pingFunc) *chi.Mux {
+	t.Helper()
+	router, err := NewRouter(slog.New(slog.DiscardHandler), ping, baseURL)
+	if err != nil {
+		t.Fatalf("NewRouter() error = %v", err)
+	}
+	return router
 }
 
 func TestHealth(t *testing.T) {
@@ -80,23 +91,34 @@ func TestHealthLimitsDatabaseWait(t *testing.T) {
 	}, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", nil))
 }
 
-func TestCORSOnlyAllowsFrontend(t *testing.T) {
-	for origin, want := range map[string]string{
-		frontendOrigin:         frontendOrigin,
-		"https://evil.example": "",
-	} {
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", nil)
-		req.Header.Set("Origin", origin)
+func TestCrossSiteWritesAreRejected(t *testing.T) {
+	router := newRouter(t, databaseUp)
+	router.Post("/write", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
-		got := serve(t, databaseUp, req).Header().Get("Access-Control-Allow-Origin")
-		if got != want {
-			t.Errorf("origin %s: Access-Control-Allow-Origin = %q, want %q", origin, got, want)
-		}
+	tests := []struct {
+		name, header, value string
+		want                int
+	}{
+		{"same origin", "Sec-Fetch-Site", "same-origin", http.StatusNoContent},
+		{"frontend origin", "Origin", baseURL, http.StatusNoContent},
+		{"cross site", "Sec-Fetch-Site", "cross-site", http.StatusForbidden},
+		{"other origin", "Origin", "https://evil.example", http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/write", nil)
+			req.Header.Set(tt.header, tt.value)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d", rec.Code, tt.want)
+			}
+		})
 	}
 }
 
 func TestPanicBecomesInternalServerError(t *testing.T) {
-	router := NewRouter(slog.New(slog.DiscardHandler), pingFunc(databaseUp), []string{frontendOrigin})
+	router := newRouter(t, databaseUp)
 	router.Get("/panic", func(http.ResponseWriter, *http.Request) { panic("secret detail") })
 
 	rec := httptest.NewRecorder()

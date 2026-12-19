@@ -25,6 +25,10 @@ export default defineConfig({
 			outputStructure: 'message-modules'
 		})
 	],
+	server: {
+		// The browser sees one address for the frontend and the API, as in production.
+		proxy: { '/api': process.env.BACKEND_URL ?? 'http://127.0.0.1:8081' }
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

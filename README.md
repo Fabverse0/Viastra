@@ -4,7 +4,7 @@
 
 Viastra adalah ruang kerja kehidupan pribadi untuk menyusun goal, mengatur tugas harian, mencatat kegiatan, dan melihat progres dari waktu ke waktu. Namanya gabungan dari *via* (jalan) dan *astra* (bintang): langkah harian di satu sisi, tujuan di sisi lain.
 
-**Status: dalam pengembangan Fase 1.** Yang sudah ada baru fondasinya: server API, database, dan halaman status. Fitur di bawah masih berupa rencana.
+**Status: dalam pengembangan Fase 1.** Yang sudah ada baru fondasinya: server API, database, login Google, dan halaman status. Fitur di bawah masih berupa rencana.
 
 ## Masalah yang diselesaikan
 
@@ -26,7 +26,7 @@ Rincian dan jadwalnya ada di [PLAN.md](PLAN.md).
 
 ```mermaid
 flowchart LR
-    browser["Browser<br/>SvelteKit SPA"] -->|HTTP + JSON| api["API Go<br/>modular monolith"]
+    browser["Browser<br/>SvelteKit SPA"] -->|"/api (JSON)"| api["API Go<br/>modular monolith"]
     api -->|pgx + sqlc| db[("PostgreSQL")]
     goose["Migration goose"] --> db
 ```
@@ -44,12 +44,19 @@ Alasan di balik pilihan ini ditulis di [docs/adr](docs/adr/).
 
 Yang dibutuhkan: Go 1.27, Node.js 22.17 atau lebih baru, Docker, [goose](https://github.com/pressly/goose), dan [air](https://github.com/air-verse/air).
 
-Salin file konfigurasi, lalu ganti ketiga `change-me` di `.env` dengan password yang sama. Password ini masuk ke URL, jadi pakai huruf dan angka saja.
+Salin file konfigurasi, lalu ganti semua `change-me` di `.env` dengan password yang sama. Password ini masuk ke URL, jadi pakai huruf dan angka saja.
 
 ```sh
 cp .env.example .env
-cp frontend/.env.example frontend/.env
 ```
+
+Untuk login Google, buat OAuth client bertipe **Web application** di [Google Cloud Console](https://console.cloud.google.com/auth/clients) dengan redirect URI berikut:
+
+```
+http://localhost:5173/api/auth/google/callback
+```
+
+Isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` di `.env` dari client itu, lalu isi `ALLOWED_EMAILS` dengan alamat Google yang boleh masuk.
 
 Nyalakan database dan jalankan migration:
 
@@ -73,7 +80,7 @@ npm ci
 npm run dev
 ```
 
-Buka <http://localhost:5173>. Halamannya menampilkan status **ok** kalau backend dan database sudah tersambung.
+Buka <http://localhost:5173>. Setelah masuk dengan Google, halamannya menampilkan status **ok** kalau backend dan database sudah tersambung.
 
 ## Pemeriksaan kode
 
@@ -81,6 +88,8 @@ Buka <http://localhost:5173>. Halamannya menampilkan status **ok** kalau backend
 | --- | --- |
 | `backend` | `go test ./...` dan `golangci-lint run ./...` |
 | `frontend` | `npm run check`, `npm run lint`, `npm test`, dan `npm run build` |
+
+Test backend yang butuh database memakai `TEST_DATABASE_URL` dan dilewati kalau variabel itu kosong. Setiap test memakai schema sementara, jadi data lokal tidak tersentuh.
 
 Setelah mengubah file di `backend/queries` atau `backend/migrations`, jalankan `sqlc generate` dari folder `backend`.
 

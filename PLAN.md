@@ -407,3 +407,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-19 | Patokan selesai semua fase: 15 Januari 2027. Fase 1 wajib selesai 31 Desember 2026. |
 | 2026-12-19 | Agent yang dipakai hanya Claude Code dan Codex. Antigravity tidak dipakai (plan Plus hanya satu model). File instruksi agent cukup AGENTS.md dan CLAUDE.md. |
 | 2026-12-19 | goose dan Paraglide resmi dipakai. PostgreSQL memakai versi 19, yang juga didukung Neon. Port lokal: 5434 untuk database, 8081 untuk backend. |
+| 2026-12-19 | Frontend dan API memakai satu alamat, dengan API di bawah `/api`. Login Google memakai sesi di database selama 30 hari dan dibatasi lewat `ALLOWED_EMAILS`. Lihat ADR 0003. |

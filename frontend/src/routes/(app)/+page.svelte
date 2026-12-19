@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { checkHealth } from '#lib/api/health.js';
+	import SignOutButton from '#lib/components/SignOutButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const labels = {
@@ -30,4 +31,7 @@
 	<button type="button" class="button" onclick={() => (health = checkHealth())}>
 		{m.check_again()}
 	</button>
+	<div class="mt-10">
+		<SignOutButton everywhere />
+	</div>
 </main>

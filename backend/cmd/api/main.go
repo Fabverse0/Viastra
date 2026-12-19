@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -44,9 +45,20 @@ func run() error {
 	}
 	defer pool.Close()
 
+	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
+	if err != nil {
+		return err
+	}
+	auth.NewHandler(
+		auth.NewService(pool, cfg.AllowedEmails),
+		auth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.BaseURL),
+		cfg.BaseURL,
+		logger,
+	).Register(router)
+
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
-		Handler: httpserver.NewRouter(logger, pool, cfg.FrontendOrigins),
+		Handler: router,
 		// No WriteTimeout: it would cut off long-lived SSE responses.
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       2 * time.Minute,
