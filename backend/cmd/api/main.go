@@ -14,6 +14,7 @@ import (
 
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -57,7 +58,9 @@ func run() error {
 		logger,
 	)
 	authHandler.Register(router)
-	areas.NewHandler(areas.NewService(pool), logger).Register(router, authHandler.RequireUser)
+	areaService := areas.NewService(pool, goals.HasOpenGoals)
+	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
+	goals.NewHandler(goals.NewService(pool, areaService), logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,

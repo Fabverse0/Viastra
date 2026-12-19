@@ -65,7 +65,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(chi.URLParam(r, "id"))
 	if !ok {
-		httpserver.WriteError(w, r, http.StatusNotFound, string(errNotFound))
+		httpserver.WriteError(w, r, http.StatusNotFound, string(ErrNotFound))
 		return
 	}
 	var input patchInput
@@ -112,10 +112,10 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, action stri
 		case errInvalidName, errInvalidColor, errInvalidIcon:
 			httpserver.WriteError(w, r, http.StatusUnprocessableEntity, string(expected))
 			return
-		case errNameTaken, errOrderOutdated:
+		case errNameTaken, errOrderOutdated, errHasOpenGoals:
 			httpserver.WriteError(w, r, http.StatusConflict, string(expected))
 			return
-		case errNotFound:
+		case ErrNotFound:
 			httpserver.WriteError(w, r, http.StatusNotFound, string(expected))
 			return
 		}

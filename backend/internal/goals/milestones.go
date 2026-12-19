@@ -1,0 +1,109 @@
+package goals
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
+)
+
+func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUID, input milestoneFields) (Milestone, error) {
+	title, err := validateTitle(input.Title.value)
+	if err != nil {
+		return Milestone{}, err
+	}
+	dueDate, err := input.DueDate.date()
+	if err != nil {
+		return Milestone{}, err
+	}
+	var row goalsdb.Milestone
+	err = s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
+		q := goalsdb.New(tx)
+		if _, err := getGoal(ctx, q, userID, goalID); err != nil {
+			return err
+		}
+		position, err := q.NextMilestonePosition(ctx, goalsdb.NextMilestonePositionParams{UserID: userID, GoalID: goalID})
+		if err != nil {
+			return err
+		}
+		row, err = q.CreateMilestone(ctx, goalsdb.CreateMilestoneParams{
+			UserID: userID, GoalID: goalID, Title: title, DueDate: dueDate, Celebrate: input.Celebrate.value, Position: position,
+		})
+		return err
+	})
+	return milestoneFromRow(row), err
+}
+
+func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, input milestonePatch) (Milestone, error) {
+	if input.Title.set {
+		title, err := validateTitle(input.Title.value)
+		if err != nil {
+			return Milestone{}, err
+		}
+		input.Title.value = title
+	}
+	dueDate, err := input.DueDate.date()
+	if err != nil {
+		return Milestone{}, err
+	}
+	var row goalsdb.Milestone
+	err = s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
+		q := goalsdb.New(tx)
+		current, err := q.GetMilestone(ctx, goalsdb.GetMilestoneParams{UserID: userID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		update := goalsdb.UpdateMilestoneParams{
+			UserID: userID, ID: id, Title: input.Title.or(current.Title), DueDate: current.DueDate,
+			Celebrate: input.Celebrate.or(current.Celebrate), Position: current.Position,
+			Completed: input.Completed.or(current.CompletedAt.Valid), Archived: input.Archived.or(current.ArchivedAt.Valid),
+		}
+		if input.DueDate.set {
+			update.DueDate = dueDate
+		}
+		if current.ArchivedAt.Valid && !update.Archived {
+			update.Position, err = q.NextMilestonePosition(ctx, goalsdb.NextMilestonePositionParams{UserID: userID, GoalID: current.GoalID})
+			if err != nil {
+				return err
+			}
+		}
+		row, err = q.UpdateMilestone(ctx, update)
+		return err
+	})
+	return milestoneFromRow(row), err
+}
+
+func (s *Service) reorderMilestones(ctx context.Context, userID, goalID pgtype.UUID, ids []pgtype.UUID) error {
+	return s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
+		q := goalsdb.New(tx)
+		if _, err := getGoal(ctx, q, userID, goalID); err != nil {
+			return err
+		}
+		rows, err := q.ListMilestones(ctx, goalsdb.ListMilestonesParams{UserID: userID, GoalID: goalID})
+		if err != nil {
+			return err
+		}
+		active := make(map[pgtype.UUID]struct{}, len(rows))
+		for _, row := range rows {
+			if !row.ArchivedAt.Valid {
+				active[row.ID] = struct{}{}
+			}
+		}
+		if len(active) != len(ids) {
+			return errOrderOutdated
+		}
+		for _, id := range ids {
+			if _, ok := active[id]; !ok {
+				return errOrderOutdated
+			}
+			delete(active, id)
+		}
+		return q.ReorderMilestones(ctx, goalsdb.ReorderMilestonesParams{UserID: userID, GoalID: goalID, Ids: ids})
+	})
+}

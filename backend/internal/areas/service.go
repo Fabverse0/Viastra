@@ -32,12 +32,13 @@ func fromRow(row areasdb.Area) Area {
 }
 
 type Service struct {
-	pool    *pgxpool.Pool
-	queries *areasdb.Queries
+	pool         *pgxpool.Pool
+	queries      *areasdb.Queries
+	hasOpenGoals func(context.Context, pgx.Tx, pgtype.UUID, pgtype.UUID) (bool, error)
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, queries: areasdb.New(pool)}
+func NewService(pool *pgxpool.Pool, hasOpenGoals func(context.Context, pgx.Tx, pgtype.UUID, pgtype.UUID) (bool, error)) *Service {
+	return &Service{pool: pool, queries: areasdb.New(pool), hasOpenGoals: hasOpenGoals}
 }
 
 func (s *Service) List(ctx context.Context, userID pgtype.UUID, locale string, archived bool) ([]Area, error) {
@@ -122,21 +123,23 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input areaFiel
 
 func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patchInput) (Area, error) {
 	var row areasdb.Area
-	err := s.withLock(ctx, userID, func(q *areasdb.Queries) error {
+	err := s.WithLock(ctx, userID, func(tx pgx.Tx) error {
+		q := s.queries.WithTx(tx)
 		current, err := q.GetArea(ctx, areasdb.GetAreaParams{UserID: userID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errNotFound
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		row, err = updateArea(ctx, q, current, input)
+		checkOpenGoals := func() (bool, error) { return s.hasOpenGoals(ctx, tx, userID, id) }
+		row, err = updateArea(ctx, q, current, input, checkOpenGoals)
 		return err
 	})
 	return fromRow(row), nameError(err)
 }
 
-func updateArea(ctx context.Context, q *areasdb.Queries, current areasdb.Area, input patchInput) (areasdb.Area, error) {
+func updateArea(ctx context.Context, q *areasdb.Queries, current areasdb.Area, input patchInput, checkOpenGoals func() (bool, error)) (areasdb.Area, error) {
 	update := areasdb.UpdateAreaParams{
 		UserID: current.UserID, ID: current.ID, Name: current.Name,
 		Color: current.Color, Icon: current.Icon, Position: current.Position, Archived: current.ArchivedAt.Valid,
@@ -162,6 +165,15 @@ func updateArea(ctx context.Context, q *areasdb.Queries, current areasdb.Area, i
 	if update.Name == current.Name && update.Color == current.Color &&
 		update.Icon == current.Icon && update.Archived == current.ArchivedAt.Valid {
 		return current, nil
+	}
+	if !current.ArchivedAt.Valid && update.Archived {
+		open, err := checkOpenGoals()
+		if err != nil {
+			return areasdb.Area{}, err
+		}
+		if open {
+			return areasdb.Area{}, errHasOpenGoals
+		}
 	}
 	if current.ArchivedAt.Valid && !update.Archived {
 		update.Position, err = q.NextPosition(ctx, current.UserID)
@@ -196,14 +208,33 @@ func (s *Service) Reorder(ctx context.Context, userID pgtype.UUID, ids []pgtype.
 }
 
 func (s *Service) withLock(ctx context.Context, userID pgtype.UUID, run func(*areasdb.Queries) error) error {
+	return s.WithLock(ctx, userID, func(tx pgx.Tx) error {
+		return run(s.queries.WithTx(tx))
+	})
+}
+
+// WithLock runs a transaction under the user lock shared by areas and goals.
+func (s *Service) WithLock(ctx context.Context, userID pgtype.UUID, run func(pgx.Tx) error) error {
 	// Each statement after the lock sees the previous holder's committed changes.
 	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
 		if err := q.LockAreas(ctx, userID); err != nil {
 			return err
 		}
-		return run(q)
+		return run(tx)
 	})
+}
+
+// RequireActive checks area ownership and archival state inside WithLock.
+func (s *Service) RequireActive(ctx context.Context, tx pgx.Tx, userID, id pgtype.UUID) error {
+	row, err := s.queries.WithTx(tx).GetArea(ctx, areasdb.GetAreaParams{UserID: userID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err == nil && row.ArchivedAt.Valid {
+		return ErrArchived
+	}
+	return err
 }
 
 func nameError(err error) error {
