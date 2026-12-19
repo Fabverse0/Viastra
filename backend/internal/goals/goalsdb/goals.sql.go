@@ -90,6 +90,37 @@ func (q *Queries) GetGoal(ctx context.Context, arg GetGoalParams) (Goal, error) 
 	return i, err
 }
 
+const goalTitleExists = `-- name: GoalTitleExists :one
+SELECT EXISTS (
+    SELECT 1 FROM goals
+    WHERE user_id = $1 AND area_id = $2
+      AND lower(title) = lower($3::text)
+      AND start_date BETWEEN $4::date AND $5::date
+)
+`
+
+type GoalTitleExistsParams struct {
+	UserID      pgtype.UUID
+	AreaID      pgtype.UUID
+	Title       string
+	PeriodStart pgtype.Date
+	PeriodEnd   pgtype.Date
+}
+
+// Archived goals count too, so importing again never brings back a copy.
+func (q *Queries) GoalTitleExists(ctx context.Context, arg GoalTitleExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, goalTitleExists,
+		arg.UserID,
+		arg.AreaID,
+		arg.Title,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasOpenGoals = `-- name: HasOpenGoals :one
 SELECT EXISTS (
     SELECT 1 FROM goals
