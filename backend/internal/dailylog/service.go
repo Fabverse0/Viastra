@@ -1,0 +1,149 @@
+// Package dailylog keeps one log per user and day: mood, tags, note and
+// gratitude. It owns the daily_logs table.
+package dailylog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+)
+
+const maxRangeDays = 366
+
+// Log is one day's log. A day without a stored row has only its date.
+type Log struct {
+	Date      string     `json:"date"`
+	Mood      *int16     `json:"mood"`
+	MoodTags  []string   `json:"moodTags"`
+	Note      string     `json:"note"`
+	Gratitude string     `json:"gratitude"`
+	UpdatedAt *time.Time `json:"updatedAt"`
+}
+
+func emptyLog(date time.Time) Log {
+	return Log{Date: date.Format(time.DateOnly), MoodTags: []string{}}
+}
+
+func fromRow(row dailylogdb.DailyLog) Log {
+	log := emptyLog(row.LogDate.Time)
+	if row.Mood.Valid {
+		log.Mood = &row.Mood.Int16
+	}
+	if len(row.MoodTags) > 0 {
+		log.MoodTags = row.MoodTags
+	}
+	log.Note = row.Note
+	log.Gratitude = row.Gratitude
+	updatedAt := row.UpdatedAt.Time.UTC()
+	log.UpdatedAt = &updatedAt
+	return log
+}
+
+// Service reads and writes daily logs. Dates are midnight UTC, as in package day.
+type Service struct {
+	queries *dailylogdb.Queries
+	now     func() time.Time
+}
+
+// NewService takes the clock that decides the current day, normally time.Now.
+func NewService(db dailylogdb.DBTX, now func() time.Time) *Service {
+	return &Service{queries: dailylogdb.New(db), now: now}
+}
+
+// Today returns the log of the user's current day.
+func (s *Service) Today(ctx context.Context, user auth.User) (Log, error) {
+	date, err := s.currentDate(user)
+	if err != nil {
+		return Log{}, err
+	}
+	return s.find(ctx, user.ID, date)
+}
+
+// Get returns the log of a day that has begun. It never creates a row.
+func (s *Service) Get(ctx context.Context, user auth.User, date time.Time) (Log, error) {
+	if err := s.checkNotFuture(user, date); err != nil {
+		return Log{}, err
+	}
+	return s.find(ctx, user.ID, date)
+}
+
+// List returns the stored logs from one date to another, both included.
+func (s *Service) List(ctx context.Context, userID pgtype.UUID, from, to time.Time) ([]Log, error) {
+	if to.Before(from) || to.After(from.AddDate(0, 0, maxRangeDays-1)) {
+		return nil, errInvalidRange
+	}
+	rows, err := s.queries.ListLogs(ctx, dailylogdb.ListLogsParams{
+		UserID: userID, FromDate: pgDate(from), ToDate: pgDate(to),
+	})
+	if err != nil {
+		return nil, err
+	}
+	logs := make([]Log, 0, len(rows))
+	for _, row := range rows {
+		logs = append(logs, fromRow(row))
+	}
+	return logs, nil
+}
+
+func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, input patchInput) (Log, error) {
+	if err := s.checkNotFuture(user, date); err != nil {
+		return Log{}, err
+	}
+	// Nothing was sent, so there is nothing to create or change.
+	if input.empty() {
+		return s.find(ctx, user.ID, date)
+	}
+	params, err := input.params()
+	if err != nil {
+		return Log{}, err
+	}
+	params.UserID = user.ID
+	params.LogDate = pgDate(date)
+	row, err := s.queries.UpsertLog(ctx, params)
+	if err != nil {
+		return Log{}, err
+	}
+	return fromRow(row), nil
+}
+
+func (s *Service) find(ctx context.Context, userID pgtype.UUID, date time.Time) (Log, error) {
+	row, err := s.queries.GetLog(ctx, dailylogdb.GetLogParams{UserID: userID, LogDate: pgDate(date)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return emptyLog(date), nil
+	}
+	if err != nil {
+		return Log{}, err
+	}
+	return fromRow(row), nil
+}
+
+func (s *Service) currentDate(user auth.User) (time.Time, error) {
+	loc, err := time.LoadLocation(user.TimeZone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("load time zone: %w", err)
+	}
+	return day.Of(s.now(), loc), nil
+}
+
+func (s *Service) checkNotFuture(user auth.User, date time.Time) error {
+	today, err := s.currentDate(user)
+	if err != nil {
+		return err
+	}
+	if date.After(today) {
+		return errDateInFuture
+	}
+	return nil
+}
+
+func pgDate(date time.Time) pgtype.Date {
+	return pgtype.Date{Time: date, Valid: true}
+}
