@@ -4,7 +4,7 @@
 
 Viastra adalah ruang kerja kehidupan pribadi: satu tempat untuk menyusun goal, mengatur tugas harian, mencatat apa yang sudah dikerjakan, dan melihat progres dari waktu ke waktu. Namanya dari *via* (jalan) dan *astra* (bintang). Sisi *via* adalah langkah harian: tugas, log, dan jejak kegiatan. Sisi *astra* adalah tujuan: goal, visi, dan wishlist.
 
-Dokumen ini adalah sumber rencana utama. Semua agent (Claude Code, Codex, Antigravity) wajib membacanya sebelum mengerjakan apa pun. Isinya boleh berubah, tapi perubahan dicatat di bagian Log Keputusan.
+Dokumen ini adalah sumber rencana utama. Semua agent (Claude Code dan Codex) wajib membacanya sebelum mengerjakan apa pun. Isinya boleh berubah, tapi perubahan dicatat di bagian Log Keputusan.
 
 ---
 
@@ -215,7 +215,7 @@ Seperti di Obsidian, catatan bisa menyebut goal, tugas, repo, atau pencapaian, d
 ```
 viastra/
 ├── PLAN.md
-├── AGENTS.md / CLAUDE.md / GEMINI.md   (menyusul)
+├── AGENTS.md / CLAUDE.md             (menyusul)
 ├── docker-compose.yml
 ├── backend/
 │   ├── cmd/api/                 entry point server
@@ -375,11 +375,11 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 
 ## 13. Cara Kerja Pengembangan
 
-- Dikerjakan dengan vibe coding lewat T3 Code (Claude Code, Codex, Antigravity).
+- Dikerjakan dengan vibe coding lewat T3 Code memakai dua agent: Claude Code dan Codex. Antigravity tidak dipakai, karena dengan plan Plus hanya bisa memakai satu model.
 - Keputusan arsitektur dipegang pengguna. Setiap fitur selesai, agent menjelaskan alurnya.
 - Logika inti wajib punya test, terutama perhitungan progres, tugas berulang, dan batas hari jam 03.00.
 - Catatan keputusan arsitektur (ADR) ditulis di `docs/adr/`.
-- Aturan kerja tiga agent (pembagian branch, siapa yang me-review) ditulis menyusul di file instruksi agent.
+- Aturan kerja dua agent (pembagian branch, siapa yang me-review) ditulis menyusul di file instruksi agent.
 
 ---
 
@@ -388,7 +388,7 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 - Arah desain dan tampilan (sebelum mulai frontend).
 - Alur onboarding pertama kali.
 - Target performa.
-- Aturan kerja tiga agent.
+- Aturan kerja dua agent (Claude Code dan Codex).
 - Daftar ide parkir (diisi sambil implementasi).
 - Bobot milestone yang berbeda.
 - Sinkron dua arah Google Calendar.
@@ -405,3 +405,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-19 | AI lewat MCP dengan langganan yang sudah ada. |
 | 2026-12-19 | Batas hari jam 03.00, dua bahasa, maksimal 3 fokus harian. |
 | 2026-12-19 | Patokan selesai semua fase: 15 Januari 2027. Fase 1 wajib selesai 31 Desember 2026. |
+| 2026-12-19 | Agent yang dipakai hanya Claude Code dan Codex. Antigravity tidak dipakai (plan Plus hanya satu model). File instruksi agent cukup AGENTS.md dan CLAUDE.md. |
