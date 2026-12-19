@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
@@ -49,12 +50,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	auth.NewHandler(
+	authHandler := auth.NewHandler(
 		auth.NewService(pool, cfg.AllowedEmails),
 		auth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.BaseURL),
 		cfg.BaseURL,
 		logger,
-	).Register(router)
+	)
+	authHandler.Register(router)
+	areas.NewHandler(areas.NewService(pool), logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,

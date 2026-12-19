@@ -1,0 +1,211 @@
+// Package areas manages the named areas of each person's life.
+package areas
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Fabverse0/viastra/backend/internal/areas/areasdb"
+)
+
+type Area struct {
+	ID         pgtype.UUID `json:"id"`
+	Name       string      `json:"name"`
+	Color      string      `json:"color"`
+	Icon       string      `json:"icon"`
+	ArchivedAt *time.Time  `json:"archivedAt"`
+}
+
+func fromRow(row areasdb.Area) Area {
+	area := Area{ID: row.ID, Name: row.Name, Color: row.Color, Icon: row.Icon}
+	if row.ArchivedAt.Valid {
+		at := row.ArchivedAt.Time.UTC()
+		area.ArchivedAt = &at
+	}
+	return area
+}
+
+type Service struct {
+	pool    *pgxpool.Pool
+	queries *areasdb.Queries
+}
+
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, queries: areasdb.New(pool)}
+}
+
+func (s *Service) List(ctx context.Context, userID pgtype.UUID, locale string, archived bool) ([]Area, error) {
+	var rows []areasdb.Area
+	var err error
+	if archived {
+		rows, err = s.queries.ListArchived(ctx, userID)
+	} else {
+		err = s.withLock(ctx, userID, func(q *areasdb.Queries) error {
+			exists, err := q.HasAreas(ctx, userID)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				if err := createDefaults(ctx, q, userID, locale); err != nil {
+					return err
+				}
+			}
+			rows, err = q.ListActive(ctx, userID)
+			return err
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	areas := make([]Area, 0, len(rows))
+	for _, row := range rows {
+		areas = append(areas, fromRow(row))
+	}
+	return areas, nil
+}
+
+func createDefaults(ctx context.Context, q *areasdb.Queries, userID pgtype.UUID, locale string) error {
+	defaults := [...]struct{ id, en, color, icon string }{
+		{"Kuliah", "Study", "blue", "graduation-cap"},
+		{"Karier", "Career", "purple", "briefcase"},
+		{"Kesehatan", "Health", "green", "heart-pulse"},
+		{"Keuangan", "Finance", "teal", "wallet"},
+		{"Organisasi", "Organization", "orange", "users"},
+		{"Hobi", "Hobbies", "pink", "palette"},
+		{"Relasi", "Relationships", "yellow", "handshake"},
+	}
+	position := int32(1)
+	for _, area := range defaults {
+		name := area.id
+		if locale == "en" {
+			name = area.en
+		}
+		_, err := q.CreateArea(ctx, areasdb.CreateAreaParams{
+			UserID: userID, Name: name, Color: area.color, Icon: area.icon, Position: position,
+		})
+		if err != nil {
+			return err
+		}
+		position++
+	}
+	return nil
+}
+
+func (s *Service) create(ctx context.Context, userID pgtype.UUID, input areaFields) (Area, error) {
+	name, err := validateDetails(input.Name.value, input.Color.value, input.Icon.value)
+	if err != nil {
+		return Area{}, err
+	}
+	var row areasdb.Area
+	err = s.withLock(ctx, userID, func(q *areasdb.Queries) error {
+		position, err := q.NextPosition(ctx, userID)
+		if err != nil {
+			return err
+		}
+		row, err = q.CreateArea(ctx, areasdb.CreateAreaParams{
+			UserID: userID, Name: name, Color: input.Color.value, Icon: input.Icon.value, Position: position,
+		})
+		return err
+	})
+	return fromRow(row), nameError(err)
+}
+
+func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patchInput) (Area, error) {
+	var row areasdb.Area
+	err := s.withLock(ctx, userID, func(q *areasdb.Queries) error {
+		current, err := q.GetArea(ctx, areasdb.GetAreaParams{UserID: userID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		row, err = updateArea(ctx, q, current, input)
+		return err
+	})
+	return fromRow(row), nameError(err)
+}
+
+func updateArea(ctx context.Context, q *areasdb.Queries, current areasdb.Area, input patchInput) (areasdb.Area, error) {
+	update := areasdb.UpdateAreaParams{
+		UserID: current.UserID, ID: current.ID, Name: current.Name,
+		Color: current.Color, Icon: current.Icon, Position: current.Position, Archived: current.ArchivedAt.Valid,
+	}
+	if input.Name.set {
+		update.Name = input.Name.value
+	}
+	if input.Color.set {
+		update.Color = input.Color.value
+	}
+	if input.Icon.set {
+		update.Icon = input.Icon.value
+	}
+	if input.Archived.set {
+		update.Archived = input.Archived.value
+	}
+
+	var err error
+	update.Name, err = validateDetails(update.Name, update.Color, update.Icon)
+	if err != nil {
+		return areasdb.Area{}, err
+	}
+	if update.Name == current.Name && update.Color == current.Color &&
+		update.Icon == current.Icon && update.Archived == current.ArchivedAt.Valid {
+		return current, nil
+	}
+	if current.ArchivedAt.Valid && !update.Archived {
+		update.Position, err = q.NextPosition(ctx, current.UserID)
+		if err != nil {
+			return areasdb.Area{}, err
+		}
+	}
+	return q.UpdateArea(ctx, update)
+}
+
+func (s *Service) Reorder(ctx context.Context, userID pgtype.UUID, ids []pgtype.UUID) error {
+	return s.withLock(ctx, userID, func(q *areasdb.Queries) error {
+		active, err := q.ListActive(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if len(ids) != len(active) {
+			return errOrderOutdated
+		}
+		remaining := make(map[pgtype.UUID]bool, len(active))
+		for _, area := range active {
+			remaining[area.ID] = true
+		}
+		for _, id := range ids {
+			if !remaining[id] {
+				return errOrderOutdated
+			}
+			delete(remaining, id)
+		}
+		return q.Reorder(ctx, areasdb.ReorderParams{UserID: userID, Ids: ids})
+	})
+}
+
+func (s *Service) withLock(ctx context.Context, userID pgtype.UUID, run func(*areasdb.Queries) error) error {
+	// Each statement after the lock sees the previous holder's committed changes.
+	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		q := s.queries.WithTx(tx)
+		if err := q.LockAreas(ctx, userID); err != nil {
+			return err
+		}
+		return run(q)
+	})
+}
+
+func nameError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "areas_active_name_idx" {
+		return errNameTaken
+	}
+	return err
+}
