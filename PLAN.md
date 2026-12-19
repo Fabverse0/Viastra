@@ -1,0 +1,407 @@
+# Viastra
+
+> *Per aspera ad astra.* Melewati kesulitan, menuju bintang.
+
+Viastra adalah ruang kerja kehidupan pribadi: satu tempat untuk menyusun goal, mengatur tugas harian, mencatat apa yang sudah dikerjakan, dan melihat progres dari waktu ke waktu. Namanya dari *via* (jalan) dan *astra* (bintang). Sisi *via* adalah langkah harian: tugas, log, dan jejak kegiatan. Sisi *astra* adalah tujuan: goal, visi, dan wishlist.
+
+Dokumen ini adalah sumber rencana utama. Semua agent (Claude Code, Codex, Antigravity) wajib membacanya sebelum mengerjakan apa pun. Isinya boleh berubah, tapi perubahan dicatat di bagian Log Keputusan.
+
+---
+
+## 1. Masalah dan Tujuan
+
+**Masalah yang mau diselesaikan**
+1. Belum punya arah hidup yang detail. Goal besar dan kegiatan sehari-hari tidak saling nyambung.
+2. Sering lupa sudah mengerjakan apa saja, sehingga progres tidak kelihatan dan bahan untuk CV atau portofolio tercecer.
+
+**Tujuan project**
+- Dipakai sendiri setiap hari mulai 2027, dalam jangka panjang.
+- Menjadi project portofolio backend yang kuat.
+- Siap dibuka untuk banyak pengguna di masa depan, walaupun sekarang penggunanya baru satu.
+- Seluruhnya gratis: hosting, database, dan integrasi.
+
+---
+
+## 2. Prinsip Produk
+
+1. **Ringan dipakai setiap hari.** Mencatat sesuatu harus cepat dan tidak perlu mikir harus ditaruh di mana.
+2. **Semua saling terhubung.** Tugas tersambung ke milestone, milestone ke goal, goal ke area. Catatan, repo, dan pencapaian bisa saling ditautkan.
+3. **Memaafkan, bukan menghukum.** Konsistensi diukur dengan skor (misalnya 5 dari 7 hari), bukan streak yang kembali ke nol.
+4. **Data milik pengguna.** Bisa diekspor kapan saja ke Markdown dan JSON, dan ada backup otomatis.
+5. **AI membantu, pengguna memutuskan.** AI boleh membaca dan mengusulkan, tapi setiap perubahan dari AI perlu konfirmasi.
+
+---
+
+## 3. Konsep Inti
+
+### 3.1 Hierarki
+
+```
+Area hidup → Goal → Milestone → Tugas
+```
+
+- **Area hidup bawaan**: Kuliah, Karier, Kesehatan, Keuangan, Organisasi (KSM Veterantech), Hobi, Relasi. Pengguna bisa menambah, mengubah, dan mengarsipkan area.
+- **Goal** punya periode (misalnya tahun 2027), status, dan tipe progres.
+- **Milestone** adalah titik antara di dalam goal, dengan tenggat.
+- **Tugas** boleh terikat ke milestone, ke area saja, atau berdiri sendiri (tugas lepas).
+
+### 3.2 Tipe Progres Goal
+
+Dipilih per goal:
+- **Otomatis**: dihitung dari milestone dan tugas yang selesai. Bobot milestone sama dulu, bobot berbeda menyusul.
+- **Target angka**: misalnya "lari 500 km". Progres bertambah dari catatan angka yang dimasukkan.
+- **Manual**: pengguna menilai sendiri, untuk goal yang sulit diukur.
+
+Progres **dihitung, tidak disimpan**, supaya angkanya tidak pernah selisih dengan data aslinya.
+
+### 3.3 Halaman Hari ini (beranda)
+
+- **3 fokus hari ini**, dipilih pagi hari atau malam sebelumnya. Tugas lain diciutkan.
+- Tugas hari ini, termasuk tugas berulang.
+- Event Google Calendar (mulai Fase 2).
+- Fokus minggu ini dan afirmasi.
+- Tombol mood satu ketukan.
+
+### 3.4 Inbox
+
+Satu kolom untuk menumpahkan apa saja dengan cepat. Isinya nanti dipilah jadi tugas, catatan, pencapaian, atau wishlist.
+- Fase 1: pemilahan manual.
+- Fase 2: bisa diisi lewat bot Telegram.
+- Fase 4: AI lewat MCP bisa mengusulkan pemilahan.
+
+### 3.5 Log Harian
+
+- Tugas yang selesai tercatat otomatis.
+- **Mood**: 5 pilihan emoji, ditambah tag opsional (misalnya capek, produktif, stres, senang).
+- Catatan bebas dalam Markdown.
+- Jurnal syukur.
+- Ajakan check-in muncul malam hari.
+
+### 3.6 Timeline (Jejak)
+
+Satu halaman kronologis berisi semua kegiatan: tugas selesai, catatan, mood, pencapaian, dan nanti commit GitHub serta waktu ngoding dari WakaTime. Ini jawaban langsung untuk pertanyaan "kemarin aku ngapain aja?".
+
+### 3.7 Review
+
+Empat ritme yang saling merangkum:
+- **Harian**: log otomatis, catatan, syukur.
+- **Mingguan**: progres per area, lalu memilih fokus minggu depan.
+- **Bulanan**: rangkuman pencapaian, pengingat update CV dan portofolio, memilih pencapaian untuk diposting ke LinkedIn.
+- **Tahunan**: evaluasi semua goal dan menyusun goal tahun berikutnya.
+
+### 3.8 Pencapaian
+
+- **Otomatis**: tercatat saat goal selesai, dan saat milestone yang ditandai "layak dirayakan" selesai.
+- **Manual**: misalnya menang lomba atau dapat sertifikat.
+- Setiap pencapaian bisa ditandai sudah masuk CV, sudah masuk portofolio, dan sudah diposting ke LinkedIn.
+
+### 3.9 Manifesting
+
+Halaman visi, afirmasi harian, vision board, jurnal syukur, dan **wishlist**. Wishlist bisa:
+- Ditautkan ke goal sebagai hadiah (misalnya "beli keyboard" terbuka kalau goal lari tercapai).
+- Dinaikkan jadi goal (misalnya "liburan ke Jepang" jadi goal Keuangan dengan target tabungan).
+
+### 3.10 Tautan antar Data
+
+Seperti di Obsidian, catatan bisa menyebut goal, tugas, repo, atau pencapaian, dan setiap halaman menampilkan apa saja yang menautkan ke sana (backlink). Catatan disimpan dalam Markdown dengan frontmatter sejak Fase 1.
+
+---
+
+## 4. Alur Pemakaian Harian
+
+| Waktu | Yang dilakukan |
+| --- | --- |
+| Pagi | Buka halaman Hari ini: 3 fokus, tugas, event, afirmasi. Bot Telegram mengirim rangkuman pagi sebagai pelengkap. |
+| Siang | Lempar apa pun yang terpikir ke Inbox, lewat aplikasi atau Telegram. Pengingat datang dari Google Calendar. |
+| Sore | Centang tugas selesai. Commit GitHub dan waktu ngoding masuk Timeline otomatis. |
+| Malam | Check-in: mood, catatan bebas, syukur. Rapikan Inbox. |
+| Minggu malam | Review mingguan, bisa minta AI lewat MCP membuat draft-nya. |
+| Akhir bulan | Review bulanan, update CV dan portofolio, pilih pencapaian untuk LinkedIn. |
+
+---
+
+## 5. Fase dan Jadwal
+
+15 Januari 2027 adalah patokan, bukan deadline mati. **Hanya Fase 1 yang wajib tepat waktu**, karena aplikasi mulai dipakai di awal 2027. Fase lain boleh bergeser.
+
+### Fase 1: Inti harian (19 sampai 31 Desember 2026)
+- Setup monorepo, Docker Compose, CI dasar.
+- Login dengan Google (izin dasar saja: nama dan email).
+- Dukungan dua bahasa (Indonesia sebagai bawaan, Inggris).
+- Area, goal, milestone, tugas, tugas lepas, tugas berulang (RRULE).
+- Progres goal otomatis dan manual.
+- Halaman Hari ini dengan 3 fokus.
+- Inbox dengan pemilahan manual.
+- Log harian: mood, tag, catatan, syukur.
+- Timeline.
+- Catatan dalam Markdown dengan frontmatter.
+- Import goal 2027 dari file Markdown.
+- PWA dasar: bisa di-install di HP.
+
+**Definisi selesai Fase 1**: satu hari penuh bisa dijalani di Viastra, dari melihat fokus pagi sampai check-in malam, tanpa bug yang menghalangi. Setelah itu dipakai seminggu sambil diperbaiki.
+
+### Fase 2: Ritme dan pengingat (1 sampai 6 Januari 2027)
+- Goal bertipe target angka.
+- Review mingguan dan bulanan.
+- Sinkron Google Calendar satu arah (aplikasi ke Calendar).
+- Bot Telegram: tangkap cepat ke Inbox, rangkuman pagi, rangkuman mingguan.
+- Web Push.
+- Pengaturan notifikasi: jam tenang, jam check-in, pilihan saluran.
+- Skor konsistensi.
+
+### Fase 3: Pencapaian dan karier (7 sampai 11 Januari 2027)
+- Modul pencapaian (otomatis dan manual).
+- Integrasi GitHub: daftar repo, commit ke Timeline, kandidat portofolio.
+- Integrasi WakaTime (data ditarik harian dan disimpan sendiri).
+- Google Drive: lampiran bukti dan tautan dokumen CV.
+- LinkedIn: draft dan posting pencapaian.
+- Modul manifesting dan wishlist.
+- Backlink antar data.
+- Export ke vault Obsidian lewat repo GitHub private.
+
+### Fase 4: AI dan perluasan (12 sampai 15 Januari 2027)
+- Server MCP (baca dan usulkan tulis).
+- Review tahunan.
+- Google Contacts (ulang tahun), iCal kampus, import CSV keuangan.
+- Export dan import Notion.
+- Export semua data (Markdown dan JSON).
+
+---
+
+## 6. Aturan Bisnis yang Sudah Diputuskan
+
+| Topik | Keputusan |
+| --- | --- |
+| Tugas lepas | Boleh. Tugas tidak wajib terikat ke goal. |
+| Batas hari | Hari berganti jam **03.00** waktu lokal pengguna, bukan tengah malam. Kegiatan sebelum jam 03.00 masuk ke hari sebelumnya. |
+| Bobot progres | Semua milestone berbobot sama. Bobot berbeda menyusul. |
+| Pencapaian otomatis | Hanya saat goal selesai, plus milestone yang ditandai layak dirayakan. |
+| Sinkron Calendar | Satu arah dulu: dari Viastra ke Google Calendar. |
+| Bahasa | Indonesia (bawaan) dan Inggris. Semua teks tampilan disimpan di file terjemahan, tidak ditulis langsung di komponen. |
+| Fokus harian | Maksimal 3 fokus per hari. |
+| Tugas berulang | Disimpan sebagai aturan RRULE. Kemunculan dihitung saat dibutuhkan. Yang disimpan hanya kemunculan yang dicentang atau dilewati. |
+| Login | Google saja. Izin Calendar dan Drive diminta bertahap saat integrasinya diaktifkan. |
+| Biaya | Semua harus gratis. Layanan yang otomatis menagih saat kuota habis tidak dipakai. |
+
+---
+
+## 7. Arsitektur dan Stack
+
+### 7.1 Ringkasan
+
+| Bagian | Pilihan |
+| --- | --- |
+| Backend | Go, modular monolith |
+| Router | Chi |
+| Database | PostgreSQL |
+| Akses database | pgx + sqlc (SQL ditulis sendiri, kode Go dihasilkan) |
+| Migration | goose (kandidat) |
+| Real-time | Server-Sent Events (SSE) |
+| Frontend | Svelte 5 + SvelteKit sebagai SPA (adapter-static) |
+| Tampilan | Tailwind CSS + shadcn-svelte |
+| i18n frontend | Paraglide (kandidat) |
+| Mobile | PWA |
+| Container | Docker dan Docker Compose |
+| CI | GitHub Actions |
+
+### 7.2 Kenapa begini
+- **Go**: ringan, cepat, hemat memori sehingga cocok di hosting gratis berspesifikasi kecil, banyak dipakai di lowongan backend Indonesia, dan sintaksnya sederhana sehingga kode buatan agent mudah dipahami.
+- **Modular monolith**: satu aplikasi dengan modul terpisah rapi. Untuk satu developer jauh lebih mudah dirawat daripada microservices, dan tetap bisa dipecah nanti.
+- **Backend terpisah dari frontend**: memudahkan menambah aplikasi mobile native, bot, atau MCP di masa depan.
+- **Svelte**: bundle kecil dan cepat dibuka di HP.
+
+### 7.3 Struktur folder (usulan)
+
+```
+viastra/
+├── PLAN.md
+├── AGENTS.md / CLAUDE.md / GEMINI.md   (menyusul)
+├── docker-compose.yml
+├── backend/
+│   ├── cmd/api/                 entry point server
+│   ├── internal/
+│   │   ├── auth/
+│   │   ├── areas/
+│   │   ├── goals/
+│   │   ├── tasks/
+│   │   ├── inbox/
+│   │   ├── dailylog/
+│   │   ├── notes/
+│   │   ├── timeline/
+│   │   ├── achievements/        (Fase 3)
+│   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
+│   │   ├── mcp/                 (Fase 4)
+│   │   └── platform/            config, db, http, logging, i18n
+│   ├── migrations/
+│   └── queries/                 file SQL untuk sqlc
+├── frontend/
+│   ├── src/
+│   └── messages/                file terjemahan id dan en
+└── docs/
+    ├── adr/                     catatan keputusan arsitektur
+    └── goals-2027.md
+```
+
+### 7.4 Pola integrasi
+
+Setiap integrasi adalah modul dengan pola yang sama: menarik data dari luar, menerjemahkannya jadi peristiwa, lalu menulis ke `timeline_events`. Menambah integrasi baru cukup menulis satu modul baru tanpa mengubah tabel lain.
+
+### 7.5 Job berkala tanpa server yang hidup terus
+
+Karena hosting gratis bisa tidur saat sepi, sistem dirancang supaya tetap jalan:
+1. **Notifikasi diserahkan ke Google Calendar** untuk tugas yang punya jadwal.
+2. **Tugas berulang dihitung saat dibutuhkan**, bukan dibuat oleh cron.
+3. **Job berkala dipicu dari luar** oleh cron-job.org atau GitHub Actions yang memanggil endpoint internal (dilindungi token rahasia). Panggilan ini sekaligus membangunkan server.
+4. **SSE hanya aktif saat aplikasi dibuka.**
+
+---
+
+## 8. Rancangan Data Awal
+
+Rancangan ini bisa berubah dan bertambah.
+
+### 8.1 Prinsip
+- Primary key UUID.
+- Setiap tabel punya `user_id`, walaupun penggunanya baru satu.
+- Waktu disimpan dalam UTC (`timestamptz`). Zona waktu disimpan per pengguna.
+- Data tidak dihapus langsung, cukup ditandai `archived_at`.
+- Teks panjang disimpan sebagai Markdown.
+
+### 8.2 Tabel
+
+**Akun**
+- `users`: id Google, email, nama, zona waktu, bahasa pilihan.
+- `sessions`: sesi login (cookie HttpOnly).
+- `integrations`: provider, token terenkripsi, scope yang diizinkan.
+
+**Struktur goal**
+- `areas`: nama, warna, ikon, urutan.
+- `goals`: area, judul, deskripsi, periode, status, tipe progres (`auto`, `target`, `manual`), nilai target, satuan, nilai manual.
+- `milestones`: goal, judul, tenggat, status, urutan, penanda layak dirayakan.
+- `goal_progress_entries`: goal, nilai, catatan, waktu.
+
+**Tugas**
+- `tasks`: judul, catatan, tenggat, status, kaitan opsional ke milestone atau area, aturan RRULE, id event Calendar.
+- `task_occurrences`: kemunculan tugas berulang yang dicentang atau dilewati.
+- `daily_focus`: tanggal, maksimal 3 tugas fokus.
+
+**Harian**
+- `inbox_items`: teks mentah, sumber (`app`, `telegram`, `mcp`), status, hasil pemilahan.
+- `daily_logs`: tanggal (unik per pengguna), mood 1 sampai 5, tag mood, catatan, syukur.
+- `notes`: judul, isi Markdown, frontmatter, sumber (`app`, `obsidian`, `notion`), `external_id`, `content_hash`.
+
+**Refleksi dan karier**
+- `achievements`: judul, deskripsi, tanggal, area, sumber (`auto`, `manual`), bukti, penanda CV, penanda portofolio, tanggal posting LinkedIn.
+- `reviews`: tipe (`weekly`, `monthly`, `yearly`), periode, isi, fokus berikutnya.
+
+**Manifesting**
+- `affirmations`, `vision_items`, `wishlist_items` (dengan tautan opsional ke goal sebagai hadiah, atau ke goal hasil kenaikan).
+
+**Penghubung**
+- `links`: tipe dan id asal, tipe dan id tujuan. Validasi relasi dilakukan di kode Go karena tidak bisa memakai foreign key biasa.
+- `timeline_events`: waktu, tipe, sumber, entitas terkait, payload JSONB. Hanya ditambah, tidak pernah diubah.
+
+**Integrasi dan AI**
+- `github_repos`: nama, bahasa, terakhir di-push, penanda kandidat portofolio.
+- `sync_mappings`: entitas, provider (`obsidian_git`, `notion`), path atau id di sana, waktu dan hash sinkron terakhir.
+- `ai_tokens`: token MCP (disimpan dalam bentuk hash), izin per area.
+- `ai_proposals`: usulan dari AI yang menunggu konfirmasi.
+- `audit_logs`: catatan semua aksi, termasuk aksi AI.
+
+---
+
+## 9. Integrasi (semuanya gratis)
+
+| Integrasi | Fase | Kegunaan |
+| --- | --- | --- |
+| Google Calendar | 2 | Tugas terjadwal jadi event dengan pengingat |
+| Bot Telegram | 2 | Tangkap cepat ke Inbox, rangkuman pagi dan mingguan |
+| Web Push | 2 | Notifikasi dari PWA |
+| GitHub | 3 | Daftar repo, commit ke Timeline, kandidat portofolio |
+| WakaTime | 3 | Waktu ngoding per project |
+| Google Drive | 3 | Bukti pencapaian, tautan CV |
+| LinkedIn (Share on LinkedIn) | 3 | Posting pencapaian |
+| Obsidian (lewat repo GitHub private) | 3 | Export catatan ke vault |
+| Google Contacts | 4 | Pengingat ulang tahun |
+| iCal kampus | 4 | Jadwal kuliah dan deadline, jika tersedia |
+| Import CSV keuangan | 4 | Catatan keuangan tanpa login ke bank |
+| Notion | 4 | Export dan import sekali jalan |
+
+**Yang dicoret**
+- **Strava**: developer baru sekarang wajib berlangganan, dan data API-nya dilarang dipakai untuk AI. Gantinya input manual atau import GPX.
+- **WhatsApp**: WhatsApp Business API berpotensi berbayar. Telegram dipakai sebagai gantinya.
+- **Email rangkuman**: diganti pesan Telegram.
+- **Membaca atau mengubah profil LinkedIn**: butuh persetujuan Partner Program. Cukup posting.
+
+---
+
+## 10. AI lewat MCP
+
+- Server MCP ditulis di Go, menjadi bagian dari backend yang sama.
+- AI yang dipakai adalah langganan yang sudah dimiliki pengguna (Claude, Codex, dan lainnya), jadi tidak ada biaya API tambahan.
+- **Tools baca**: `cari_catatan`, `ringkas_periode`, `progres_goal`, `timeline`.
+- **Tools tulis (usulan)**: `usul_tugas`, `usul_catatan`, `usul_pencapaian`. Semua masuk ke `ai_proposals` dan menunggu konfirmasi.
+- **Pengaman**: token pribadi yang bisa dicabut, izin per area (Keuangan dan mood tertutup secara default), dan log aktivitas AI yang bisa di-undo.
+- Data sensitif tidak dikirim ke layanan AI dengan kuota gratis yang memakai data untuk pelatihan.
+
+---
+
+## 11. Deploy (gratis)
+
+| Bagian | Layanan |
+| --- | --- |
+| Development | Docker Compose di laptop |
+| Frontend | Cloudflare Pages |
+| Backend | Koyeb (cadangan: Render) |
+| Database | Neon |
+| Pemicu job | cron-job.org atau GitHub Actions |
+| Jangka panjang (opsional) | Oracle Cloud Always Free atau VPS |
+
+Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
+
+---
+
+## 12. Keamanan, Backup, dan Hal Non-fungsional
+
+- **Token integrasi** dienkripsi di database. Kunci enkripsi disimpan di environment variable.
+- **Sesi** memakai cookie HttpOnly, dan logout bisa mencabut semua sesi.
+- **Backup harian**: `pg_dump` terenkripsi ke repo GitHub private atau Google Drive, ditambah export Markdown ke vault Obsidian.
+- **Offline ringan**: halaman Hari ini tetap bisa dibuka dari cache, dan isian Inbox serta check-in disimpan dulu lalu dikirim saat online.
+- **Pencarian**: full-text search bawaan PostgreSQL.
+- **Notifikasi**: jam tenang, jam check-in bisa diatur, saluran bisa dipilih.
+- **Multi-user (nanti)**: hapus akun beserta datanya, export data per pengguna, dan kebijakan privasi sederhana.
+
+---
+
+## 13. Cara Kerja Pengembangan
+
+- Dikerjakan dengan vibe coding lewat T3 Code (Claude Code, Codex, Antigravity).
+- Keputusan arsitektur dipegang pengguna. Setiap fitur selesai, agent menjelaskan alurnya.
+- Logika inti wajib punya test, terutama perhitungan progres, tugas berulang, dan batas hari jam 03.00.
+- Catatan keputusan arsitektur (ADR) ditulis di `docs/adr/`.
+- Aturan kerja tiga agent (pembagian branch, siapa yang me-review) ditulis menyusul di file instruksi agent.
+
+---
+
+## 14. Belum Diputuskan atau Menyusul
+
+- Arah desain dan tampilan (sebelum mulai frontend).
+- Alur onboarding pertama kali.
+- Target performa.
+- Aturan kerja tiga agent.
+- Daftar ide parkir (diisi sambil implementasi).
+- Bobot milestone yang berbeda.
+- Sinkron dua arah Google Calendar.
+
+---
+
+## 15. Log Keputusan
+
+| Tanggal | Keputusan |
+| --- | --- |
+| 2026-12-19 | Nama aplikasi: Viastra. |
+| 2026-12-19 | Stack: Go + PostgreSQL + Svelte 5 PWA. Rust dan Convex tidak dipakai. |
+| 2026-12-19 | Semua layanan harus gratis. |
+| 2026-12-19 | AI lewat MCP dengan langganan yang sudah ada. |
+| 2026-12-19 | Batas hari jam 03.00, dua bahasa, maksimal 3 fokus harian. |
+| 2026-12-19 | Patokan selesai semua fase: 15 Januari 2027. Fase 1 wajib selesai 31 Desember 2026. |
