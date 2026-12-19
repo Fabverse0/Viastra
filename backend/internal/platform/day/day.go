@@ -20,13 +20,18 @@ func Of(instant time.Time, loc *time.Location) time.Time {
 	if instant.Before(start(date, loc)) {
 		return date.AddDate(0, 0, -1)
 	}
+	// The clock can even be turned back to the previous date.
+	if next := date.AddDate(0, 0, 1); !instant.Before(start(next, loc)) {
+		return next
+	}
 	return date
 }
 
 // Range returns the instants [from, to) that belong to date in loc, in UTC.
 // Only the year, month and day of date are used. It is not always 24 hours long.
 func Range(date time.Time, loc *time.Location) (from, to time.Time) {
-	return start(date, loc), start(date.AddDate(0, 0, 1), loc)
+	y, m, d := date.Date()
+	return start(date, loc), start(time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC), loc)
 }
 
 // start walks the zone's offset periods, because time.Date does not say which

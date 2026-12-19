@@ -55,6 +55,9 @@ func TestOf(t *testing.T) {
 		{"clock skips 03:00 before", "Pacific/Chatham", "2027-09-26T02:44:59+12:45", "2027-09-25"},
 		{"clock skips 03:00 after", "Pacific/Chatham", "2027-09-26T03:45:00+13:45", "2027-09-26"},
 
+		// Sitka went back by almost a whole day, so its clock showed the previous date again.
+		{"clock returns to previous date", "America/Sitka", "1867-10-19T00:31:13Z", "1867-10-19"},
+
 		{"month end", "Asia/Jakarta", "2027-03-01T02:59:00+07:00", "2027-02-28"},
 		{"leap day", "Asia/Jakarta", "2028-03-01T02:59:00+07:00", "2028-02-29"},
 		{"year end before", "Asia/Jakarta", "2027-01-01T02:59:00+07:00", "2026-12-31"},
@@ -100,6 +103,16 @@ func TestRange(t *testing.T) {
 				t.Fatalf("range is not in UTC: %s, %s", start, end)
 			}
 		})
+	}
+}
+
+// Apia skipped 30 December 2011, so counting days in that zone would land on the wrong date.
+func TestRangeIgnoresZoneOfDate(t *testing.T) {
+	apia := location(t, "Pacific/Apia")
+	from, to := Range(time.Date(2011, 12, 29, 0, 0, 0, 0, apia), apia)
+	wantFrom, wantTo := Range(time.Date(2011, 12, 29, 0, 0, 0, 0, time.UTC), apia)
+	if !from.Equal(wantFrom) || !to.Equal(wantTo) {
+		t.Fatalf("Range = [%s, %s), want [%s, %s)", from, to, wantFrom, wantTo)
 	}
 }
 
