@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Personal goals, because this repository is public
+docs/goals-2027.local.md
+
 # Go
 bin/
 tmp/

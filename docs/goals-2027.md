@@ -5,7 +5,7 @@ period: 2027
 
 # Goal 2027
 
-File ini diisi manual, lalu diimpor ke Viastra di Fase 1.
+File ini hanya template, karena repo ini publik. Salin ke `docs/goals-2027.local.md`, lalu isi salinannya. File salinan itu diabaikan Git dan akan diimpor ke Viastra di Fase 1.
 
 ## Cara mengisi
 
