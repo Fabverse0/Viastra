@@ -1,0 +1,78 @@
+// Command api runs the Viastra HTTP server.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Fabverse0/viastra/backend/internal/platform/config"
+	"github.com/Fabverse0/viastra/backend/internal/platform/database"
+	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
+	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	logger := logging.New(os.Stdout, cfg.Env, cfg.LogLevel)
+	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	server := &http.Server{
+		Addr:    cfg.HTTPAddr,
+		Handler: httpserver.NewRouter(logger, pool, cfg.FrontendOrigins),
+		// No WriteTimeout: it would cut off long-lived SSE responses.
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.ListenAndServe() }()
+	logger.Info("server starting", "addr", cfg.HTTPAddr, "env", cfg.Env)
+
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("serve http: %w", err)
+	case <-ctx.Done():
+	}
+	// Restore default signal handling, so a second Ctrl+C exits immediately.
+	stop()
+
+	logger.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shut down http server: %w", err)
+	}
+	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve http: %w", err)
+	}
+	logger.Info("shutdown complete")
+	return nil
+}

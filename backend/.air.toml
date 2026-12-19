@@ -1,0 +1,17 @@
+root = "."
+tmp_dir = "tmp"
+env_files = ["../.env"]
+
+[build]
+cmd = "go build -o ./tmp/api ./cmd/api"
+entrypoint = ["./tmp/api"]
+include_ext = ["go"]
+exclude_dir = ["tmp", "migrations", "queries"]
+exclude_regex = ["_test\\.go$"]
+
+[build.windows]
+cmd = "go build -o ./tmp/api.exe ./cmd/api"
+entrypoint = ["tmp\\api.exe"]
+
+[misc]
+clean_on_exit = true
