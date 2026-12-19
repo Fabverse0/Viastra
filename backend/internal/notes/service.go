@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 type Note struct {
@@ -104,7 +106,24 @@ func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (Note, error)
 	return fromRow(row), nil
 }
 
+// CreateInTx creates a note inside the caller's transaction. A title or content
+// that the notes API would refuse returns an error matching ErrInvalidInput.
+func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, content string) (pgtype.UUID, error) {
+	note, err := insert(ctx, s.queries.WithTx(tx), userID, noteFields{
+		Title: request.Field[string]{Value: title, Set: true},
+		Body:  request.Field[string]{Value: content, Set: true},
+	})
+	if refused, ok := errors.AsType[noteError](err); ok {
+		err = fmt.Errorf("%w: %w", ErrInvalidInput, refused)
+	}
+	return note.ID, err
+}
+
 func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFields) (Note, error) {
+	return insert(ctx, s.queries, userID, input)
+}
+
+func insert(ctx context.Context, queries *notesdb.Queries, userID pgtype.UUID, input noteFields) (Note, error) {
 	title, err := validateTitle(input.Title.Value)
 	if err != nil {
 		return Note{}, err
@@ -118,7 +137,7 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input noteFiel
 			return Note{}, err
 		}
 	}
-	row, err := s.queries.CreateNote(ctx, notesdb.CreateNoteParams{
+	row, err := queries.CreateNote(ctx, notesdb.CreateNoteParams{
 		UserID: userID, Title: title, Body: input.Body.Value, Frontmatter: frontmatter,
 	})
 	if err != nil {
