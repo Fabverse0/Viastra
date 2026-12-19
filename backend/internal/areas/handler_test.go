@@ -2,6 +2,7 @@ package areas
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
@@ -45,7 +48,10 @@ func newTestApp(t *testing.T) *testApp {
 	authService := auth.NewService(db, []string{"id@example.com", "en@example.com"})
 	authHandler := auth.NewHandler(authService, nil, baseURL, logger)
 	authHandler.Register(router)
-	NewHandler(NewService(db), logger).Register(router, authHandler.RequireUser)
+	withoutGoals := func(context.Context, pgx.Tx, pgtype.UUID, pgtype.UUID) (bool, error) {
+		return false, nil
+	}
+	NewHandler(NewService(db, withoutGoals), logger).Register(router, authHandler.RequireUser)
 	return &testApp{db: db, auth: authService, router: router, logs: logs}
 }
 

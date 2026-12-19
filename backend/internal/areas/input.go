@@ -19,8 +19,10 @@ const (
 	errInvalidColor  areaError = "invalid_color"
 	errInvalidIcon   areaError = "invalid_icon"
 	errNameTaken     areaError = "name_taken"
-	errNotFound      areaError = "not_found"
+	ErrNotFound      areaError = "not_found"
 	errOrderOutdated areaError = "order_outdated"
+	errHasOpenGoals  areaError = "area_has_open_goals"
+	ErrArchived      areaError = "area_archived"
 )
 
 // A field distinguishes omission from an explicit zero value and rejects null.
