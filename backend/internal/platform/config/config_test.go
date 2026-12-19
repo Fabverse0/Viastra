@@ -64,6 +64,14 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsNonASCIIEmail(t *testing.T) {
+	setEnv(t, map[string]string{"ALLOWED_EMAILS": "m\u0130ke@example.com"})
+
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ALLOWED_EMAILS") {
+		t.Errorf("Load() error = %v, want one about ALLOWED_EMAILS", err)
+	}
+}
+
 func TestLoadChecksBaseURL(t *testing.T) {
 	tests := []struct {
 		env, url string

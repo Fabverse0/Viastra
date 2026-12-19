@@ -34,6 +34,8 @@ type fakeGoogle struct {
 	claims map[string]any
 	// challenge is the PKCE value from the last authorization request.
 	challenge string
+	// tokenRequests counts calls to the token endpoint.
+	tokenRequests int
 }
 
 func newFakeGoogle(t *testing.T) *fakeGoogle {
@@ -50,6 +52,11 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 	mux := http.NewServeMux()
 	mux.Handle("/", keys)
 	mux.HandleFunc("POST /fake-token", func(w http.ResponseWriter, r *http.Request) {
+		fake.tokenRequests++
+		if r.FormValue("client_secret") != "secret" {
+			http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
+			return
+		}
 		sum := sha256.Sum256([]byte(r.FormValue("code_verifier")))
 		if base64.RawURLEncoding.EncodeToString(sum[:]) != fake.challenge {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
@@ -202,6 +209,9 @@ func TestSignInAndOut(t *testing.T) {
 	if location := a.signIn(client); location != "/" {
 		t.Fatalf("redirect after login = %q, want /", location)
 	}
+	if a.google.tokenRequests != 1 {
+		t.Errorf("token requests = %d, want 1", a.google.tokenRequests)
+	}
 	code, _, me := a.do(client, http.MethodGet, "/api/me")
 	if code != http.StatusOK || me["email"] != allowedEmail || me["name"] != "Test User" ||
 		me["locale"] != "id" || me["timeZone"] != "Asia/Jakarta" || me["id"] == nil {
@@ -235,6 +245,40 @@ func TestSecondSignInUpdatesTheSameUser(t *testing.T) {
 	}
 	if _, _, me := a.do(client, http.MethodGet, "/api/me"); me["name"] != "New Name" {
 		t.Errorf("name = %v, want New Name", me["name"])
+	}
+}
+
+func TestSigningInAgainRevokesTheReplacedSession(t *testing.T) {
+	a := newApp(t)
+	laptop, phone := a.browser(), a.browser()
+	a.signIn(laptop)
+	a.signIn(phone)
+	base, err := url.Parse(a.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaced := laptop.Jar.Cookies(base)
+
+	a.signIn(laptop)
+	a.wantStatus(laptop, http.StatusOK)
+	a.wantStatus(phone, http.StatusOK)
+
+	laptop.Jar.SetCookies(base, replaced)
+	a.wantStatus(laptop, http.StatusUnauthorized)
+}
+
+func TestAllowListIgnoresCaseButNotUnicodeLookalikes(t *testing.T) {
+	service := NewService(nil, []string{"mike@example.com"})
+	tests := map[string]bool{
+		"mike@example.com":      true,
+		"Mike@Example.com":      true,
+		"mi\u212Ae@example.com": false, // Kelvin sign
+		"m\u0130ke@example.com": false, // dotted capital I
+	}
+	for email, want := range tests {
+		if got := service.allowed(email); got != want {
+			t.Errorf("allowed(%q) = %t, want %t", email, got, want)
+		}
 	}
 }
 
