@@ -44,6 +44,8 @@ docs/
 go.work             supaya gopls mengenali backend dari root
 ```
 
+Browser mengakses frontend dan API dari satu alamat. Semua endpoint API ada di bawah `/api`, dan Vite meneruskannya ke backend saat di lokal.
+
 Backend adalah modular monolith. Satu modul tidak boleh langsung mengakses tabel milik modul lain. Kalau butuh datanya, panggil fungsi yang disediakan modul pemiliknya.
 
 ## Prinsip data
@@ -70,6 +72,7 @@ Semua teks tampilan wajib lewat file terjemahan di `frontend/messages/`. Jangan 
 ## Kualitas
 
 - Logika inti wajib punya test, terutama progres goal, tugas berulang, dan batas hari.
+- Test yang butuh database memakai `dbtest.New`, yang membuat schema sementara di `TEST_DATABASE_URL`.
 - Jalankan test dan lint sebelum menyatakan pekerjaan selesai. Laporkan hasilnya apa adanya, termasuk yang gagal.
 - **Kode Svelte**: jalankan `svelte-autofixer` sampai tidak ada lagi masalah atau saran.
 - **Kode Go**: cek diagnostik gopls dan jalankan `go test` untuk paket yang berubah.
@@ -79,6 +82,7 @@ Semua teks tampilan wajib lewat file terjemahan di `frontend/messages/`. Jangan 
 
 - Jangan commit rahasia: `.env`, token, kunci API, atau kredensial.
 - Semua konfigurasi lewat environment variable, dan dicatat di `.env.example` tanpa nilai rahasia.
+- Endpoint yang membaca atau mengubah data pengguna wajib berada di dalam `RequireUser`.
 - Token integrasi dienkripsi sebelum disimpan di database.
 - Hanya memakai layanan gratis. Layanan yang otomatis menagih saat kuota habis tidak boleh dipakai.
 
