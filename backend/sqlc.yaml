@@ -21,3 +21,13 @@ sql:
         out: internal/areas/areasdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: goals
+    engine: postgresql
+    schema: migrations
+    queries: queries/goals
+    gen:
+      go:
+        package: goalsdb
+        out: internal/goals/goalsdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
