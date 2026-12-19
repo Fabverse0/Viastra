@@ -44,7 +44,7 @@ func newTestApp(t *testing.T) *testApp {
 	authHandler := auth.NewHandler(authService, nil, baseURL, logger)
 	areaService := areas.NewService(pool, HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	NewHandler(NewService(pool, areaService), logger).Register(router, authHandler.RequireUser)
+	NewHandler(NewService(pool, areaService, nil), logger).Register(router, authHandler.RequireUser)
 	return &testApp{router: router, auth: authService}
 }
 

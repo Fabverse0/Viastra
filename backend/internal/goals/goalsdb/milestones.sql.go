@@ -81,7 +81,7 @@ func (q *Queries) GetMilestone(ctx context.Context, arg GetMilestoneParams) (Mil
 }
 
 const listActiveMilestoneCompletion = `-- name: ListActiveMilestoneCompletion :many
-SELECT goal_id, completed_at
+SELECT id, goal_id, completed_at
 FROM milestones
 WHERE user_id = $1 AND goal_id = ANY($2::uuid[])
   AND archived_at IS NULL
@@ -93,6 +93,7 @@ type ListActiveMilestoneCompletionParams struct {
 }
 
 type ListActiveMilestoneCompletionRow struct {
+	ID          pgtype.UUID
 	GoalID      pgtype.UUID
 	CompletedAt pgtype.Timestamptz
 }
@@ -106,7 +107,7 @@ func (q *Queries) ListActiveMilestoneCompletion(ctx context.Context, arg ListAct
 	var items []ListActiveMilestoneCompletionRow
 	for rows.Next() {
 		var i ListActiveMilestoneCompletionRow
-		if err := rows.Scan(&i.GoalID, &i.CompletedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.GoalID, &i.CompletedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -157,6 +158,25 @@ func (q *Queries) ListMilestones(ctx context.Context, arg ListMilestonesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const milestoneLinkArchived = `-- name: MilestoneLinkArchived :one
+SELECT m.archived_at IS NOT NULL OR g.archived_at IS NOT NULL AS archived
+FROM milestones m
+JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
+WHERE m.user_id = $1 AND m.id = $2
+`
+
+type MilestoneLinkArchivedParams struct {
+	UserID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) MilestoneLinkArchived(ctx context.Context, arg MilestoneLinkArchivedParams) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, milestoneLinkArchived, arg.UserID, arg.ID)
+	var archived pgtype.Bool
+	err := row.Scan(&archived)
+	return archived, err
 }
 
 const nextMilestonePosition = `-- name: NextMilestonePosition :one

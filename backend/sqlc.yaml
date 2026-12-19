@@ -51,3 +51,13 @@ sql:
         out: internal/dailylog/dailylogdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: tasks
+    engine: postgresql
+    schema: migrations
+    queries: queries/tasks
+    gen:
+      go:
+        package: tasksdb
+        out: internal/tasks/tasksdb
+        sql_package: pgx/v5
+        omit_unused_structs: true

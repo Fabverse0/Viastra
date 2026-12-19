@@ -1,0 +1,147 @@
+package tasks
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
+)
+
+func (s *Service) day(ctx context.Context, user auth.User, date time.Time) (dayResponse, error) {
+	loc, err := userLocation(user)
+	if err != nil {
+		return dayResponse{}, err
+	}
+	from, to := day.Range(date, loc)
+	today := date.Equal(day.Of(s.now(), loc))
+	response := dayResponse{
+		Date: date.Format(time.DateOnly), DueTasks: []taskResponse{}, Occurrences: []occurrenceResponse{},
+		CompletedTasks: []taskResponse{}, OverdueTasks: []taskResponse{},
+	}
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err = pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+		q := tasksdb.New(tx)
+		rows, err := q.ListDayTasks(ctx, tasksdb.ListDayTasksParams{
+			UserID: user.ID, TaskDate: pgDate(date), IncludeOverdue: today, DayStart: pgTime(from), DayEnd: pgTime(to),
+		})
+		if err != nil {
+			return err
+		}
+		occurrences, err := q.ListDayOccurrences(ctx, tasksdb.ListDayOccurrencesParams{UserID: user.ID, OccurrenceDate: pgDate(date)})
+		if err != nil {
+			return err
+		}
+		byTask := make(map[pgtype.UUID]tasksdb.TaskOccurrence, len(occurrences))
+		for _, occurrence := range occurrences {
+			byTask[occurrence.TaskID] = occurrence
+		}
+		focus, err := q.ListFocusTasks(ctx, tasksdb.ListFocusTasksParams{UserID: user.ID, FocusDate: pgDate(date)})
+		if err != nil {
+			return err
+		}
+		response.Focus = taskList(focus)
+		for _, row := range rows {
+			if err := response.addTask(row, byTask[row.ID], date, from, to, today); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return response, err
+}
+
+func (response *dayResponse) addTask(row tasksdb.Task, occurrence tasksdb.TaskOccurrence, date, from, to time.Time, today bool) error {
+	task := taskFromRow(row)
+	var matches bool
+	if row.RecurrenceRule.Valid && !row.ArchivedAt.Valid {
+		var err error
+		matches, err = occursOn(row, date)
+		if err != nil {
+			return err
+		}
+	}
+	if matches || occurrence.Status == "done" {
+		response.Occurrences = append(response.Occurrences, occurrenceFromRow(task, response.Date, occurrence))
+	}
+	if row.CompletedAt.Valid && !row.CompletedAt.Time.Before(from) && row.CompletedAt.Time.Before(to) {
+		response.CompletedTasks = append(response.CompletedTasks, task)
+	}
+	if row.ArchivedAt.Valid || !row.DueDate.Valid {
+		return nil
+	}
+	switch {
+	case row.DueDate.Time.Equal(date):
+		response.DueTasks = append(response.DueTasks, task)
+	case today && !row.CompletedAt.Valid && row.DueDate.Time.Before(date):
+		response.OverdueTasks = append(response.OverdueTasks, task)
+	}
+	return nil
+}
+
+func (s *Service) replaceFocus(ctx context.Context, user auth.User, date time.Time, ids []pgtype.UUID) (focusResponse, error) {
+	loc, err := userLocation(user)
+	if err != nil {
+		return focusResponse{}, err
+	}
+	response := focusResponse{Date: date.Format(time.DateOnly), Focus: make([]taskResponse, 0, len(ids))}
+	err = s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
+		today := day.Of(s.now(), loc)
+		if date.Before(today) || date.After(today.AddDate(0, 0, 1)) {
+			return errInvalidFocusDate
+		}
+		q := tasksdb.New(tx)
+		dayParam := pgDate(date)
+		focus, err := q.ListFocusTasks(ctx, tasksdb.ListFocusTasksParams{UserID: user.ID, FocusDate: dayParam})
+		if err != nil {
+			return err
+		}
+		previous := make(map[pgtype.UUID]bool, len(focus))
+		for _, row := range focus {
+			previous[row.ID] = true
+		}
+		for _, id := range ids {
+			task, err := findTask(ctx, q, user.ID, id)
+			if err != nil {
+				return err
+			}
+			if err := validateFocusTask(task, date, previous[id]); err != nil {
+				return err
+			}
+			response.Focus = append(response.Focus, taskFromRow(task))
+		}
+		if err := q.ClearFocus(ctx, tasksdb.ClearFocusParams{UserID: user.ID, FocusDate: dayParam}); err != nil {
+			return err
+		}
+		return q.InsertFocus(ctx, tasksdb.InsertFocusParams{UserID: user.ID, FocusDate: dayParam, TaskIds: ids})
+	})
+	return response, err
+}
+
+func validateFocusTask(task tasksdb.Task, date time.Time, alreadyFocused bool) error {
+	if task.ArchivedAt.Valid {
+		return errInvalidFocusTask
+	}
+	// A task that was completed or rescheduled after it was chosen may stay.
+	if alreadyFocused {
+		return nil
+	}
+	if !task.RecurrenceRule.Valid {
+		if task.CompletedAt.Valid {
+			return errInvalidFocusTask
+		}
+		return nil
+	}
+	matches, err := occursOn(task, date)
+	if err != nil {
+		return err
+	}
+	if !matches {
+		return errInvalidFocusTask
+	}
+	return nil
+}

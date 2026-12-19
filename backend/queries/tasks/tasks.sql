@@ -1,0 +1,60 @@
+-- name: ListTasks :many
+SELECT *
+FROM tasks
+WHERE user_id = sqlc.arg(user_id)
+  AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
+  AND (sqlc.narg(area_id)::uuid IS NULL OR area_id = sqlc.narg(area_id))
+  AND (sqlc.narg(milestone_id)::uuid IS NULL OR milestone_id = sqlc.narg(milestone_id))
+  AND (sqlc.narg(completed)::boolean IS NULL OR (completed_at IS NOT NULL) = sqlc.narg(completed))
+  AND (updated_at, id) < (sqlc.arg(after_updated_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY updated_at DESC, id DESC
+LIMIT sqlc.arg(page_size);
+
+-- name: GetTask :one
+SELECT * FROM tasks WHERE user_id = $1 AND id = $2;
+
+-- name: CreateTask :one
+INSERT INTO tasks (user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING *;
+
+-- name: UpdateTask :one
+UPDATE tasks
+SET area_id = sqlc.narg(area_id), milestone_id = sqlc.narg(milestone_id),
+    title = sqlc.arg(title), notes = sqlc.arg(notes), due_date = sqlc.narg(due_date),
+    recurrence_rule = sqlc.narg(recurrence_rule), recurrence_start = sqlc.narg(recurrence_start),
+    completed_at = sqlc.narg(completed_at),
+    archived_at = CASE WHEN sqlc.arg(archived)::boolean
+                       THEN COALESCE(archived_at, statement_timestamp()) END,
+    updated_at = statement_timestamp()
+WHERE user_id = sqlc.arg(user_id) AND id = sqlc.arg(id)
+RETURNING *;
+
+-- name: ListDayTasks :many
+SELECT t.*
+FROM tasks t
+WHERE t.user_id = sqlc.arg(user_id)
+  AND (
+    (t.archived_at IS NULL AND (
+      t.recurrence_rule IS NOT NULL
+      OR t.due_date = sqlc.arg(task_date)::date
+      OR (sqlc.arg(include_overdue)::boolean AND t.due_date < sqlc.arg(task_date) AND t.completed_at IS NULL)
+    ))
+    OR (t.completed_at >= sqlc.arg(day_start)::timestamptz AND t.completed_at < sqlc.arg(day_end)::timestamptz)
+    OR EXISTS (
+      SELECT 1 FROM task_occurrences o
+      WHERE o.user_id = t.user_id AND o.task_id = t.id
+        AND o.occurrence_date = sqlc.arg(task_date) AND o.status = 'done'
+    )
+  )
+ORDER BY t.due_date, t.created_at, t.id;
+
+-- name: CountMilestoneTasks :many
+SELECT milestone_id,
+       count(*) FILTER (WHERE completed_at IS NOT NULL) AS done,
+       count(*) AS total
+FROM tasks
+WHERE user_id = sqlc.arg(user_id)
+  AND milestone_id = ANY(sqlc.arg(milestone_ids)::uuid[])
+  AND archived_at IS NULL AND recurrence_rule IS NULL
+GROUP BY milestone_id;

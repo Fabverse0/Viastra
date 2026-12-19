@@ -22,6 +22,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
+	"github.com/Fabverse0/viastra/backend/internal/tasks"
 )
 
 const shutdownTimeout = 10 * time.Second
@@ -63,7 +64,8 @@ func run() error {
 	authHandler.Register(router)
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	goals.NewHandler(goals.NewService(pool, areaService), logger).Register(router, authHandler.RequireUser)
+	goals.NewHandler(goals.NewService(pool, areaService, tasks.CountMilestoneTasks), logger).Register(router, authHandler.RequireUser)
+	tasks.NewHandler(tasks.NewService(pool, areaService, time.Now), logger).Register(router, authHandler.RequireUser)
 	notes.NewHandler(notes.NewService(pool), logger).Register(router, authHandler.RequireUser)
 	dailylog.NewHandler(dailylog.NewService(pool, time.Now), logger).Register(router, authHandler.RequireUser)
 

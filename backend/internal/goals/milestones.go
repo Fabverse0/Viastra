@@ -10,6 +10,23 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
 )
 
+const (
+	ErrMilestoneNotFound           = errNotFound
+	ErrMilestoneArchived goalError = "milestone_archived"
+)
+
+// RequireActiveMilestone checks a task link inside the shared area lock.
+func RequireActiveMilestone(ctx context.Context, tx pgx.Tx, userID, id pgtype.UUID) error {
+	archived, err := goalsdb.New(tx).MilestoneLinkArchived(ctx, goalsdb.MilestoneLinkArchivedParams{UserID: userID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMilestoneNotFound
+	}
+	if err == nil && archived.Bool {
+		return ErrMilestoneArchived
+	}
+	return err
+}
+
 func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUID, input milestoneFields) (Milestone, error) {
 	title, err := validateTitle(input.Title.Value)
 	if err != nil {
