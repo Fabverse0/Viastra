@@ -3,10 +3,16 @@ SELECT * FROM milestones WHERE user_id = $1 AND goal_id = $2
 ORDER BY (archived_at IS NOT NULL), position, id;
 
 -- name: ListActiveMilestoneCompletion :many
-SELECT goal_id, completed_at
+SELECT id, goal_id, completed_at
 FROM milestones
 WHERE user_id = sqlc.arg(user_id) AND goal_id = ANY(sqlc.arg(goal_ids)::uuid[])
   AND archived_at IS NULL;
+
+-- name: MilestoneLinkArchived :one
+SELECT m.archived_at IS NOT NULL OR g.archived_at IS NOT NULL AS archived
+FROM milestones m
+JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
+WHERE m.user_id = $1 AND m.id = $2;
 
 -- name: GetMilestone :one
 SELECT * FROM milestones WHERE user_id = $1 AND id = $2;

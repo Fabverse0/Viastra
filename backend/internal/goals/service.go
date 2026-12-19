@@ -18,12 +18,13 @@ type areaService interface {
 }
 
 type Service struct {
-	pool  *pgxpool.Pool
-	areas areaService
+	pool       *pgxpool.Pool
+	areas      areaService
+	countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)
 }
 
-func NewService(pool *pgxpool.Pool, areas areaService) *Service {
-	return &Service{pool: pool, areas: areas}
+func NewService(pool *pgxpool.Pool, areas areaService, countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)) *Service {
+	return &Service{pool: pool, areas: areas, countTasks: countTasks}
 }
 
 // HasOpenGoals checks whether the area can be archived inside the shared transaction.
@@ -33,8 +34,8 @@ func HasOpenGoals(ctx context.Context, tx pgx.Tx, userID, areaID pgtype.UUID) (b
 
 func (s *Service) list(ctx context.Context, params goalsdb.ListGoalsParams) ([]Goal, error) {
 	var goals []Goal
-	err := s.readSnapshot(ctx, func(q *goalsdb.Queries) error {
-		rows, err := q.ListGoals(ctx, params)
+	err := s.readSnapshot(ctx, func(tx pgx.Tx) error {
+		rows, err := goalsdb.New(tx).ListGoals(ctx, params)
 		if err != nil {
 			return err
 		}
@@ -44,7 +45,7 @@ func (s *Service) list(ctx context.Context, params goalsdb.ListGoalsParams) ([]G
 				autoIDs = append(autoIDs, row.ID)
 			}
 		}
-		shares, err := loadShares(ctx, q, params.UserID, autoIDs)
+		shares, err := s.loadShares(ctx, tx, params.UserID, autoIDs)
 		if err != nil {
 			return err
 		}
@@ -59,7 +60,8 @@ func (s *Service) list(ctx context.Context, params goalsdb.ListGoalsParams) ([]G
 
 func (s *Service) detail(ctx context.Context, userID, id pgtype.UUID) (goalDetail, error) {
 	var detail goalDetail
-	err := s.readSnapshot(ctx, func(q *goalsdb.Queries) error {
+	err := s.readSnapshot(ctx, func(tx pgx.Tx) error {
+		q := goalsdb.New(tx)
 		row, err := getGoal(ctx, q, userID, id)
 		if err != nil {
 			return err
@@ -68,15 +70,21 @@ func (s *Service) detail(ctx context.Context, userID, id pgtype.UUID) (goalDetai
 		if err != nil {
 			return err
 		}
-		shares := make([]int, 0, len(milestones))
+		active := make([]goalsdb.ListActiveMilestoneCompletionRow, 0, len(milestones))
 		detail.Milestones = make([]Milestone, 0, len(milestones))
 		for _, milestone := range milestones {
 			detail.Milestones = append(detail.Milestones, milestoneFromRow(milestone))
-			if !milestone.ArchivedAt.Valid {
-				shares = append(shares, milestoneShare(milestone.CompletedAt.Valid))
+			if row.ProgressType == "auto" && !milestone.ArchivedAt.Valid {
+				active = append(active, goalsdb.ListActiveMilestoneCompletionRow{
+					ID: milestone.ID, GoalID: id, CompletedAt: milestone.CompletedAt,
+				})
 			}
 		}
-		detail.Goal = goalFromRow(row, shares)
+		shares, err := s.milestoneShares(ctx, tx, userID, active)
+		if err != nil {
+			return err
+		}
+		detail.Goal = goalFromRow(row, shares[id])
 		return nil
 	})
 	return detail, err
@@ -144,7 +152,7 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 		}
 		var shares []int
 		if row.ProgressType == "auto" {
-			byGoal, err := loadShares(ctx, q, userID, []pgtype.UUID{id})
+			byGoal, err := s.loadShares(ctx, tx, userID, []pgtype.UUID{id})
 			if err != nil {
 				return err
 			}
@@ -177,12 +185,10 @@ func goalUpdate(current goalsdb.Goal, fields parsedGoalFields, input goalPatch) 
 	return update
 }
 
-func (s *Service) readSnapshot(ctx context.Context, read func(*goalsdb.Queries) error) error {
-	// Goal and milestone reads must describe the same committed state.
+func (s *Service) readSnapshot(ctx context.Context, read func(pgx.Tx) error) error {
+	// Goal progress must use milestone and task data from the same snapshot.
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	return pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
-		return read(goalsdb.New(tx))
-	})
+	return pgx.BeginTxFunc(ctx, s.pool, opts, read)
 }
 
 func getGoal(ctx context.Context, q *goalsdb.Queries, userID, id pgtype.UUID) (goalsdb.Goal, error) {
@@ -193,17 +199,35 @@ func getGoal(ctx context.Context, q *goalsdb.Queries, userID, id pgtype.UUID) (g
 	return row, err
 }
 
-func loadShares(ctx context.Context, q *goalsdb.Queries, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID][]int, error) {
+func (s *Service) loadShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID][]int, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := q.ListActiveMilestoneCompletion(ctx, goalsdb.ListActiveMilestoneCompletionParams{UserID: userID, GoalIds: ids})
+	rows, err := goalsdb.New(tx).ListActiveMilestoneCompletion(ctx, goalsdb.ListActiveMilestoneCompletionParams{UserID: userID, GoalIds: ids})
 	if err != nil {
 		return nil, err
 	}
+	return s.milestoneShares(ctx, tx, userID, rows)
+}
+
+func (s *Service) milestoneShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, rows []goalsdb.ListActiveMilestoneCompletionRow) (map[pgtype.UUID][]int, error) {
+	incomplete := make([]pgtype.UUID, 0, len(rows))
+	for _, row := range rows {
+		if !row.CompletedAt.Valid {
+			incomplete = append(incomplete, row.ID)
+		}
+	}
+	var counts map[pgtype.UUID]TaskCounts
+	if len(incomplete) > 0 && s.countTasks != nil {
+		var err error
+		counts, err = s.countTasks(ctx, tx, userID, incomplete)
+		if err != nil {
+			return nil, err
+		}
+	}
 	shares := make(map[pgtype.UUID][]int)
 	for _, row := range rows {
-		shares[row.GoalID] = append(shares[row.GoalID], milestoneShare(row.CompletedAt.Valid))
+		shares[row.GoalID] = append(shares[row.GoalID], milestoneShare(row.CompletedAt.Valid, counts[row.ID]))
 	}
 	return shares, nil
 }

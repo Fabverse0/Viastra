@@ -17,9 +17,18 @@ func calculateProgress(progressType string, manual int16, shares []int) *int {
 	return &progress
 }
 
-func milestoneShare(completed bool) int {
+// TaskCounts counts the active one-off tasks that contribute to a milestone.
+type TaskCounts struct {
+	Done  int64
+	Total int64
+}
+
+func milestoneShare(completed bool, tasks TaskCounts) int {
 	if completed {
 		return 100
 	}
-	return 0
+	if tasks.Total == 0 {
+		return 0
+	}
+	return int(100 * tasks.Done / tasks.Total)
 }
