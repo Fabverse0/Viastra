@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	// Well above a long chat message, and small enough to fit the default body limit.
 	maxContentRunes = 10_000
+	// Fits the longest content even when every character is escaped in JSON.
+	maxRequestBytes = 256 << 10
 	maxTitleRunes   = 200
 	defaultLimit    = 30
 	maxLimit        = 100

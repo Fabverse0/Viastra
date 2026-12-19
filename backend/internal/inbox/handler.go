@@ -48,7 +48,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var input createInput
-	if err := httpserver.ReadJSON(w, r, &input); err != nil {
+	if err := httpserver.ReadJSONLimit(w, r, &input, maxRequestBytes); err != nil {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "invalid_json")
 		return
 	}
@@ -66,7 +66,7 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input patchInput
-	if err := httpserver.ReadJSON(w, r, &input); err != nil {
+	if err := httpserver.ReadJSONLimit(w, r, &input, maxRequestBytes); err != nil {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "invalid_json")
 		return
 	}
@@ -84,7 +84,7 @@ func (h *Handler) process(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input processInput
-	if err := httpserver.ReadJSON(w, r, &input); err != nil {
+	if err := httpserver.ReadJSONLimit(w, r, &input, maxRequestBytes); err != nil {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "invalid_json")
 		return
 	}

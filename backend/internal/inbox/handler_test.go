@@ -269,7 +269,7 @@ func TestContentValidation(t *testing.T) {
 		{"null", `null`, "invalid_json", 400},
 		{"number", `1`, "invalid_json", 400},
 		{"raw invalid UTF-8", "\"a\xffb\"", "invalid_json", 400},
-		{"oversize request", encode(t, strings.Repeat("a", 70_000)), "invalid_json", 400},
+		{"oversize request", encode(t, strings.Repeat("a", maxRequestBytes)), "invalid_json", 400},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			wantResponse(t, a.request(t, token, http.MethodPost, inboxPath, `{"content":`+tt.value+`}`), tt.status, tt.code)
@@ -298,6 +298,12 @@ func TestContentValidation(t *testing.T) {
 	if got := a.create(t, token, "  "+longest+"\n"); got.Content != longest {
 		t.Fatalf("content has %d bytes, want %d", len(got.Content), len(longest))
 	}
+
+	// Escaped the way some JSON encoders do, one emoji takes twelve bytes.
+	escaped := `"content":"` + strings.Repeat(`\ud83d\ude00`, maxContentRunes) + `"`
+	wantResponse(t, a.request(t, token, http.MethodPost, inboxPath, `{`+escaped+`}`), 201, "")
+	wantResponse(t, a.request(t, token, http.MethodPatch, itemPath(item), `{`+escaped+`}`), 200, "")
+	wantResponse(t, a.request(t, token, http.MethodPost, processPath(item), `{"type":"task","title":"a",`+escaped+`}`), 200, "")
 }
 
 func TestPatch(t *testing.T) {
@@ -556,8 +562,8 @@ func TestConcurrentProcess(t *testing.T) {
 		}()
 	}
 	for waiting := 0; waiting < 2; time.Sleep(5 * time.Millisecond) {
-		err := a.db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%inbox_items%'`).Scan(&waiting)
+		err := a.db.QueryRow(ctx, `SELECT count(DISTINCT pid) FROM pg_stat_activity JOIN pg_locks USING (pid)
+			WHERE wait_event_type = 'Lock' AND relation = 'inbox_items'::regclass`).Scan(&waiting)
 		if err != nil {
 			t.Fatalf("waiting for both requests to queue: %v", err)
 		}
