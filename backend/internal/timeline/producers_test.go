@@ -1,6 +1,7 @@
 package timeline_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -147,5 +148,29 @@ func TestRollbackLeavesNoTimelineEvent(t *testing.T) {
 	a.write(t, http.MethodPost, "/api/tasks", `{"title":"Rolled back","completed":true}`, 500)
 	if a.count(t, "SELECT count(*) FROM tasks") != 0 || a.count(t, "SELECT count(*) FROM timeline_events") != 0 {
 		t.Fatal("a failed timeline write left a completed task or event")
+	}
+}
+
+// Without the mood lock, parallel requests all read the old mood and each one
+// appends an event.
+func TestConcurrentMoodChanges(t *testing.T) {
+	a := newApp(t)
+	for n := 1; n <= 5; n++ {
+		path := fmt.Sprintf("/api/daily-logs/2026-01-%02d", n)
+		start := make(chan struct{})
+		responses := make(chan *httptest.ResponseRecorder, 8)
+		for range cap(responses) {
+			go func() {
+				<-start
+				responses <- a.request(t, a.owner, http.MethodPatch, path, `{"mood":4}`)
+			}()
+		}
+		close(start)
+		for range cap(responses) {
+			wantStatus(t, <-responses, 200)
+		}
+		if got := a.count(t, "SELECT count(*) FROM timeline_events"); got != n {
+			t.Fatalf("%d events after %d days, want one per day", got, n)
+		}
 	}
 }
