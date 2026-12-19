@@ -1,0 +1,13 @@
+version: "2"
+# One entry per module, so each module only gets code for its own tables.
+sql:
+  - name: auth
+    engine: postgresql
+    schema: migrations
+    queries: queries/auth
+    gen:
+      go:
+        package: authdb
+        out: internal/auth/authdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
