@@ -31,3 +31,13 @@ sql:
         out: internal/goals/goalsdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: notes
+    engine: postgresql
+    schema: migrations
+    queries: queries/notes
+    gen:
+      go:
+        package: notesdb
+        out: internal/notes/notesdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
