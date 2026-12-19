@@ -46,6 +46,10 @@ func (s *Service) List(ctx context.Context, userID pgtype.UUID, locale string, a
 	if archived {
 		rows, err = s.queries.ListArchived(ctx, userID)
 	} else {
+		rows, err = s.queries.ListActive(ctx, userID)
+	}
+	// Only an empty list may need the defaults, so the usual read takes no lock.
+	if err == nil && !archived && len(rows) == 0 {
 		err = s.withLock(ctx, userID, func(q *areasdb.Queries) error {
 			exists, err := q.HasAreas(ctx, userID)
 			if err != nil {
