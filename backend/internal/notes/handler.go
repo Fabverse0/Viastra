@@ -2,16 +2,14 @@ package notes
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 type Handler struct {
@@ -48,7 +46,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(chi.URLParam(r, "id"))
+	id, ok := request.ParseID(chi.URLParam(r, "id"))
 	if !ok {
 		httpserver.WriteError(w, r, http.StatusNotFound, string(errNotFound))
 		return
@@ -76,7 +74,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(chi.URLParam(r, "id"))
+	id, ok := request.ParseID(chi.URLParam(r, "id"))
 	if !ok {
 		httpserver.WriteError(w, r, http.StatusNotFound, string(errNotFound))
 		return
@@ -104,12 +102,5 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, action stri
 		httpserver.WriteError(w, r, status, string(expected))
 		return
 	}
-	// Database messages can contain note text and connection details.
-	attrs := []any{"error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context())}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		attrs = append(attrs, "sqlstate", pgErr.Code)
-	}
-	h.logger.ErrorContext(r.Context(), action, attrs...)
-	httpserver.WriteError(w, r, http.StatusInternalServerError, "internal")
+	httpserver.WriteInternalError(w, r, h.logger, action, err)
 }

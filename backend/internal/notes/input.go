@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 const (
@@ -40,41 +42,23 @@ const (
 	errNotFound           noteError = "not_found"
 )
 
-// A field distinguishes omission from an explicit zero value and rejects null.
-type field[T any] struct {
-	value T
-	set   bool
-}
-
-func (f *field[T]) UnmarshalJSON(data []byte) error {
-	var value *T
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	if value == nil {
-		return errors.New("field must not be null")
-	}
-	*f = field[T]{value: *value, set: true}
-	return nil
-}
-
 type noteFields struct {
-	Title       field[string]          `json:"title"`
-	Body        field[string]          `json:"body"`
-	Frontmatter field[json.RawMessage] `json:"frontmatter"`
+	Title       request.Field[string]          `json:"title"`
+	Body        request.Field[string]          `json:"body"`
+	Frontmatter request.Field[json.RawMessage] `json:"frontmatter"`
 }
 
 type patchInput struct {
 	noteFields
-	Archived field[bool] `json:"archived"`
+	Archived request.Field[bool] `json:"archived"`
 }
 
 // PostgreSQL text and jsonb cannot hold the NUL character.
 func hasNUL(s string) bool { return strings.IndexByte(s, 0) >= 0 }
 
 func validateTitle(title string) (string, error) {
-	trimmed := strings.TrimSpace(title)
-	if trimmed == "" || utf8.RuneCountInString(trimmed) > maxTitleRunes || hasNUL(trimmed) {
+	trimmed, ok := request.SingleLine(title, maxTitleRunes)
+	if !ok {
 		return "", errInvalidTitle
 	}
 	return trimmed, nil
@@ -165,7 +149,7 @@ func decodeCursor(cursor string) (position, error) {
 	}
 	at, rawID, _ := strings.Cut(string(raw), " ")
 	updatedAt, err := time.Parse(time.RFC3339Nano, at)
-	id, ok := parseID(rawID)
+	id, ok := request.ParseID(rawID)
 	if err != nil || !ok {
 		return position{}, errInvalidCursor
 	}
@@ -203,13 +187,4 @@ func parseListQuery(values url.Values) (listQuery, error) {
 		query.after = after
 	}
 	return query, nil
-}
-
-func parseID(raw string) (pgtype.UUID, bool) {
-	var id pgtype.UUID
-	if len(raw) != 36 || raw[8] != '-' || raw[13] != '-' || raw[18] != '-' || raw[23] != '-' {
-		return id, false
-	}
-	err := id.Scan(raw)
-	return id, err == nil && id.Valid
 }

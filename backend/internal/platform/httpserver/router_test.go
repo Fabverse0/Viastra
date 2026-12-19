@@ -117,6 +117,28 @@ func TestCrossSiteWritesAreRejected(t *testing.T) {
 	}
 }
 
+func TestMalformedQueryIsRejected(t *testing.T) {
+	router := newRouter(t, databaseUp)
+	for _, path := range []string{"/api/search", "/api/auth/callback"} {
+		router.Get(path, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	}
+
+	for target, want := range map[string]int{
+		"/api/search":              204,
+		"/api/search?q=a%20b&q=":   204,
+		"/api/search?q=%zz":        400,
+		"/api/search?q=a;limit=1":  400,
+		"/api/auth/callback?q=%zz": 204,
+		"/health?q=%zz":            200,
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
+		if rec.Code != want {
+			t.Errorf("%s: status = %d, want %d", target, rec.Code, want)
+		}
+	}
+}
+
 func TestPanicBecomesInternalServerError(t *testing.T) {
 	router := newRouter(t, databaseUp)
 	router.Get("/panic", func(http.ResponseWriter, *http.Request) { panic("secret detail") })

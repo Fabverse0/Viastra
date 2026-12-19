@@ -6,7 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -68,4 +70,19 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// rejectMalformedQuery answers 400 to a query string that cannot be parsed.
+// URL.Query silently drops its broken parts, which would turn a filter off.
+// The login routes are exempt because they answer a browser with a redirect,
+// and /health because hosting platforms call it.
+func rejectMalformedQuery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		checked := strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/auth/")
+		if _, err := url.ParseQuery(r.URL.RawQuery); checked && err != nil {
+			WriteError(w, r, http.StatusBadRequest, "invalid_query_string")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

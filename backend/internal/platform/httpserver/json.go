@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const maxJSONBody = 64 * 1024
@@ -43,4 +47,15 @@ func WriteJSON(w http.ResponseWriter, r *http.Request, code int, body any) {
 // WriteError sends a machine-readable error code. The frontend translates it.
 func WriteError(w http.ResponseWriter, r *http.Request, status int, code string) {
 	WriteJSON(w, r, status, map[string]string{"error": code})
+}
+
+// WriteInternalError logs an unexpected error and answers 500. The message itself
+// is left out of the log, because database errors can quote what the user wrote.
+func WriteInternalError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, action string, err error) {
+	attrs := []any{"error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context())}
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		attrs = append(attrs, "sqlstate", pgErr.Code)
+	}
+	logger.ErrorContext(r.Context(), action, attrs...)
+	WriteError(w, r, http.StatusInternalServerError, "internal")
 }

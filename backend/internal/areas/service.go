@@ -103,7 +103,7 @@ func createDefaults(ctx context.Context, q *areasdb.Queries, userID pgtype.UUID,
 }
 
 func (s *Service) create(ctx context.Context, userID pgtype.UUID, input areaFields) (Area, error) {
-	name, err := validateDetails(input.Name.value, input.Color.value, input.Icon.value)
+	name, err := validateDetails(input.Name.Value, input.Color.Value, input.Icon.Value)
 	if err != nil {
 		return Area{}, err
 	}
@@ -114,7 +114,7 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input areaFiel
 			return err
 		}
 		row, err = q.CreateArea(ctx, areasdb.CreateAreaParams{
-			UserID: userID, Name: name, Color: input.Color.value, Icon: input.Icon.value, Position: position,
+			UserID: userID, Name: name, Color: input.Color.Value, Icon: input.Icon.Value, Position: position,
 		})
 		return err
 	})
@@ -144,17 +144,17 @@ func updateArea(ctx context.Context, q *areasdb.Queries, current areasdb.Area, i
 		UserID: current.UserID, ID: current.ID, Name: current.Name,
 		Color: current.Color, Icon: current.Icon, Position: current.Position, Archived: current.ArchivedAt.Valid,
 	}
-	if input.Name.set {
-		update.Name = input.Name.value
+	if input.Name.Set {
+		update.Name = input.Name.Value
 	}
-	if input.Color.set {
-		update.Color = input.Color.value
+	if input.Color.Set {
+		update.Color = input.Color.Value
 	}
-	if input.Icon.set {
-		update.Icon = input.Icon.value
+	if input.Icon.Set {
+		update.Icon = input.Icon.Value
 	}
-	if input.Archived.set {
-		update.Archived = input.Archived.value
+	if input.Archived.Set {
+		update.Archived = input.Archived.Value
 	}
 
 	var err error
