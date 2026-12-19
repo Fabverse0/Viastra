@@ -35,8 +35,8 @@ Kemunculannya dihitung saat dibutuhkan, misalnya saat halaman Hari ini dibuka. T
 - **Perhitungan RRULE dibuat sendiri** di `internal/recurrence` (2026-12-20). `rrule-go` tidak dipakai karena bisa mencari tanpa henti pada aturan yang tidak pernah cocok, menerima jam dan `DTSTART`, dan keliru saat `BYDAY` mencampur hari biasa dengan hari bernomor seperti `FR,-2FR`. Di luar campuran itu, hasil keduanya sama pada perbandingan dengan sekitar 19.000 aturan acak.
 - Yang didukung: `DAILY`, `WEEKLY`, `MONTHLY`, dan `YEARLY` dengan `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `BYMONTH`, `COUNT`, dan `UNTIL` berupa tanggal. Minggu dimulai hari Senin.
 - Tanggal mulai yang tidak cocok dengan aturannya dilewati dan tidak mengurangi `COUNT`.
+- Saat aturan diubah tanpa tanggal mulai baru, hitungan dimulai dari tanggal yang lebih akhir antara hari ini dan tanggal mulai lama. `COUNT` dihitung ulang dari titik mulai itu. Semua kemunculan yang sudah disimpan tetap menjadi riwayat, dan yang berstatus selesai tetap tampil pada tanggal kemunculannya.
 
 ## Belum diputuskan
 
-- Perlakuan terhadap riwayat saat aturan tugas diubah, di modul tugas.
 - Aturan dari Google Calendar yang memakai `WKST` atau `BYSETPOS` masih ditolak. Ditinjau saat sinkronisasi di Fase 2.

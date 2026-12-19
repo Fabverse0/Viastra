@@ -1,0 +1,167 @@
+// Package tasks manages one-off tasks, recurring tasks, and daily focus.
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Fabverse0/viastra/backend/internal/areas"
+	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/goals"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
+)
+
+type Service struct {
+	pool  *pgxpool.Pool
+	areas *areas.Service
+	now   func() time.Time
+}
+
+func NewService(pool *pgxpool.Pool, areas *areas.Service, now func() time.Time) *Service {
+	return &Service{pool: pool, areas: areas, now: now}
+}
+
+func (s *Service) list(ctx context.Context, params tasksdb.ListTasksParams) (taskPage, error) {
+	rows, err := tasksdb.New(s.pool).ListTasks(ctx, params)
+	if err != nil {
+		return taskPage{}, err
+	}
+	page := taskPage{}
+	if len(rows) == int(params.PageSize) {
+		rows = rows[:len(rows)-1]
+		cursor := cursorFor(rows[len(rows)-1])
+		page.NextCursor = &cursor
+	}
+	page.Tasks = taskList(rows)
+	return page, nil
+}
+
+func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (taskResponse, error) {
+	row, err := findTask(ctx, tasksdb.New(s.pool), userID, id)
+	return taskFromRow(row), err
+}
+
+// CreateInTx creates a plain one-off task in the caller's transaction.
+// An invalid title or notes returns a ValidationError.
+func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, notes string) (pgtype.UUID, error) {
+	title, err := taskText(title, notes)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	row, err := tasksdb.New(tx).CreateTask(ctx, tasksdb.CreateTaskParams{UserID: userID, Title: title, Notes: notes})
+	return row.ID, err
+}
+
+func (s *Service) create(ctx context.Context, user auth.User, in taskFields) (taskResponse, error) {
+	var row tasksdb.Task
+	err := s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
+		fields, err := in.apply(tasksdb.Task{UserID: user.ID}, s.now())
+		if err != nil {
+			return err
+		}
+		fields, err = in.applyRecurrence(fields, time.Time{})
+		if err != nil {
+			return err
+		}
+		if err := s.checkLink(ctx, tx, fields); err != nil {
+			return err
+		}
+		row, err = tasksdb.New(tx).CreateTask(ctx, tasksdb.CreateTaskParams{
+			UserID: user.ID, AreaID: fields.AreaID, MilestoneID: fields.MilestoneID, Title: fields.Title, Notes: fields.Notes,
+			DueDate: fields.DueDate, RecurrenceRule: fields.RecurrenceRule, RecurrenceStart: fields.RecurrenceStart,
+			CompletedAt: fields.CompletedAt,
+		})
+		return err
+	})
+	return taskFromRow(row), err
+}
+
+func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in patchInput) (taskResponse, error) {
+	var row tasksdb.Task
+	err := s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
+		q := tasksdb.New(tx)
+		current, err := findTask(ctx, q, user.ID, id)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		row, err = in.apply(current, now)
+		if err != nil {
+			return err
+		}
+		var today time.Time
+		if current.RecurrenceRule.Valid && in.RecurrenceRule.Value != nil && !in.RecurrenceStart.Set {
+			loc, err := userLocation(user)
+			if err != nil {
+				return err
+			}
+			today = day.Of(now, loc)
+		}
+		row, err = in.applyRecurrence(row, today)
+		if err != nil {
+			return err
+		}
+		archived := in.Archived.Or(current.ArchivedAt.Valid)
+		if row == current && archived == current.ArchivedAt.Valid {
+			return nil
+		}
+		if row.AreaID != current.AreaID || row.MilestoneID != current.MilestoneID || (current.ArchivedAt.Valid && !archived) {
+			if err := s.checkLink(ctx, tx, row); err != nil {
+				return err
+			}
+		}
+		row, err = q.UpdateTask(ctx, tasksdb.UpdateTaskParams{
+			UserID: user.ID, ID: id, AreaID: row.AreaID, MilestoneID: row.MilestoneID, Title: row.Title, Notes: row.Notes,
+			DueDate: row.DueDate, RecurrenceRule: row.RecurrenceRule, RecurrenceStart: row.RecurrenceStart,
+			CompletedAt: row.CompletedAt, Archived: archived,
+		})
+		return err
+	})
+	return taskFromRow(row), err
+}
+
+func (s *Service) checkLink(ctx context.Context, tx pgx.Tx, row tasksdb.Task) error {
+	if row.AreaID.Valid {
+		return s.areas.RequireActive(ctx, tx, row.UserID, row.AreaID)
+	}
+	if row.MilestoneID.Valid {
+		return goals.RequireActiveMilestone(ctx, tx, row.UserID, row.MilestoneID)
+	}
+	return nil
+}
+
+func findTask(ctx context.Context, q *tasksdb.Queries, userID, id pgtype.UUID) (tasksdb.Task, error) {
+	row, err := q.GetTask(ctx, tasksdb.GetTaskParams{UserID: userID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, errNotFound
+	}
+	return row, err
+}
+
+func userLocation(user auth.User) (*time.Location, error) {
+	loc, err := time.LoadLocation(user.TimeZone)
+	if err != nil {
+		return nil, fmt.Errorf("load time zone: %w", err)
+	}
+	return loc, nil
+}
+
+// CountMilestoneTasks supplies goal progress with counts of active one-off tasks.
+func CountMilestoneTasks(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]goals.TaskCounts, error) {
+	rows, err := tasksdb.New(tx).CountMilestoneTasks(ctx, tasksdb.CountMilestoneTasksParams{UserID: userID, MilestoneIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[pgtype.UUID]goals.TaskCounts, len(rows))
+	for _, row := range rows {
+		counts[row.MilestoneID] = goals.TaskCounts{Done: row.Done, Total: row.Total}
+	}
+	return counts, nil
+}
