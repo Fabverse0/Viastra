@@ -15,7 +15,7 @@ func NewRouter(logger *slog.Logger, db Pinger, frontendOrigins []string) *chi.Mu
 	r := chi.NewRouter()
 
 	// Recovery runs inside request logging, so a panic is still logged as a 500.
-	r.Use(middleware.RequestID)
+	r.Use(requestID)
 	r.Use(requestLogger(logger))
 	r.Use(recoverer(logger))
 	r.Use(cors.Handler(cors.Options{
@@ -23,7 +23,7 @@ func NewRouter(logger *slog.Logger, db Pinger, frontendOrigins []string) *chi.Mu
 		AllowedMethods: []string{
 			http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
 		},
-		AllowedHeaders:   []string{"Accept", "Content-Type", middleware.RequestIDHeader},
+		AllowedHeaders:   []string{"Accept", "Content-Type"},
 		ExposedHeaders:   []string{middleware.RequestIDHeader},
 		AllowCredentials: true,
 		MaxAge:           300,

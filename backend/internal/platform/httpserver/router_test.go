@@ -109,3 +109,13 @@ func TestPanicBecomesInternalServerError(t *testing.T) {
 		t.Error("response exposes the panic value")
 	}
 }
+
+func TestRequestIDIgnoresClientValue(t *testing.T) {
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", nil)
+	req.Header.Set("X-Request-Id", "from-client")
+
+	got := serve(t, databaseUp, req).Header().Get("X-Request-Id")
+	if got == "" || got == "from-client" {
+		t.Errorf("X-Request-Id = %q, want a generated value", got)
+	}
+}

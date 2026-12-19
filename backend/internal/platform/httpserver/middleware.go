@@ -1,6 +1,8 @@
 package httpserver
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -10,13 +12,20 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
+// requestID replaces chi's version, which puts the server host name in the ID
+// and trusts an ID sent by the client.
+func requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := rand.Text()
+		w.Header().Set(middleware.RequestIDHeader, id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.RequestIDKey, id)))
+	})
+}
+
 func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			requestID := middleware.GetReqID(r.Context())
-			w.Header().Set(middleware.RequestIDHeader, requestID)
-
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
 
@@ -31,7 +40,7 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				"status", status,
 				"bytes", ww.BytesWritten(),
 				"duration_ms", time.Since(start).Milliseconds(),
-				"request_id", requestID,
+				"request_id", middleware.GetReqID(r.Context()),
 			)
 		})
 	}
