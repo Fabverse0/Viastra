@@ -18,6 +18,20 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:19.0-alpine3.25
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -37,8 +51,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      PUBLIC_API_BASE_URL: http://localhost:8081
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
