@@ -61,3 +61,13 @@ sql:
         out: internal/tasks/tasksdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: inbox
+    engine: postgresql
+    schema: migrations
+    queries: queries/inbox
+    gen:
+      go:
+        package: inboxdb
+        out: internal/inbox/inboxdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
