@@ -28,6 +28,9 @@ const (
 	maxLimit            = 100
 )
 
+// ErrInvalidInput matches the error of a note refused for its title or content.
+var ErrInvalidInput = errors.New("invalid note")
+
 type noteError string
 
 func (e noteError) Error() string { return string(e) }
