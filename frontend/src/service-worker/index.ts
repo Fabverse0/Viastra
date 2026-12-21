@@ -1,6 +1,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { fetchForCache, isApiPath } from './rules.js';
 
 const CACHE_PREFIX = 'viastra-';
 const CACHE = `${CACHE_PREFIX}${version}`;
@@ -10,15 +11,27 @@ const toPathname = (path: string) => new URL(path, self.location.href).pathname;
 
 // Every route is the same empty SPA document, so one cached copy serves them all.
 const SHELL = toPathname('./');
-const BUILD_FILES = immutable.map((file) => toPathname(file.path));
-const STATIC_FILES = assets.map((file) => toPathname(file.path));
+// Personal data lives under /api, so nothing there may enter the cache.
+const cacheable = (files: ReadonlyArray<{ path: string }>) =>
+	files.map((file) => toPathname(file.path)).filter((path) => !isApiPath(path));
+const BUILD_FILES = cacheable(immutable);
+const STATIC_FILES = cacheable(assets);
 const PRECACHED = new Set<string>([...BUILD_FILES, ...STATIC_FILES]);
 
 async function precache() {
 	const cache = await caches.open(CACHE);
-	// Build files have a hash in their name. The others do not, so skip the HTTP cache for them.
-	const unhashed = [SHELL, ...STATIC_FILES].map((path) => new Request(path, { cache: 'reload' }));
-	await cache.addAll([...BUILD_FILES, ...unhashed]);
+	const store = async (path: string, init: RequestInit) =>
+		cache.put(path, await fetchForCache(path, init));
+	try {
+		// Build files have a hash in their name. The others do not, so skip the HTTP cache for them.
+		await Promise.all([
+			...BUILD_FILES.map((path) => store(path, {})),
+			...[SHELL, ...STATIC_FILES].map((path) => store(path, { cache: 'reload' }))
+		]);
+	} catch (error) {
+		await caches.delete(CACHE);
+		throw error;
+	}
 }
 
 async function deleteOldCaches() {
@@ -46,7 +59,7 @@ self.addEventListener('fetch', (event) => {
 	if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
 	// Personal data and sign-in must always be live, so /api is never cached or answered here.
-	if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+	if (isApiPath(url.pathname)) return;
 
 	if (PRECACHED.has(url.pathname)) {
 		event.respondWith(fromCache(url.pathname, request));
