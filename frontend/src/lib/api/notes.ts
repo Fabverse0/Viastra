@@ -1,4 +1,4 @@
-﻿import { pathSegment, request, type ApiOptions } from './client';
+import { pathSegment, request, type ApiOptions } from './client';
 
 type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 type JsonObject = { [key: string]: JsonValue };

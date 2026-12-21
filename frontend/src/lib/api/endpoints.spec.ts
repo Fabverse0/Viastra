@@ -1,4 +1,4 @@
-﻿import { expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createArea, listAreas, patchArea, reorderAreas, type Area } from './areas';
 import { googleLoginPath } from './auth';
 import { getDailyLog, getTodayLog, listDailyLogs, patchDailyLog, type DailyLog } from './dailylog';

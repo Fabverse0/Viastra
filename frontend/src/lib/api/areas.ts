@@ -1,4 +1,4 @@
-﻿import { pathSegment, request, type ApiOptions } from './client';
+import { pathSegment, request, type ApiOptions } from './client';
 
 export type AreaColor =
 	'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink';

@@ -1,4 +1,4 @@
-﻿import { pathSegment, request, type ApiOptions } from './client';
+import { pathSegment, request, type ApiOptions } from './client';
 
 export type GoalStatus = 'active' | 'paused' | 'completed' | 'cancelled';
 export type ProgressType = 'auto' | 'manual';

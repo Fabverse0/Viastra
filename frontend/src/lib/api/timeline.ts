@@ -1,4 +1,4 @@
-﻿import { request, type ApiOptions } from './client';
+import { request, type ApiOptions } from './client';
 import type { Mood } from './dailylog';
 
 export type TimelineItem = {

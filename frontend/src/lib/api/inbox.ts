@@ -1,4 +1,4 @@
-﻿import { pathSegment, request, type ApiOptions } from './client';
+import { pathSegment, request, type ApiOptions } from './client';
 
 export type InboxResultType = 'task' | 'note';
 

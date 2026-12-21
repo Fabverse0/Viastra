@@ -1,4 +1,4 @@
-﻿import { request, type ApiOptions } from './client';
+import { request, type ApiOptions } from './client';
 import type { ProgressType } from './goals';
 
 export type ImportGoalsInput = { markdown: string; dryRun?: boolean };

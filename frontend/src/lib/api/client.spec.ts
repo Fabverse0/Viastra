@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError, pathSegment, request } from './client';
 
 const respond = (status: number, body: string | null) =>
