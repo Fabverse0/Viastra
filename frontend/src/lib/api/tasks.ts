@@ -1,0 +1,89 @@
+﻿import { pathSegment, request, type ApiOptions } from './client';
+
+export type CreateTaskInput = {
+	title: string;
+	notes?: string;
+	areaId?: string | null;
+	milestoneId?: string | null;
+	dueDate?: string | null;
+	recurrenceRule?: string | null;
+	recurrenceStart?: string | null;
+	completed?: boolean;
+};
+
+export type PatchTaskInput = Partial<CreateTaskInput> & { archived?: boolean };
+
+export type Task = Omit<Required<CreateTaskInput>, 'completed'> & {
+	id: string;
+	completedAt: string | null;
+	createdAt: string;
+	updatedAt: string;
+	archivedAt: string | null;
+};
+
+export type TaskFilters = {
+	areaId?: string;
+	milestoneId?: string;
+	archived?: boolean;
+	status?: 'open' | 'completed';
+	limit?: number;
+	cursor?: string;
+};
+
+export type TaskPage = { tasks: Task[]; nextCursor: string | null };
+export type OccurrenceStatus = 'open' | 'done' | 'skipped';
+export type TaskOccurrence = {
+	task: Task;
+	date: string;
+	status: OccurrenceStatus;
+	completedAt: string | null;
+};
+
+export type Focus = { date: string; focus: Task[] };
+export type TaskDay = Focus & {
+	dueTasks: Task[];
+	occurrences: TaskOccurrence[];
+	completedTasks: Task[];
+	overdueTasks: Task[];
+};
+
+export function listTasks(query: TaskFilters = {}, options?: ApiOptions) {
+	return request<TaskPage>('/tasks', { ...options, query });
+}
+
+export function getTask(id: string, options?: ApiOptions) {
+	return request<Task>(`/tasks/${pathSegment(id)}`, options);
+}
+
+export function createTask(body: CreateTaskInput, options?: ApiOptions) {
+	return request<Task>('/tasks', { ...options, method: 'POST', body });
+}
+
+export function patchTask(id: string, body: PatchTaskInput, options?: ApiOptions) {
+	return request<Task>(`/tasks/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
+}
+
+export function getTaskDay(date: string, options?: ApiOptions) {
+	return request<TaskDay>(`/tasks/day/${pathSegment(date)}`, options);
+}
+
+export function setOccurrenceStatus(
+	id: string,
+	date: string,
+	status: OccurrenceStatus,
+	options?: ApiOptions
+) {
+	return request<TaskOccurrence>(`/tasks/${pathSegment(id)}/occurrences/${pathSegment(date)}`, {
+		...options,
+		method: 'PUT',
+		body: { status }
+	});
+}
+
+export function setFocus(date: string, taskIds: readonly string[], options?: ApiOptions) {
+	return request<Focus>(`/focus/${pathSegment(date)}`, {
+		...options,
+		method: 'PUT',
+		body: { taskIds }
+	});
+}
