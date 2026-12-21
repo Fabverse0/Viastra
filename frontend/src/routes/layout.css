@@ -56,7 +56,13 @@
 		@apply border-border;
 	}
 	body {
-		@apply bg-background text-foreground;
+		@apply flex min-h-dvh flex-col bg-background text-foreground;
+		/* Keeps content clear of a notch in landscape. */
+		padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+	}
+	/* Stops the bottom navigation from covering whatever receives focus on a phone. */
+	html {
+		@apply max-md:scroll-pb-32;
 	}
 	button:not(:disabled) {
 		cursor: pointer;
