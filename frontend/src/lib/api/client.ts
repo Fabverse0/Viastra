@@ -1,0 +1,103 @@
+﻿const TIMEOUT_MS = 10_000;
+
+export type ApiOptions = {
+	fetchFn?: typeof fetch;
+	signal?: AbortSignal;
+};
+
+type RequestOptions = ApiOptions & {
+	method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
+	body?: object;
+	query?: Record<string, string | number | boolean | undefined>;
+	timeoutMs?: number;
+	acceptHttpErrors?: boolean;
+	ignoreBody?: boolean;
+};
+
+export type ApiErrorKind =
+	'http' | 'network' | 'timeout' | 'aborted' | 'invalid_request' | 'invalid_response';
+
+export class ApiError extends Error {
+	readonly #details: Readonly<Record<string, unknown>>;
+
+	constructor(
+		readonly kind: ApiErrorKind,
+		readonly status?: number,
+		readonly code?: string,
+		details: Record<string, unknown> = {}
+	) {
+		super(
+			kind === 'http' ? `API request failed with status ${status}` : `API request failed (${kind})`
+		);
+		this.name = 'ApiError';
+		this.#details = details;
+	}
+
+	get details(): Readonly<Record<string, unknown>> {
+		return this.#details;
+	}
+
+	get isUnauthenticated(): boolean {
+		return this.kind === 'http' && this.status === 401;
+	}
+}
+
+export function pathSegment(value: string): string {
+	// URL parsers normalize dot segments even when percent encoded.
+	if (!value || value === '.' || value === '..') throw new TypeError('Invalid API path segment');
+	return encodeURIComponent(value);
+}
+
+export async function request<T>(path: `/${string}`, options: RequestOptions = {}): Promise<T> {
+	const query = new URLSearchParams();
+	for (const [key, value] of Object.entries(options.query ?? {})) {
+		if (value !== undefined) query.set(key, String(value));
+	}
+	const search = query.size > 0 ? `?${query}` : '';
+	const timeout = AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS);
+	const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+	let body: string | undefined;
+	try {
+		body = options.body === undefined ? undefined : JSON.stringify(options.body);
+	} catch {
+		throw new ApiError('invalid_request');
+	}
+	const fetchFn = options.fetchFn ?? fetch;
+	let status: number | undefined;
+
+	try {
+		signal.throwIfAborted();
+		const response = await fetchFn(`/api${path}${search}`, {
+			method: options.method ?? 'GET',
+			signal,
+			headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+			body
+		});
+		status = response.status;
+		if (!response.ok && !options.acceptHttpErrors) {
+			const data: unknown = options.ignoreBody
+				? undefined
+				: await response.json().catch(() => {
+						signal.throwIfAborted();
+						return undefined;
+					});
+			if (data && typeof data === 'object' && !Array.isArray(data)) {
+				const { error, ...details } = data as Record<string, unknown>;
+				throw new ApiError('http', status, typeof error === 'string' ? error : undefined, details);
+			}
+			throw new ApiError('http', status);
+		}
+		if (status === 204 || options.ignoreBody) return undefined as T;
+		return (await response.json()) as T;
+	} catch (error) {
+		if (error instanceof ApiError) throw error;
+		if (signal.aborted) {
+			const kind = timeout.aborted && signal.reason === timeout.reason ? 'timeout' : 'aborted';
+			throw new ApiError(kind, status);
+		}
+		throw new ApiError(
+			error instanceof SyntaxError && status !== undefined ? 'invalid_response' : 'network',
+			status
+		);
+	}
+}
