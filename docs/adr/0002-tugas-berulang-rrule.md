@@ -15,7 +15,7 @@ Pengulangan disimpan sebagai aturan RRULE, format standar dari iCalendar (RFC 55
 FREQ=WEEKLY;BYDAY=MO,TH
 ```
 
-Kemunculannya dihitung saat dibutuhkan, misalnya saat halaman Hari ini dibuka. Tabel `task_occurrences` hanya menyimpan kemunculan yang dicentang atau dilewati.
+Kemunculannya dihitung saat dibutuhkan, misalnya saat halaman Hari ini dibuka. Tabel `task_occurrences` menyimpan kemunculan yang sudah dicentang, dilewati, atau dibuka kembali oleh pengguna. Tanggal kemunculannya tetap tercatat saat aturan pengulangan berubah.
 
 ## Alternatif yang tidak dipilih
 
