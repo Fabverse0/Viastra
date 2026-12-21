@@ -25,7 +25,7 @@
 <!-- A two-row bar at the bottom of a phone, a list on the side of a wide screen. -->
 <nav
 	aria-label={m.nav_label()}
-	class="sticky bottom-0 order-last border-t bg-background pb-[env(safe-area-inset-bottom)] md:static md:order-none md:w-48 md:shrink-0 md:border-t-0 md:border-r md:pb-0"
+	class="sticky bottom-0 border-t bg-background pb-[env(safe-area-inset-bottom)] md:static md:w-48 md:shrink-0 md:border-t-0 md:border-r md:pb-0"
 >
 	<ul class="grid grid-cols-4 md:block">
 		{#each items as item (item.route)}
