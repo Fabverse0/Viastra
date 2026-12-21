@@ -1,0 +1,57 @@
+/// <reference lib="webworker" />
+import { version } from '$app/env';
+import { assets, immutable } from '$app/manifest';
+import { self } from '$app/service-worker';
+
+const CACHE_PREFIX = 'viastra-';
+const CACHE = `${CACHE_PREFIX}${version}`;
+
+// Manifest paths are relative to the folder this worker is served from.
+const toPathname = (path: string) => new URL(path, self.location.href).pathname;
+
+// Every route is the same empty SPA document, so one cached copy serves them all.
+const SHELL = toPathname('./');
+const BUILD_FILES = immutable.map((file) => toPathname(file.path));
+const STATIC_FILES = assets.map((file) => toPathname(file.path));
+const PRECACHED = new Set<string>([...BUILD_FILES, ...STATIC_FILES]);
+
+async function precache() {
+	const cache = await caches.open(CACHE);
+	// Build files have a hash in their name. The others do not, so skip the HTTP cache for them.
+	const unhashed = [SHELL, ...STATIC_FILES].map((path) => new Request(path, { cache: 'reload' }));
+	await cache.addAll([...BUILD_FILES, ...unhashed]);
+}
+
+async function deleteOldCaches() {
+	for (const key of await caches.keys()) {
+		if (key.startsWith(CACHE_PREFIX) && key !== CACHE) await caches.delete(key);
+	}
+}
+
+async function fromCache(path: string, request: Request) {
+	const cache = await caches.open(CACHE);
+	return (await cache.match(path, { ignoreVary: true })) ?? fetch(request);
+}
+
+self.addEventListener('install', (event) => {
+	event.waitUntil(precache());
+});
+
+self.addEventListener('activate', (event) => {
+	event.waitUntil(deleteOldCaches());
+});
+
+self.addEventListener('fetch', (event) => {
+	const { request } = event;
+	const url = new URL(request.url);
+	if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+
+	// Personal data and sign-in must always be live, so /api is never cached or answered here.
+	if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+
+	if (PRECACHED.has(url.pathname)) {
+		event.respondWith(fromCache(url.pathname, request));
+	} else if (request.mode === 'navigate') {
+		event.respondWith(fetch(request).catch(() => fromCache(SHELL, request)));
+	}
+});
