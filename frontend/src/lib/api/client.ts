@@ -44,8 +44,12 @@ export class ApiError extends Error {
 
 export function pathSegment(value: string): string {
 	// URL parsers normalize dot segments even when percent encoded.
-	if (!value || value === '.' || value === '..') throw new TypeError('Invalid API path segment');
-	return encodeURIComponent(value);
+	if (!value || value === '.' || value === '..') throw new ApiError('invalid_request');
+	try {
+		return encodeURIComponent(value);
+	} catch {
+		throw new ApiError('invalid_request');
+	}
 }
 
 export async function request<T>(path: `/${string}`, options: RequestOptions = {}): Promise<T> {
@@ -78,7 +82,10 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 			const data: unknown = options.ignoreBody
 				? undefined
 				: await response.json().catch(() => {
-						signal.throwIfAborted();
+						// A caller cancellation still takes precedence over an HTTP response.
+						if (options.signal?.aborted && signal.reason === options.signal.reason) {
+							signal.throwIfAborted();
+						}
 						return undefined;
 					});
 			if (data && typeof data === 'object' && !Array.isArray(data)) {

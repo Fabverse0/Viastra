@@ -34,11 +34,15 @@ export function createInboxItem(body: CreateInboxItemInput, options?: ApiOptions
 	return request<InboxItem>('/inbox', { ...options, method: 'POST', body });
 }
 
-export function patchInboxItem(id: string, body: PatchInboxItemInput, options?: ApiOptions) {
+export async function patchInboxItem(id: string, body: PatchInboxItemInput, options?: ApiOptions) {
 	return request<InboxItem>(`/inbox/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
 }
 
-export function processInboxItem(id: string, body: ProcessInboxItemInput, options?: ApiOptions) {
+export async function processInboxItem(
+	id: string,
+	body: ProcessInboxItemInput,
+	options?: ApiOptions
+) {
 	return request<InboxItem>(`/inbox/${pathSegment(id)}/process`, {
 		...options,
 		method: 'POST',

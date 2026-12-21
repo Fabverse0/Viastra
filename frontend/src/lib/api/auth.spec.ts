@@ -14,9 +14,25 @@ describe('getCurrentUser', () => {
 		expect(await getCurrentUser(respond(401, '{"error":"unauthenticated"}'))).toBeNull();
 	});
 
+	it('returns null when a 401 body times out', async () => {
+		const timeout = new AbortController();
+		const timeoutFn = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+		const response = new Response(null, { status: 401 });
+		vi.spyOn(response, 'json').mockImplementation(() => {
+			timeout.abort();
+			return Promise.reject(new Error('Reading the body timed out'));
+		});
+		try {
+			await expect(getCurrentUser(() => Promise.resolve(response))).resolves.toBeNull();
+		} finally {
+			timeoutFn.mockRestore();
+		}
+	});
+
 	// Treating an outage as "signed out" would send people to the login page for no reason.
 	it.each([
 		['the backend fails', respond(500)],
+		['the backend sends no content', respond(204)],
 		['the body is not JSON', respond(200, '<html></html>')],
 		['the request fails', () => Promise.reject(new TypeError('network error'))]
 	])('raises 503 when %s', async (_, fetchFn) => {
@@ -40,5 +56,25 @@ describe('signOut', () => {
 
 	it('rejects when the server fails', async () => {
 		await expect(signOut({}, respond(500))).rejects.toThrow('500');
+	});
+
+	it('rejects when the network fails', async () => {
+		const fetchFn = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Network failure'));
+		await expect(signOut({}, fetchFn)).rejects.toMatchObject({ kind: 'network' });
+	});
+
+	it('rejects when the request times out', async () => {
+		const timeout = new AbortController();
+		const timeoutFn = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+		const fetchFn: typeof fetch = (_url, init) => {
+			timeout.abort();
+			init?.signal?.throwIfAborted();
+			return Promise.reject(new Error('Missing timeout signal'));
+		};
+		try {
+			await expect(signOut({}, fetchFn)).rejects.toMatchObject({ kind: 'timeout' });
+		} finally {
+			timeoutFn.mockRestore();
+		}
 	});
 });

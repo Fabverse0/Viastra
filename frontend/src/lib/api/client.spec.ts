@@ -26,6 +26,12 @@ describe('request', () => {
 		await expect(request('/areas/order', { fetchFn: respond(204, null) })).resolves.toBeUndefined();
 	});
 
+	it('omits Content-Type when the request has no body', async () => {
+		const fetchFn = respond(200, '{}');
+		await request('/tasks', { fetchFn });
+		expect(new Headers(fetchFn.mock.calls[0]?.[1]?.headers).has('Content-Type')).toBe(false);
+	});
+
 	it('keeps the backend code and details out of the error message', async () => {
 		const problems = [{ line: 3, code: 'invalid_title' }];
 		const fetchFn = respond(
@@ -116,7 +122,78 @@ describe('request', () => {
 		});
 	});
 
-	it('rejects path segments the URL parser would normalize', () => {
-		expect(() => pathSegment('..')).toThrow('Invalid API path segment');
+	it('does not call fetch when the caller signal is already aborted', async () => {
+		const caller = new AbortController();
+		const fetchFn = respond(200, '{}');
+		caller.abort();
+		await expect(request('/tasks', { fetchFn, signal: caller.signal })).rejects.toMatchObject({
+			kind: 'aborted'
+		});
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ status: 200, kind: 'timeout' },
+		{ status: 401, kind: 'http' }
+	])('preserves status $status when reading the body times out', async ({ status, kind }) => {
+		const timeout = new AbortController();
+		const timeoutFn = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+		const response = new Response(null, { status });
+		vi.spyOn(response, 'json').mockImplementation(() => {
+			timeout.abort();
+			return Promise.reject(new Error('Reading the body timed out'));
+		});
+		try {
+			await expect(
+				request('/tasks', { fetchFn: () => Promise.resolve(response) })
+			).rejects.toMatchObject({
+				kind,
+				status,
+				isUnauthenticated: status === 401
+			});
+		} finally {
+			timeoutFn.mockRestore();
+		}
+	});
+
+	it('preserves HTTP status when reading the error body fails', async () => {
+		const response = new Response(null, { status: 503 });
+		vi.spyOn(response, 'json').mockRejectedValue(new TypeError('Body disconnected'));
+		await expect(
+			request('/tasks', { fetchFn: () => Promise.resolve(response) })
+		).rejects.toMatchObject({
+			kind: 'http',
+			status: 503
+		});
+	});
+
+	it('preserves caller cancellation and status when reading an error body', async () => {
+		const caller = new AbortController();
+		const response = new Response(null, { status: 401 });
+		vi.spyOn(response, 'json').mockImplementation(() => {
+			caller.abort();
+			return Promise.reject(new Error('Body canceled'));
+		});
+		await expect(
+			request('/tasks', {
+				fetchFn: () => Promise.resolve(response),
+				signal: caller.signal
+			})
+		).rejects.toMatchObject({ kind: 'aborted', status: 401, isUnauthenticated: false });
+	});
+
+	it('rejects an unserializable body without calling fetch', async () => {
+		const body: { self?: object } = {};
+		body.self = body;
+		const fetchFn = respond(200, '{}');
+		const result = request('/tasks', { method: 'POST', body, fetchFn });
+		await expect(result).rejects.toBeInstanceOf(ApiError);
+		await expect(result).rejects.toMatchObject({ kind: 'invalid_request' });
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it.each(['', '.', '..'])('rejects invalid path segment %j', (segment) => {
+		expect(() => pathSegment(segment)).toThrow(ApiError);
+		expect(() => pathSegment(segment)).toThrow('API request failed (invalid_request)');
 	});
 });

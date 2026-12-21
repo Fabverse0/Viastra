@@ -51,7 +51,7 @@ export function listTasks(query: TaskFilters = {}, options?: ApiOptions) {
 	return request<TaskPage>('/tasks', { ...options, query });
 }
 
-export function getTask(id: string, options?: ApiOptions) {
+export async function getTask(id: string, options?: ApiOptions) {
 	return request<Task>(`/tasks/${pathSegment(id)}`, options);
 }
 
@@ -59,15 +59,15 @@ export function createTask(body: CreateTaskInput, options?: ApiOptions) {
 	return request<Task>('/tasks', { ...options, method: 'POST', body });
 }
 
-export function patchTask(id: string, body: PatchTaskInput, options?: ApiOptions) {
+export async function patchTask(id: string, body: PatchTaskInput, options?: ApiOptions) {
 	return request<Task>(`/tasks/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
 }
 
-export function getTaskDay(date: string, options?: ApiOptions) {
+export async function getTaskDay(date: string, options?: ApiOptions) {
 	return request<TaskDay>(`/tasks/day/${pathSegment(date)}`, options);
 }
 
-export function setOccurrenceStatus(
+export async function setOccurrenceStatus(
 	id: string,
 	date: string,
 	status: OccurrenceStatus,
@@ -80,7 +80,7 @@ export function setOccurrenceStatus(
 	});
 }
 
-export function setFocus(date: string, taskIds: readonly string[], options?: ApiOptions) {
+export async function setFocus(date: string, taskIds: readonly string[], options?: ApiOptions) {
 	return request<Focus>(`/focus/${pathSegment(date)}`, {
 		...options,
 		method: 'PUT',

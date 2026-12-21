@@ -23,7 +23,7 @@ export function listNotes(query: NoteFilters = {}, options?: ApiOptions) {
 	return request<NotePage>('/notes', { ...options, query });
 }
 
-export function getNote(id: string, options?: ApiOptions) {
+export async function getNote(id: string, options?: ApiOptions) {
 	return request<Note>(`/notes/${pathSegment(id)}`, options);
 }
 
@@ -31,6 +31,6 @@ export function createNote(body: CreateNoteInput, options?: ApiOptions) {
 	return request<Note>('/notes', { ...options, method: 'POST', body });
 }
 
-export function patchNote(id: string, body: PatchNoteInput, options?: ApiOptions) {
+export async function patchNote(id: string, body: PatchNoteInput, options?: ApiOptions) {
 	return request<Note>(`/notes/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
 }

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createArea, listAreas, patchArea, reorderAreas, type Area } from './areas';
 import { googleLoginPath } from './auth';
+import { ApiError } from './client';
 import { getDailyLog, getTodayLog, listDailyLogs, patchDailyLog, type DailyLog } from './dailylog';
 import { importGoals, type GoalImportResult } from './goal-import';
 import {
@@ -35,6 +36,8 @@ import {
 import { listTimeline, type TimelineItem } from './timeline';
 
 const id = 'example';
+const pathId = 'a/b?c';
+const pathDate = '2027-01-01/extra?date';
 const date = '2027-01-01';
 const timestamp = '2027-01-01T00:00:00Z';
 const area: Area = { id, name: 'Health', color: 'green', icon: 'heart-pulse', archivedAt: null };
@@ -141,8 +144,8 @@ const cases: EndpointCase[] = [
 	['POST', '/areas', (fetchFn) => createArea(areaInput, { fetchFn }), area, areaInput],
 	[
 		'PATCH',
-		'/areas/a%2Fb',
-		(fetchFn) => patchArea('a/b', { name: 'Reading' }, { fetchFn }),
+		'/areas/a%2Fb%3Fc',
+		(fetchFn) => patchArea(pathId, { name: 'Reading' }, { fetchFn }),
 		{ ...area, name: 'Reading' },
 		{ name: 'Reading' }
 	],
@@ -155,36 +158,36 @@ const cases: EndpointCase[] = [
 	],
 	[
 		'GET',
-		'/goals/example',
-		(fetchFn) => getGoal(id, { fetchFn }),
+		'/goals/a%2Fb%3Fc',
+		(fetchFn) => getGoal(pathId, { fetchFn }),
 		{ ...goal, milestones: [milestone] }
 	],
 	['POST', '/goals', (fetchFn) => createGoal(newGoal, { fetchFn }), goal, newGoal],
 	[
 		'PATCH',
-		'/goals/example',
-		(fetchFn) => patchGoal(id, { status: 'paused' }, { fetchFn }),
+		'/goals/a%2Fb%3Fc',
+		(fetchFn) => patchGoal(pathId, { status: 'paused' }, { fetchFn }),
 		{ ...goal, status: 'paused' },
 		{ status: 'paused' }
 	],
 	[
 		'POST',
-		'/goals/example/milestones',
-		(fetchFn) => createMilestone(id, { title: milestone.title }, { fetchFn }),
+		'/goals/a%2Fb%3Fc/milestones',
+		(fetchFn) => createMilestone(pathId, { title: milestone.title }, { fetchFn }),
 		milestone,
 		{ title: milestone.title }
 	],
 	[
 		'PUT',
-		'/goals/example/milestones/order',
-		(fetchFn) => reorderMilestones(id, [milestone.id], { fetchFn }),
+		'/goals/a%2Fb%3Fc/milestones/order',
+		(fetchFn) => reorderMilestones(pathId, [milestone.id], { fetchFn }),
 		undefined,
 		{ ids: [milestone.id] }
 	],
 	[
 		'PATCH',
-		'/milestones/example',
-		(fetchFn) => patchMilestone(id, { dueDate: null }, { fetchFn }),
+		'/milestones/a%2Fb%3Fc',
+		(fetchFn) => patchMilestone(pathId, { dueDate: null }, { fetchFn }),
 		milestone,
 		{ dueDate: null }
 	],
@@ -205,7 +208,7 @@ const cases: EndpointCase[] = [
 			),
 		{ tasks: [task], nextCursor: 'next' }
 	],
-	['GET', '/tasks/example', (fetchFn) => getTask(id, { fetchFn }), task],
+	['GET', '/tasks/a%2Fb%3Fc', (fetchFn) => getTask(pathId, { fetchFn }), task],
 	[
 		'POST',
 		'/tasks',
@@ -215,28 +218,28 @@ const cases: EndpointCase[] = [
 	],
 	[
 		'PATCH',
-		'/tasks/example',
-		(fetchFn) => patchTask(id, { areaId: null, completed: false }, { fetchFn }),
+		'/tasks/a%2Fb%3Fc',
+		(fetchFn) => patchTask(pathId, { areaId: null, completed: false }, { fetchFn }),
 		task,
 		{ areaId: null, completed: false }
 	],
 	[
 		'GET',
-		'/tasks/day/2027-01-01',
-		(fetchFn) => getTaskDay(date, { fetchFn }),
+		'/tasks/day/2027-01-01%2Fextra%3Fdate',
+		(fetchFn) => getTaskDay(pathDate, { fetchFn }),
 		{ ...focus, dueTasks: [], overdueTasks: [], completedTasks: [], occurrences: [occurrence] }
 	],
 	[
 		'PUT',
-		'/tasks/example/occurrences/2027-01-01',
-		(fetchFn) => setOccurrenceStatus(id, date, 'skipped', { fetchFn }),
+		'/tasks/a%2Fb%3Fc/occurrences/2027-01-01%2Fextra%3Fdate',
+		(fetchFn) => setOccurrenceStatus(pathId, pathDate, 'skipped', { fetchFn }),
 		occurrence,
 		{ status: 'skipped' }
 	],
 	[
 		'PUT',
-		'/focus/2027-01-01',
-		(fetchFn) => setFocus(date, [id], { fetchFn }),
+		'/focus/2027-01-01%2Fextra%3Fdate',
+		(fetchFn) => setFocus(pathDate, [id], { fetchFn }),
 		focus,
 		{ taskIds: [id] }
 	],
@@ -255,15 +258,15 @@ const cases: EndpointCase[] = [
 	],
 	[
 		'PATCH',
-		'/inbox/example',
-		(fetchFn) => patchInboxItem(id, { archived: true }, { fetchFn }),
+		'/inbox/a%2Fb%3Fc',
+		(fetchFn) => patchInboxItem(pathId, { archived: true }, { fetchFn }),
 		{ ...inboxItem, archivedAt: timestamp },
 		{ archived: true }
 	],
 	[
 		'POST',
-		'/inbox/example/process',
-		(fetchFn) => processInboxItem(id, { type: 'note', title: note.title }, { fetchFn }),
+		'/inbox/a%2Fb%3Fc/process',
+		(fetchFn) => processInboxItem(pathId, { type: 'note', title: note.title }, { fetchFn }),
 		{ ...inboxItem, resultType: 'note', resultId: note.id, processedAt: timestamp },
 		{ type: 'note', title: note.title }
 	],
@@ -282,12 +285,12 @@ const cases: EndpointCase[] = [
 			nextCursor: 'next'
 		}
 	],
-	['GET', '/notes/example', (fetchFn) => getNote(id, { fetchFn }), note],
+	['GET', '/notes/a%2Fb%3Fc', (fetchFn) => getNote(pathId, { fetchFn }), note],
 	['POST', '/notes', (fetchFn) => createNote(noteInput, { fetchFn }), note, noteInput],
 	[
 		'PATCH',
-		'/notes/example',
-		(fetchFn) => patchNote(id, { frontmatter: {} }, { fetchFn }),
+		'/notes/a%2Fb%3Fc',
+		(fetchFn) => patchNote(pathId, { frontmatter: {} }, { fetchFn }),
 		{ ...note, frontmatter: {} },
 		{ frontmatter: {} }
 	],
@@ -298,11 +301,16 @@ const cases: EndpointCase[] = [
 		{ dailyLogs: [log] }
 	],
 	['GET', '/daily-logs/today', (fetchFn) => getTodayLog({ fetchFn }), log],
-	['GET', '/daily-logs/2027-01-01', (fetchFn) => getDailyLog(date, { fetchFn }), log],
+	[
+		'GET',
+		'/daily-logs/2027-01-01%2Fextra%3Fdate',
+		(fetchFn) => getDailyLog(pathDate, { fetchFn }),
+		log
+	],
 	[
 		'PATCH',
-		'/daily-logs/2027-01-01',
-		(fetchFn) => patchDailyLog(date, { mood: null, moodTags: [] }, { fetchFn }),
+		'/daily-logs/2027-01-01%2Fextra%3Fdate',
+		(fetchFn) => patchDailyLog(pathDate, { mood: null, moodTags: [] }, { fetchFn }),
 		{ ...log, updatedAt: timestamp },
 		{ mood: null, moodTags: [] }
 	],
@@ -331,4 +339,12 @@ it.each(cases)('%s /api%s', async (method, path, call, response, body) => {
 
 it('exposes the Google login entry point for browser navigation', () => {
 	expect(googleLoginPath).toBe('/api/auth/google/login');
+});
+
+it('rejects an empty goal ID asynchronously with an API error', async () => {
+	const fetchFn = vi.fn<typeof fetch>();
+	const result = getGoal('', { fetchFn });
+	await expect(result).rejects.toBeInstanceOf(ApiError);
+	await expect(result).rejects.toMatchObject({ kind: 'invalid_request' });
+	expect(fetchFn).not.toHaveBeenCalled();
 });

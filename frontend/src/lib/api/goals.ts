@@ -53,7 +53,7 @@ export function listGoals(query: GoalFilters = {}, options?: ApiOptions) {
 	return request<GoalList>('/goals', { ...options, query });
 }
 
-export function getGoal(id: string, options?: ApiOptions) {
+export async function getGoal(id: string, options?: ApiOptions) {
 	return request<GoalDetail>(`/goals/${pathSegment(id)}`, options);
 }
 
@@ -61,11 +61,15 @@ export function createGoal(body: CreateGoalInput, options?: ApiOptions) {
 	return request<Goal>('/goals', { ...options, method: 'POST', body });
 }
 
-export function patchGoal(id: string, body: PatchGoalInput, options?: ApiOptions) {
+export async function patchGoal(id: string, body: PatchGoalInput, options?: ApiOptions) {
 	return request<Goal>(`/goals/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
 }
 
-export function createMilestone(goalId: string, body: CreateMilestoneInput, options?: ApiOptions) {
+export async function createMilestone(
+	goalId: string,
+	body: CreateMilestoneInput,
+	options?: ApiOptions
+) {
 	return request<Milestone>(`/goals/${pathSegment(goalId)}/milestones`, {
 		...options,
 		method: 'POST',
@@ -73,7 +77,7 @@ export function createMilestone(goalId: string, body: CreateMilestoneInput, opti
 	});
 }
 
-export function patchMilestone(id: string, body: PatchMilestoneInput, options?: ApiOptions) {
+export async function patchMilestone(id: string, body: PatchMilestoneInput, options?: ApiOptions) {
 	return request<Milestone>(`/milestones/${pathSegment(id)}`, {
 		...options,
 		method: 'PATCH',
@@ -81,7 +85,11 @@ export function patchMilestone(id: string, body: PatchMilestoneInput, options?: 
 	});
 }
 
-export function reorderMilestones(goalId: string, ids: readonly string[], options?: ApiOptions) {
+export async function reorderMilestones(
+	goalId: string,
+	ids: readonly string[],
+	options?: ApiOptions
+) {
 	return request<void>(`/goals/${pathSegment(goalId)}/milestones/order`, {
 		...options,
 		method: 'PUT',

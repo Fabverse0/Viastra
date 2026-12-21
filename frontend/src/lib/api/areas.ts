@@ -31,7 +31,7 @@ export function createArea(body: CreateAreaInput, options?: ApiOptions) {
 	return request<Area>('/areas', { ...options, method: 'POST', body });
 }
 
-export function patchArea(id: string, body: PatchAreaInput, options?: ApiOptions) {
+export async function patchArea(id: string, body: PatchAreaInput, options?: ApiOptions) {
 	return request<Area>(`/areas/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
 }
 
