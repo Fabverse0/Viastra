@@ -1,7 +1,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
-import { fetchForCache, isApiPath } from './rules.js';
+import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
 
 const CACHE_PREFIX = 'viastra-';
 const CACHE = `${CACHE_PREFIX}${version}`;
@@ -19,6 +19,12 @@ const STATIC_FILES = cacheable(assets);
 const PRECACHED = new Set<string>([...BUILD_FILES, ...STATIC_FILES]);
 
 async function precache() {
+	// Checked before anything is written. A refused install is tried again on a later visit.
+	const shell = await fetchForCache(SHELL, { cache: 'reload' });
+	if (!shellMatchesBuild(await shell.clone().text(), SHELL, new Set(BUILD_FILES))) {
+		throw new Error('the app shell belongs to another release');
+	}
+
 	const cache = await caches.open(CACHE);
 	const store = async (path: string, init: RequestInit) =>
 		cache.put(path, await fetchForCache(path, init));
@@ -26,7 +32,8 @@ async function precache() {
 		// Build files have a hash in their name. The others do not, so skip the HTTP cache for them.
 		await Promise.all([
 			...BUILD_FILES.map((path) => store(path, {})),
-			...[SHELL, ...STATIC_FILES].map((path) => store(path, { cache: 'reload' }))
+			...STATIC_FILES.map((path) => store(path, { cache: 'reload' })),
+			cache.put(SHELL, shell)
 		]);
 	} catch (error) {
 		await caches.delete(CACHE);
