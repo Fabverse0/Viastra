@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import LanguageSwitch from '#lib/components/LanguageSwitch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Codes sent by the backend after an unsuccessful sign-in.
@@ -26,4 +27,7 @@
 	{/if}
 	<!-- Handled by the backend, so the browser has to leave the SPA. -->
 	<a class="button mt-6" href="/api/auth/google/login" rel="external">{m.login_google()}</a>
+	<div class="mt-10">
+		<LanguageSwitch />
+	</div>
 </main>
