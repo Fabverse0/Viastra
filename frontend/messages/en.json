@@ -54,5 +54,7 @@
 	"log_day_placeholder": "The log for this date will show up here.",
 	"timeline_placeholder": "A history of what you did will show up here.",
 	"language_heading": "Language",
-	"account_heading": "Account"
+	"account_heading": "Account",
+	"offline_heading": "You are offline",
+	"offline_detail": "Viastra needs an internet connection to check your sign-in and load your data. Reconnect, then try again."
 }

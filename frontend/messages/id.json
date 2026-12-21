@@ -54,5 +54,7 @@
 	"log_day_placeholder": "Log untuk tanggal ini akan tampil di sini.",
 	"timeline_placeholder": "Riwayat kegiatan kamu akan tampil di sini.",
 	"language_heading": "Bahasa",
-	"account_heading": "Akun"
+	"account_heading": "Akun",
+	"offline_heading": "Kamu sedang offline",
+	"offline_detail": "Viastra butuh internet untuk memeriksa login dan memuat datamu. Sambungkan internet, lalu coba lagi."
 }
