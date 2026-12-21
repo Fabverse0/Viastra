@@ -60,7 +60,7 @@ Backend adalah modular monolith. Satu modul tidak boleh langsung mengakses tabel
 
 - Hari berganti jam **03.00 waktu lokal pengguna**. Kegiatan sebelum jam itu masuk ke hari sebelumnya.
 - Maksimal 3 fokus per hari.
-- Tugas berulang disimpan sebagai RRULE dan kemunculannya dihitung saat dibutuhkan. Yang disimpan hanya kemunculan yang dicentang atau dilewati.
+- Tugas berulang disimpan sebagai RRULE dan kemunculannya dihitung saat dibutuhkan. Yang disimpan hanya kemunculan yang sudah disentuh pengguna: dicentang, dilewati, atau dibuka kembali.
 - Progres goal dihitung, tidak disimpan. Untuk tipe manual, yang disimpan adalah nilai yang diisi pengguna.
 - `timeline_events` hanya ditambah, tidak pernah diubah.
 - Tugas boleh berdiri sendiri tanpa goal.
