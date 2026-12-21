@@ -179,7 +179,7 @@ Seperti di Obsidian, catatan bisa menyebut goal, tugas, repo, atau pencapaian, d
 | Sinkron Calendar | Satu arah dulu: dari Viastra ke Google Calendar. |
 | Bahasa | Indonesia (bawaan) dan Inggris. Semua teks tampilan disimpan di file terjemahan, tidak ditulis langsung di komponen. |
 | Fokus harian | Maksimal 3 fokus per hari. |
-| Tugas berulang | Disimpan sebagai aturan RRULE. Kemunculan dihitung saat dibutuhkan. Yang disimpan hanya kemunculan yang dicentang atau dilewati. |
+| Tugas berulang | Disimpan sebagai aturan RRULE. Kemunculan dihitung saat dibutuhkan. Tanggal kemunculan yang dicentang, dilewati, atau dibuka kembali tetap tercatat saat aturan berubah. |
 | Login | Google saja. Izin Calendar dan Drive diminta bertahap saat integrasinya diaktifkan. |
 | Biaya | Semua harus gratis. Layanan yang otomatis menagih saat kuota habis tidak dipakai. |
 
@@ -282,7 +282,7 @@ Rancangan ini bisa berubah dan bertambah.
 
 **Tugas**
 - `tasks`: judul, catatan, tenggat, status, kaitan opsional ke milestone atau area, aturan RRULE, id event Calendar.
-- `task_occurrences`: kemunculan tugas berulang yang dicentang atau dilewati.
+- `task_occurrences`: kemunculan tugas berulang yang sudah dicentang, dilewati, atau dibuka kembali oleh pengguna. Tanggal kemunculannya tetap tercatat saat aturan pengulangan berubah.
 - `daily_focus`: tanggal, maksimal 3 tugas fokus.
 
 **Harian**
@@ -417,3 +417,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Aturan tugas: perubahan jadwal berulang berlaku mulai hari ini dan riwayat lama tetap tersimpan. Fokus hanya bisa diatur untuk hari ini dan besok. Tugas berulang yang terlewat tidak dihitung terlambat. Area boleh diarsipkan walaupun masih punya tugas. |
 | 2026-12-20 | Timeline menyimpan peristiwa lewat modul pemilik datanya dan hanya menampilkan status terakhir. Rinciannya di ADR 0005. |
 | 2026-12-20 | Impor goal punya mode pratinjau, dibatasi 500 goal dan milestone per file, dan tidak mengubah goal yang sudah ada. Goal bertipe `target` disimpan sebagai `manual` sampai Fase 2. |
+| 2026-12-21 | Offline untuk data (halaman Hari ini dari cache, Inbox dan check-in disimpan dulu lalu dikirim saat online) ditunda sampai tampilan Hari ini jadi. Fase 1 cukup kerangka aplikasi yang bisa dibuka tanpa internet. |

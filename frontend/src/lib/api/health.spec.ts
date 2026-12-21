@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkHealth } from './health';
 
 const respond = (body: string, status: number) => () =>
@@ -8,6 +8,16 @@ describe('checkHealth', () => {
 	it('reports ok', async () => {
 		const result = await checkHealth(respond('{"status":"ok","database":"ok"}', 200));
 		expect(result).toBe('ok');
+	});
+
+	it('uses a five-second timeout', async () => {
+		const timeoutFn = vi.spyOn(AbortSignal, 'timeout');
+		try {
+			await expect(checkHealth(respond('{"status":"ok"}', 200))).resolves.toBe('ok');
+			expect(timeoutFn).toHaveBeenCalledWith(5_000);
+		} finally {
+			timeoutFn.mockRestore();
+		}
 	});
 
 	it('reports degraded when the backend answers 503', async () => {
