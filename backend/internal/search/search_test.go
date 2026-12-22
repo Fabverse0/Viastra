@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -53,7 +54,7 @@ func newApp(t *testing.T) *app {
 	}
 	authService := auth.NewService(db, []string{"one@example.com", "two@example.com"})
 	areaService := areas.NewService(db, goals.HasOpenGoals)
-	goalService := goals.NewService(db, areaService, tasks.CountMilestoneTasks)
+	goalService := goals.NewService(db, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	dailyLogService := dailylog.NewService(db, time.Now)
 	taskService := tasks.NewService(db, areaService, time.Now)
 	service := search.NewService(db, map[string]search.Source{

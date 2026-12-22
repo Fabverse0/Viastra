@@ -77,7 +77,7 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readBody(w, r, &input) {
 		return
 	}
-	goal, err := h.service.patch(r.Context(), auth.CurrentUser(r.Context()).ID, id, input)
+	goal, err := h.service.patch(r.Context(), auth.CurrentUser(r.Context()), id, input)
 	h.respond(w, r, http.StatusOK, goal, err)
 }
 
@@ -131,7 +131,7 @@ func (h *Handler) patchMilestone(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readBody(w, r, &input) {
 		return
 	}
-	milestone, err := h.service.patchMilestone(r.Context(), auth.CurrentUser(r.Context()).ID, id, input)
+	milestone, err := h.service.patchMilestone(r.Context(), auth.CurrentUser(r.Context()), id, input)
 	h.respond(w, r, http.StatusOK, milestone, err)
 }
 

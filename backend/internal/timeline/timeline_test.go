@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -58,7 +59,8 @@ func newApp(t *testing.T) *app {
 	taskService := tasks.NewService(db, areaService, time.Now)
 	noteService := notes.NewService(db)
 	areas.NewHandler(areaService, logger).Register(router, requireUser)
-	goals.NewHandler(goals.NewService(db, areaService, tasks.CountMilestoneTasks), logger).Register(router, requireUser)
+	goals.NewHandler(goals.NewService(db, areaService, tasks.CountMilestoneTasks, achievements.Sync), logger).Register(router, requireUser)
+	achievements.NewHandler(achievements.NewService(db, areaService, time.Now), logger).Register(router, requireUser)
 	tasks.NewHandler(taskService, logger).Register(router, requireUser)
 	notes.NewHandler(noteService, logger).Register(router, requireUser)
 	dailylog.NewHandler(dailylog.NewService(db, time.Now), logger).Register(router, requireUser)
