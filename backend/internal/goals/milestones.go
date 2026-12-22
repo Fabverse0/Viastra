@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -55,7 +56,7 @@ func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUI
 	return milestoneFromRow(row), err
 }
 
-func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, input milestonePatch) (Milestone, error) {
+func (s *Service) patchMilestone(ctx context.Context, user auth.User, id pgtype.UUID, input milestonePatch) (Milestone, error) {
 	if input.Title.Set {
 		title, err := validateTitle(input.Title.Value)
 		if err != nil {
@@ -68,9 +69,9 @@ func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, in
 		return Milestone{}, err
 	}
 	var row goalsdb.Milestone
-	err = s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
+	err = s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
 		q := goalsdb.New(tx)
-		current, err := q.GetMilestone(ctx, goalsdb.GetMilestoneParams{UserID: userID, ID: id})
+		current, err := q.GetMilestone(ctx, goalsdb.GetMilestoneParams{UserID: user.ID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
@@ -78,7 +79,7 @@ func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, in
 			return err
 		}
 		update := goalsdb.UpdateMilestoneParams{
-			UserID: userID, ID: id, Title: input.Title.Or(current.Title), DueDate: current.DueDate,
+			UserID: user.ID, ID: id, Title: input.Title.Or(current.Title), DueDate: current.DueDate,
 			Celebrate: input.Celebrate.Or(current.Celebrate), Position: current.Position,
 			Completed: input.Completed.Or(current.CompletedAt.Valid), Archived: input.Archived.Or(current.ArchivedAt.Valid),
 		}
@@ -86,20 +87,26 @@ func (s *Service) patchMilestone(ctx context.Context, userID, id pgtype.UUID, in
 			update.DueDate = dueDate
 		}
 		if current.ArchivedAt.Valid && !update.Archived {
-			update.Position, err = q.NextMilestonePosition(ctx, goalsdb.NextMilestonePositionParams{UserID: userID, GoalID: current.GoalID})
+			update.Position, err = q.NextMilestonePosition(ctx, goalsdb.NextMilestonePositionParams{UserID: user.ID, GoalID: current.GoalID})
 			if err != nil {
 				return err
 			}
 		}
 		row, err = q.UpdateMilestone(ctx, update)
-		if err != nil || current.CompletedAt.Valid == row.CompletedAt.Valid {
+		if err != nil {
 			return err
+		}
+		if err := s.syncMilestoneAchievement(ctx, tx, user, current, row); err != nil {
+			return err
+		}
+		if current.CompletedAt.Valid == row.CompletedAt.Valid {
+			return nil
 		}
 		kind := timeline.MilestoneReopened
 		if row.CompletedAt.Valid {
 			kind = timeline.MilestoneCompleted
 		}
-		return timeline.Append(ctx, tx, userID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
+		return timeline.Append(ctx, tx, user.ID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
 	})
 	return milestoneFromRow(row), err
 }

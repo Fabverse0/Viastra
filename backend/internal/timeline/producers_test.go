@@ -93,6 +93,22 @@ func TestGoalAndMilestoneTransitions(t *testing.T) {
 	}
 }
 
+func TestCreatedItemsStayAfterArchiving(t *testing.T) {
+	a := newApp(t)
+	const achievedOn = "2025-01-02"
+	achievement := a.create(t, "/api/achievements", `{"title":"Won","description":"private-text","date":"`+achievedOn+`","evidence":[{"label":"private-label","url":"https://example.com"}]}`)
+	note := a.create(t, "/api/notes", `{"title":"Note"}`)
+	a.write(t, http.MethodPatch, "/api/achievements/"+achievement, `{"title":"Renamed","date":"2025-01-03","archived":true}`, 200)
+	a.write(t, http.MethodPatch, "/api/notes/"+note, `{"archived":true}`, 200)
+	got := a.list(t, a.owner, "")
+	wantTitles(t, got, "Note", "Won")
+	if entry := got.Items[1]; entry.Type != "achievement.created" || entry.EntityType != "achievement" || entry.EntityID != achievement ||
+		entry.EntityDate == nil || *entry.EntityDate != achievedOn || entry.Day == achievedOn {
+		t.Fatalf("achievement item = %+v", entry)
+	}
+	assertSmallPayloads(t, a)
+}
+
 func TestNotesAndMoodPayloads(t *testing.T) {
 	a := newApp(t)
 	a.create(t, "/api/notes", `{"title":"Direct note","body":"private-note-body","frontmatter":{"private-frontmatter":"secret"}}`)

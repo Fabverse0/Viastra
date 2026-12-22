@@ -13,6 +13,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
@@ -49,7 +50,7 @@ func newApp(t *testing.T, instant string) *testApp {
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	app := &testApp{pool: pool, router: router, auth: authService, now: now}
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	goals.NewHandler(goals.NewService(pool, areaService, tasks.CountMilestoneTasks), logger).Register(router, authHandler.RequireUser)
+	goals.NewHandler(goals.NewService(pool, areaService, tasks.CountMilestoneTasks, achievements.Sync), logger).Register(router, authHandler.RequireUser)
 	app.tasks = tasks.NewService(pool, areaService, func() time.Time { return app.now })
 	tasks.NewHandler(app.tasks, logger).Register(router, authHandler.RequireUser)
 	return app
