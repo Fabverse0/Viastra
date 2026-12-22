@@ -1,0 +1,92 @@
+package export
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// notExported lists the tables and columns that an export leaves out. Anything
+// else that a migration adds makes TestExportCoversEveryTable fail until a module
+// exports it, or until it is listed here with the reason.
+var notExported = map[string]bool{
+	"goose_db_version": true, // Which migrations ran. Not about any user.
+	"sessions":         true, // Credentials. They are of no use outside this server.
+	"users.google_id":  true, // Identifies the Google login, which stays with Google.
+	"notes.search":     true, // Computed from the title and the body.
+}
+
+// renamed lists the tables that are not exported under their own name.
+var renamed = map[string]string{"users": "profile"}
+
+func TestExportCoversEveryTable(t *testing.T) {
+	a := newTestApp(t)
+	token, user := a.signIn(t, "owner")
+	a.seed(t, user, "1")
+	if missing := a.missing(t, a.download(t, token)); len(missing) > 0 {
+		t.Errorf("not in the export: %q\nExport them in the module that owns them, or add them to notExported.", missing)
+	}
+
+	// The check itself must notice what a migration can add.
+	a.exec(t, `CREATE TABLE achievements (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users (id))`)
+	a.exec(t, `CREATE TABLE goal_tags (goal_id uuid NOT NULL, tag text NOT NULL)`)
+	a.exec(t, `ALTER TABLE daily_focus ADD COLUMN reason text`)
+	a.exec(t, `ALTER TABLE users ADD COLUMN birthday date`)
+	want := []string{"achievements", "daily_focus.reason", "goal_tags", "users.birthday"}
+	d := a.download(t, token)
+	if missing := a.missing(t, d); !slices.Equal(missing, want) {
+		t.Errorf("missing = %q, want %q", missing, want)
+	}
+}
+
+// missing returns the tables, and the columns of exported tables, that the
+// export has no member for. Every exported table needs a row from seed.
+func (a *testApp) missing(t *testing.T, d download) []string {
+	t.Helper()
+	rows, err := a.db.Query(t.Context(), `
+		SELECT c.relname, a.attname
+		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+		WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p')
+		  AND a.attnum > 0 AND NOT a.attisdropped
+		ORDER BY c.relname, a.attname`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var missing []string
+	for rows.Next() {
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			t.Fatal(err)
+		}
+		// The owner of every row is the profile, so user_id would only repeat it.
+		if notExported[table] || notExported[table+"."+column] || column == "user_id" {
+			continue
+		}
+		name := renamed[table]
+		if name == "" {
+			name = camelCase(table)
+		}
+		value, exported := d.data[name]
+		switch {
+		case !exported:
+			if !slices.Contains(missing, table) {
+				missing = append(missing, table)
+			}
+		case !strings.Contains(string(value), "\n") || !strings.Contains(string(value), `"`+camelCase(column)+`": `):
+			missing = append(missing, table+"."+column)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return missing
+}
+
+func camelCase(name string) string {
+	words := strings.Split(name, "_")
+	for i, word := range words[1:] {
+		words[i+1] = strings.ToUpper(word[:1]) + word[1:]
+	}
+	return strings.Join(words, "")
+}
