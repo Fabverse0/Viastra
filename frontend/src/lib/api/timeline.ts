@@ -9,11 +9,13 @@ export type TimelineItem = {
 		| 'goal.completed'
 		| 'note.created'
 		| 'achievement.created'
+		| 'wishlist.fulfilled'
 		| 'mood.recorded';
 	source: 'app';
 	occurredAt: string;
 	day: string;
-	entityType: 'task' | 'milestone' | 'goal' | 'note' | 'achievement' | 'daily_log';
+	entityType:
+		'task' | 'milestone' | 'goal' | 'note' | 'achievement' | 'wishlist_item' | 'daily_log';
 	entityId: string;
 	entityDate: string | null;
 	title?: string;
