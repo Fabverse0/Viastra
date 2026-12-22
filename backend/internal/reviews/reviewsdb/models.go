@@ -3,19 +3,3 @@
 //   sqlc v1.31.1
 
 package reviewsdb
-
-import (
-	"github.com/jackc/pgx/v5/pgtype"
-)
-
-type Review struct {
-	ID          pgtype.UUID
-	UserID      pgtype.UUID
-	Kind        string
-	PeriodStart pgtype.Date
-	Content     string
-	NextFocus   string
-	CompletedAt pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-}

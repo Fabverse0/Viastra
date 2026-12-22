@@ -43,7 +43,8 @@ func (q *Queries) InsertFocus(ctx context.Context, arg InsertFocusParams) error 
 }
 
 const listFocusTasks = `-- name: ListFocusTasks :many
-SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date, t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
+SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date,
+       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
 FROM daily_focus f
 JOIN tasks t ON t.id = f.task_id AND t.user_id = f.user_id
 WHERE f.user_id = $1 AND f.focus_date = $2 AND t.archived_at IS NULL
@@ -55,15 +56,31 @@ type ListFocusTasksParams struct {
 	FocusDate pgtype.Date
 }
 
-func (q *Queries) ListFocusTasks(ctx context.Context, arg ListFocusTasksParams) ([]Task, error) {
+type ListFocusTasksRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListFocusTasks(ctx context.Context, arg ListFocusTasksParams) ([]ListFocusTasksRow, error) {
 	rows, err := q.db.Query(ctx, listFocusTasks, arg.UserID, arg.FocusDate)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Task
+	var items []ListFocusTasksRow
 	for rows.Next() {
-		var i Task
+		var i ListFocusTasksRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

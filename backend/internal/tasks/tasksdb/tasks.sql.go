@@ -56,7 +56,8 @@ func (q *Queries) CountMilestoneTasks(ctx context.Context, arg CountMilestoneTas
 const createTask = `-- name: CreateTask :one
 INSERT INTO tasks (user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+RETURNING id, user_id, area_id, milestone_id, title, notes, due_date,
+          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
 `
 
 type CreateTaskParams struct {
@@ -71,7 +72,23 @@ type CreateTaskParams struct {
 	CompletedAt     pgtype.Timestamptz
 }
 
-func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
+type CreateTaskRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (CreateTaskRow, error) {
 	row := q.db.QueryRow(ctx, createTask,
 		arg.UserID,
 		arg.AreaID,
@@ -83,7 +100,7 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		arg.RecurrenceStart,
 		arg.CompletedAt,
 	)
-	var i Task
+	var i CreateTaskRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -103,7 +120,9 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at FROM tasks WHERE user_id = $1 AND id = $2
+SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+FROM tasks WHERE user_id = $1 AND id = $2
 `
 
 type GetTaskParams struct {
@@ -111,9 +130,25 @@ type GetTaskParams struct {
 	ID     pgtype.UUID
 }
 
-func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) {
+type GetTaskRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, error) {
 	row := q.db.QueryRow(ctx, getTask, arg.UserID, arg.ID)
-	var i Task
+	var i GetTaskRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -195,7 +230,8 @@ func (q *Queries) ListConsistencyTasks(ctx context.Context, arg ListConsistencyT
 }
 
 const listDayTasks = `-- name: ListDayTasks :many
-SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date, t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
+SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date,
+       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
 FROM tasks t
 WHERE t.user_id = $1
   AND (
@@ -222,7 +258,23 @@ type ListDayTasksParams struct {
 	DayEnd         pgtype.Timestamptz
 }
 
-func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]Task, error) {
+type ListDayTasksRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]ListDayTasksRow, error) {
 	rows, err := q.db.Query(ctx, listDayTasks,
 		arg.UserID,
 		arg.TaskDate,
@@ -234,9 +286,9 @@ func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]T
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Task
+	var items []ListDayTasksRow
 	for rows.Next() {
-		var i Task
+		var i ListDayTasksRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -263,7 +315,8 @@ func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]T
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
 FROM tasks
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
@@ -286,7 +339,23 @@ type ListTasksParams struct {
 	PageSize       int32
 }
 
-func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]Task, error) {
+type ListTasksRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTasksRow, error) {
 	rows, err := q.db.Query(ctx, listTasks,
 		arg.UserID,
 		arg.Archived,
@@ -301,9 +370,9 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]Task, e
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Task
+	var items []ListTasksRow
 	for rows.Next() {
-		var i Task
+		var i ListTasksRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -339,7 +408,8 @@ SET area_id = $1, milestone_id = $2,
                        THEN COALESCE(archived_at, statement_timestamp()) END,
     updated_at = statement_timestamp()
 WHERE user_id = $10 AND id = $11
-RETURNING id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+RETURNING id, user_id, area_id, milestone_id, title, notes, due_date,
+          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
 `
 
 type UpdateTaskParams struct {
@@ -356,7 +426,23 @@ type UpdateTaskParams struct {
 	ID              pgtype.UUID
 }
 
-func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error) {
+type UpdateTaskRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (UpdateTaskRow, error) {
 	row := q.db.QueryRow(ctx, updateTask,
 		arg.AreaID,
 		arg.MilestoneID,
@@ -370,7 +456,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		arg.UserID,
 		arg.ID,
 	)
-	var i Task
+	var i UpdateTaskRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,

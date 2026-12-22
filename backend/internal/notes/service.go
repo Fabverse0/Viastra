@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -62,18 +62,21 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery)
 	if query.search == "" {
 		rows, err = s.queries.ListNotes(ctx, params)
 	} else {
+		var parsed string
+		parsed, err = fulltext.Parse(ctx, s.pool, query.search)
+		if errors.Is(err, fulltext.ErrInvalidQuery) {
+			err = errInvalidQuery
+		}
+		if err != nil {
+			return Page{}, err
+		}
 		var found []notesdb.SearchNotesRow
 		found, err = s.queries.SearchNotes(ctx, notesdb.SearchNotesParams{
 			UserID: params.UserID, Archived: params.Archived, MaxRows: params.MaxRows,
-			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, Query: query.search,
+			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, Query: parsed,
 		})
 		for _, row := range found {
 			rows = append(rows, notesdb.ListNotesRow(row))
-		}
-		// A long run of negations, such as 64 dashes, overflows the query parser.
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "54000" {
-			err = errInvalidQuery
 		}
 	}
 	if err != nil {

@@ -3,19 +3,3 @@
 //   sqlc v1.31.1
 
 package dailylogdb
-
-import (
-	"github.com/jackc/pgx/v5/pgtype"
-)
-
-type DailyLog struct {
-	ID        pgtype.UUID
-	UserID    pgtype.UUID
-	LogDate   pgtype.Date
-	Mood      pgtype.Int2
-	MoodTags  []string
-	Note      string
-	Gratitude string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-}

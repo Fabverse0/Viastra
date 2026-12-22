@@ -87,7 +87,7 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 		Review:  Review{Kind: kind, PeriodStart: p.start.Format(time.DateOnly), PeriodEnd: p.end.Format(time.DateOnly)},
 		Summary: summary,
 	}
-	var row reviewsdb.Review
+	var row reviewsdb.GetReviewRow
 	if input.empty() {
 		row, err = s.queries.GetReview(ctx, reviewsdb.GetReviewParams{
 			UserID: user.ID, Kind: kind, PeriodStart: pgDate(p.start),
@@ -97,7 +97,9 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 		}
 	} else {
 		params.UserID, params.Kind, params.PeriodStart = user.ID, kind, pgDate(p.start)
-		row, err = s.queries.UpsertReview(ctx, params)
+		var saved reviewsdb.UpsertReviewRow
+		saved, err = s.queries.UpsertReview(ctx, params)
+		row = reviewsdb.GetReviewRow(saved)
 	}
 	if err != nil {
 		return Detail{}, err
@@ -122,7 +124,7 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery)
 	}
 	page.Items = make([]Review, 0, len(rows))
 	for _, row := range rows {
-		page.Items = append(page.Items, fromRow(row))
+		page.Items = append(page.Items, fromRow(reviewsdb.GetReviewRow(row)))
 	}
 	return page, nil
 }
@@ -155,7 +157,7 @@ func (s *Service) focus(ctx context.Context, user auth.User) (CurrentFocus, erro
 	return result, nil
 }
 
-func fromRow(row reviewsdb.Review) Review {
+func fromRow(row reviewsdb.GetReviewRow) Review {
 	p := periodFor(row.Kind, row.PeriodStart.Time)
 	review := Review{
 		Kind: row.Kind, PeriodStart: p.start.Format(time.DateOnly), PeriodEnd: p.end.Format(time.DateOnly),
