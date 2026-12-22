@@ -297,7 +297,7 @@ Rancangan ini bisa berubah dan bertambah.
 
 **Refleksi dan karier**
 - `achievements`: judul, deskripsi, tanggal, area opsional, sumber (`auto`, `manual`), goal dan milestone asal untuk yang otomatis, bukti (paling banyak 10 tautan berlabel), penanda CV, penanda portofolio, tanggal posting LinkedIn, penanda kolom yang sudah diubah pengguna, dan waktu ditarik. Satu pencapaian otomatis per goal atau milestone.
-- `reviews`: pengguna, tipe (`weekly` atau `monthly`), tanggal awal periode, isi Markdown, fokus berikutnya, waktu selesai, waktu dibuat, dan waktu diperbarui. Satu baris per pengguna, tipe, dan tanggal awal periode.
+- `reviews`: pengguna, tipe (`weekly`, `monthly`, atau `yearly`), tanggal awal periode, isi Markdown, fokus berikutnya, waktu selesai, waktu dibuat, dan waktu diperbarui. Satu baris per pengguna, tipe, dan tanggal awal periode.
 
 **Manifesting**
 - `affirmations`, `vision_items`, `wishlist_items` (dengan tautan opsional ke goal sebagai hadiah, atau ke goal hasil kenaikan).
