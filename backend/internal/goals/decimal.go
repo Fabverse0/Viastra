@@ -14,9 +14,10 @@ const maxUnitRunes = 50
 
 var decimalPattern = regexp.MustCompile(`^([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$`)
 
-// parseAmount converts the literal to a coefficient and base-ten exponent.
-// Its bounds are checked before any zeroes are appended for scientific notation.
-func parseAmount(literal string) (pgtype.Numeric, bool) {
+// ParseAmount reads a positive JSON number with at most 12 digits before and 2
+// after the point, without rounding. It converts the literal to a coefficient and
+// base-ten exponent. Its bounds are checked before any zeroes are appended for scientific notation.
+func ParseAmount(literal string) (pgtype.Numeric, bool) {
 	parts := decimalPattern.FindStringSubmatch(literal)
 	if parts == nil {
 		return pgtype.Numeric{}, false
@@ -44,5 +45,5 @@ func ParseImportTarget(literal string) (pgtype.Numeric, bool) {
 	if strings.ContainsAny(literal, "eE") {
 		return pgtype.Numeric{}, false
 	}
-	return parseAmount(strings.ReplaceAll(literal, ",", "."))
+	return ParseAmount(strings.ReplaceAll(literal, ",", "."))
 }

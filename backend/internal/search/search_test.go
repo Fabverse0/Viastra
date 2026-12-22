@@ -26,6 +26,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -58,15 +59,19 @@ func newApp(t *testing.T) *app {
 	dailyLogService := dailylog.NewService(db, time.Now)
 	taskService := tasks.NewService(db, areaService, time.Now)
 	achievementService := achievements.NewService(db, areaService, time.Now)
+	manifestingService := manifesting.NewService(db, areaService, time.Now)
 	service := search.NewService(db, map[string]search.Source{
-		search.TypeNote:        notes.NewService(db).Search,
-		search.TypeGoal:        goalService.Search,
-		search.TypeMilestone:   goalService.SearchMilestones,
-		search.TypeTask:        taskService.Search,
-		search.TypeInboxItem:   inbox.NewService(db, nil, nil, nil).Search,
-		search.TypeDailyLog:    dailyLogService.Search,
-		search.TypeReview:      reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService).Search,
-		search.TypeAchievement: achievementService.Search,
+		search.TypeNote:         notes.NewService(db).Search,
+		search.TypeGoal:         goalService.Search,
+		search.TypeMilestone:    goalService.SearchMilestones,
+		search.TypeTask:         taskService.Search,
+		search.TypeInboxItem:    inbox.NewService(db, nil, nil).Search,
+		search.TypeDailyLog:     dailyLogService.Search,
+		search.TypeReview:       reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService).Search,
+		search.TypeAchievement:  achievementService.Search,
+		search.TypeAffirmation:  manifestingService.SearchAffirmations,
+		search.TypeVisionItem:   manifestingService.SearchVisionItems,
+		search.TypeWishlistItem: manifestingService.SearchWishlist,
 	})
 	search.NewHandler(service, logger).Register(router, auth.NewHandler(authService, nil, baseURL, logger).RequireUser)
 	return &app{db: db, auth: authService, router: router, logs: logs}
@@ -148,6 +153,21 @@ func (p *person) addAchievement(t *testing.T, title, body string) pgtype.UUID {
 		VALUES ($1, 'manual', $2, $3, '2027-05-06') RETURNING id`, p.id, title, body)
 }
 
+func (p *person) addAffirmation(t *testing.T, content string) pgtype.UUID {
+	t.Helper()
+	return p.insert(t, "INSERT INTO affirmations (user_id, content) VALUES ($1, $2) RETURNING id", p.id, content)
+}
+
+func (p *person) addVisionItem(t *testing.T, title, body string) pgtype.UUID {
+	t.Helper()
+	return p.insert(t, "INSERT INTO vision_items (user_id, title, description, position) VALUES ($1, $2, $3, 1) RETURNING id", p.id, title, body)
+}
+
+func (p *person) addWish(t *testing.T, title, body string) pgtype.UUID {
+	t.Helper()
+	return p.insert(t, "INSERT INTO wishlist_items (user_id, title, description) VALUES ($1, $2, $3) RETURNING id", p.id, title, body)
+}
+
 // addAll stores one item of every type that holds the word in its main text.
 func (p *person) addAll(t *testing.T, word string) {
 	t.Helper()
@@ -158,6 +178,14 @@ func (p *person) addAll(t *testing.T, word string) {
 	p.addLog(t, "2027-01-05", word, "")
 	p.addReview(t, "weekly", "2027-01-04", word, "")
 	p.addAchievement(t, word, "")
+	p.addManifesting(t, word)
+}
+
+func (p *person) addManifesting(t *testing.T, word string) {
+	t.Helper()
+	p.addAffirmation(t, word)
+	p.addVisionItem(t, word, "")
+	p.addWish(t, word, "")
 }
 
 type page struct {
@@ -214,7 +242,9 @@ func titles(found page) []string {
 	return names
 }
 
-var allTypes = []string{"achievement", "daily_log", "goal", "inbox_item", "milestone", "note", "review", "task"}
+var allTypes = []string{
+	"achievement", "affirmation", "daily_log", "goal", "inbox_item", "milestone", "note", "review", "task", "vision_item", "wishlist_item",
+}
 
 func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
 	t.Helper()
@@ -229,6 +259,8 @@ func TestEveryType(t *testing.T) {
 	goal := p.addGoal(t, "Lari pagi", "Target *kebugaran* tahun ini")
 	milestone := p.addMilestone(t, goal, "Lari kebugaran 5 km")
 	p.exec(t, "UPDATE milestones SET completed_at = now() WHERE id = $1", milestone)
+	wish := p.addWish(t, "Sepeda", "Untuk kebugaran")
+	p.exec(t, "UPDATE wishlist_items SET fulfilled_at = now() WHERE id = $1", wish)
 	for _, want := range []struct {
 		kind, id, title, snippet, date, reviewKind, goalID string
 		completed                                          bool
@@ -241,6 +273,9 @@ func TestEveryType(t *testing.T) {
 		{kind: "daily_log", id: p.addLog(t, "2027-01-05", "Hari biasa.", "Bersyukur atas kebugaran").String(), snippet: "Hari biasa. Bersyukur atas kebugaran", date: "2027-01-05"},
 		{kind: "review", id: p.addReview(t, "weekly", "2027-01-04", "Minggu tenang.", "Jaga kebugaran").String(), snippet: "Minggu tenang. Jaga kebugaran", date: "2027-01-04", reviewKind: "weekly"},
 		{kind: "achievement", id: p.addAchievement(t, "Juara lomba", "Lomba *kebugaran* kampus").String(), title: "Juara lomba", snippet: "Lomba *kebugaran* kampus", date: "2027-05-06"},
+		{kind: "affirmation", id: p.addAffirmation(t, "Aku menjaga\nkebugaran").String(), snippet: "Aku menjaga kebugaran"},
+		{kind: "vision_item", id: p.addVisionItem(t, "Rumah", "Ruang *kebugaran* sendiri").String(), title: "Rumah", snippet: "Ruang *kebugaran* sendiri"},
+		{kind: "wishlist_item", id: wish.String(), title: "Sepeda", snippet: "Untuk kebugaran", completed: true},
 	} {
 		t.Run(want.kind, func(t *testing.T) {
 			rec := p.get(t, p.token, "q=kebugaran&types="+want.kind)
@@ -287,10 +322,10 @@ func TestArchivedAndCompletedItems(t *testing.T) {
 		}
 	}
 
-	// A sorted item is found as the task or note it became.
+	// A sorted item is found as what it became.
 	p.exec(t, "UPDATE inbox_items SET processed_at = now(), result_type = 'note', result_id = uuidv7()")
 	// The milestone itself stays unarchived, but its goal does not.
-	for _, table := range []string{"achievements", "goals", "notes", "tasks"} {
+	for _, table := range []string{"achievements", "affirmations", "goals", "notes", "tasks", "vision_items", "wishlist_items"} {
 		p.exec(t, "UPDATE "+table+" SET archived_at = now()")
 	}
 	if got := types(p.find(t, "aktif")); !slices.Equal(got, []string{"daily_log", "review"}) {

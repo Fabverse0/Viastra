@@ -232,6 +232,7 @@ viastra/
 │   │   ├── notifications/
 │   │   ├── search/
 │   │   ├── export/
+│   │   ├── manifesting/
 │   │   ├── achievements/        (Fase 3)
 │   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
 │   │   ├── mcp/                 (Fase 4)
@@ -431,3 +432,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-23 | Pengguna bisa mengunduh semua datanya sebagai satu zip berisi data.json (salinan lengkap) dan folder Markdown untuk Obsidian. Setiap modul mengekspor datanya sendiri dalam satu snapshot, dan test menjaga supaya tabel baru tidak terlewat. Dikerjakan lebih awal dari Fase 4. Impor dari data.json belum dibuat. Lihat ADR 0010. |
 | 2026-12-23 | Pencapaian otomatis ditarik saat goal atau milestone dibuka kembali, lalu kembali dengan isian pengguna saat diselesaikan lagi. Judul, area, dan tanggalnya mengikuti goal sampai diubah pengguna. Bukti berupa tautan dulu, berkas menyusul lewat Google Drive. Lihat ADR 0011. |
 | 2026-12-23 | Review tahunan dikerjakan lebih awal dari Fase 4. Periodenya 1 Januari sampai 31 Desember, berisi semua goal tahun itu, goal tahun berikutnya, dan rangkuman per bulan yang dihitung saat dibaca. Goal yang diarsipkan hanya dihitung jumlahnya. Lihat ADR 0006. |
+| 2026-12-23 | Afirmasi harian dihitung dari tanggal tanpa disimpan. Hadiah wishlist terkunci mengikuti status goal, termasuk saat goal dibatalkan. Item wishlist bisa dinaikkan jadi goal satu kali. Inbox bisa dipilah menjadi pencapaian dan wishlist. Lihat ADR 0012. |

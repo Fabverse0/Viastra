@@ -1,5 +1,5 @@
-// Package inbox captures quick thoughts and sorts them into tasks and notes. It
-// owns the inbox_items table.
+// Package inbox captures quick thoughts and sorts them into tasks, notes,
+// achievements and wishes. It owns the inbox_items table.
 package inbox
 
 import (
@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/inbox/inboxdb"
 )
 
@@ -53,7 +54,7 @@ func optionalTime(value pgtype.Timestamptz) *time.Time {
 }
 
 // CreateFunc creates a record in another module, inside tx, and returns its ID.
-type CreateFunc func(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, content string) (pgtype.UUID, error)
+type CreateFunc func(ctx context.Context, tx pgx.Tx, user auth.User, title, content string) (pgtype.UUID, error)
 
 type Service struct {
 	pool              *pgxpool.Pool
@@ -62,15 +63,10 @@ type Service struct {
 	isValidationError func(error) bool
 }
 
-// NewService takes the functions that turn an item into a task or a note, and
-// one that tells whether their error means the title or content was refused.
-func NewService(pool *pgxpool.Pool, createTask, createNote CreateFunc, isValidationError func(error) bool) *Service {
-	return &Service{
-		pool:              pool,
-		queries:           inboxdb.New(pool),
-		creators:          map[string]CreateFunc{typeTask: createTask, typeNote: createNote},
-		isValidationError: isValidationError,
-	}
+// NewService takes the function that turns an item into each result type, and one
+// that tells whether their error means the title or content was refused.
+func NewService(pool *pgxpool.Pool, creators map[string]CreateFunc, isValidationError func(error) bool) *Service {
+	return &Service{pool: pool, queries: inboxdb.New(pool), creators: creators, isValidationError: isValidationError}
 }
 
 func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery) (Page, error) {
@@ -135,20 +131,23 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patch
 	})
 }
 
-func (s *Service) process(ctx context.Context, userID, id pgtype.UUID, input processInput) (Item, error) {
+func (s *Service) process(ctx context.Context, user auth.User, id pgtype.UUID, input processInput) (Item, error) {
+	create, ok := s.creators[input.Type.Value]
+	if !ok {
+		return Item{}, errInvalidType
+	}
 	input, err := input.validate()
 	if err != nil {
 		return Item{}, err
 	}
-	return s.withItem(ctx, userID, id, func(tx pgx.Tx, current inboxdb.InboxItem) (inboxdb.InboxItem, error) {
+	return s.withItem(ctx, user.ID, id, func(tx pgx.Tx, current inboxdb.InboxItem) (inboxdb.InboxItem, error) {
 		if current.ProcessedAt.Valid {
 			return current, errAlreadyProcessed
 		}
 		if current.ArchivedAt.Valid {
 			return current, errArchived
 		}
-		create := s.creators[input.Type.Value]
-		resultID, err := create(ctx, tx, userID, input.Title.Value, input.Content.Or(current.Content))
+		resultID, err := create(ctx, tx, user, input.Title.Value, input.Content.Or(current.Content))
 		if err != nil {
 			if s.isValidationError(err) {
 				err = errInvalidTarget
@@ -156,7 +155,7 @@ func (s *Service) process(ctx context.Context, userID, id pgtype.UUID, input pro
 			return current, err
 		}
 		return s.queries.WithTx(tx).MarkProcessed(ctx, inboxdb.MarkProcessedParams{
-			UserID: userID, ID: id, ResultType: input.Type.Value, ResultID: resultID,
+			UserID: user.ID, ID: id, ResultType: input.Type.Value, ResultID: resultID,
 		})
 	})
 }

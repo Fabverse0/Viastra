@@ -57,7 +57,8 @@ WHERE event.user_id = $2
       AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
       AND newer.event_order > event.event_order
       AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
-                               'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared')
+                               'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
+                               'wishlist.fulfilled', 'wishlist.unfulfilled')
   )
 GROUP BY 1
 `
@@ -116,9 +117,9 @@ WHERE event.user_id = $1
           AND marker.occurred_at = $4
     ), 0::bigint)
   )
-  AND event.event_type NOT IN ('task.reopened', 'milestone.reopened', 'goal.reopened', 'mood.cleared')
+  AND event.event_type NOT IN ('task.reopened', 'milestone.reopened', 'goal.reopened', 'mood.cleared', 'wishlist.unfulfilled')
   AND (
-    event.event_type NOT IN ('task.completed', 'milestone.completed', 'goal.completed', 'mood.recorded')
+    event.event_type NOT IN ('task.completed', 'milestone.completed', 'goal.completed', 'mood.recorded', 'wishlist.fulfilled')
     OR NOT EXISTS (
         SELECT 1 FROM timeline_events AS newer
         WHERE newer.user_id = event.user_id
@@ -126,7 +127,8 @@ WHERE event.user_id = $1
           AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
           AND newer.event_order > event.event_order
           AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
-                                   'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared')
+                                   'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
+                                   'wishlist.fulfilled', 'wishlist.unfulfilled')
     )
   )
 ORDER BY event.occurred_at DESC, event.event_order DESC
@@ -205,7 +207,8 @@ WITH visible AS (
               AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
               AND newer.event_order > event.event_order
               AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
-                                       'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared')
+                                       'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
+                                       'wishlist.fulfilled', 'wishlist.unfulfilled')
         )
       )
 )

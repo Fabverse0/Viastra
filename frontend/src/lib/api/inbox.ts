@@ -1,6 +1,6 @@
 import { pathSegment, request, type ApiOptions } from './client';
 
-export type InboxResultType = 'task' | 'note';
+export type InboxResultType = 'task' | 'note' | 'achievement' | 'wishlist_item';
 
 export type InboxItem = {
 	id: string;

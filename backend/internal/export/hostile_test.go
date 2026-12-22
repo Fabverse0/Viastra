@@ -38,12 +38,15 @@ func TestExportOfHostileText(t *testing.T) {
 		a.exec(t, `INSERT INTO tasks (user_id, title, notes, milestone_id) SELECT $1, $2, $3, id FROM milestones WHERE title = $2`, user, title, hostileText)
 		a.exec(t, `INSERT INTO achievements (user_id, source, title, description, achieved_on, evidence)
 			VALUES ($1, 'manual', $2, $3, '2026-12-20', jsonb_build_array(jsonb_build_object('label', $2::text, 'url', 'https://example.com')))`, user, title, hostileText)
+		a.exec(t, `INSERT INTO vision_items (user_id, title, description, image_url, position) VALUES ($1, $2, $3, 'https://example.com', 1)`, user, title, hostileText)
+		a.exec(t, `INSERT INTO wishlist_items (user_id, title, description, url) VALUES ($1, $2, $3, 'https://example.com')`, user, title, hostileText)
 	}
+	a.exec(t, `INSERT INTO affirmations (user_id, content) VALUES ($1, $2), ($1, 'Second')`, user, hostileText)
 	a.exec(t, `INSERT INTO inbox_items (user_id, content) VALUES ($1, $2)`, user, hostileText)
 	a.exec(t, `INSERT INTO daily_logs (user_id, log_date, note, gratitude, mood_tags) VALUES ($1, '2026-12-20', $2, 'Thanks', '{"a: #b","---"}')`, user, hostileText)
 
 	d := a.download(t, token)
-	for _, table := range []string{"notes", "goals", "achievements", "milestones", "tasks"} {
+	for _, table := range []string{"notes", "goals", "achievements", "milestones", "tasks", "visionItems", "wishlistItems"} {
 		rows := d.rows(t, table)
 		titles := map[any]bool{}
 		for _, row := range rows {
@@ -68,7 +71,8 @@ func TestExportOfHostileText(t *testing.T) {
 		seen[strings.ToLower(name)] = name
 		dir := path.Dir(name)
 		files[dir]++
-		if dir != "markdown/notes" && dir != "markdown/goals" && dir != "markdown/achievements" && dir != "markdown/daily-logs" {
+		if dir != "markdown/notes" && dir != "markdown/goals" && dir != "markdown/achievements" && dir != "markdown/daily-logs" &&
+			dir != "markdown/vision" && dir != "markdown/wishlist" {
 			continue
 		}
 		properties, body := frontmatterOf(t, name, text)
@@ -89,16 +93,27 @@ func TestExportOfHostileText(t *testing.T) {
 			if !strings.Contains(body, " </script>\n\n## Evidence\n\n- [") {
 				t.Errorf("%s: body = %q", name, body)
 			}
+		case "markdown/vision":
+			if !strings.Contains(body, "](<https://example.com>)\n\n> ---\n> type: fake\n") {
+				t.Errorf("%s: body = %q", name, body)
+			}
+		case "markdown/wishlist":
+			if !strings.Contains(body, "\nLink: [https://example.com](<https://example.com>)\n\n> ---\n") {
+				t.Errorf("%s: body = %q", name, body)
+			}
 		case "markdown/daily-logs":
 			if !strings.Contains(body, "\n## Gratitude\n\n> Thanks\n\n## Note\n\n---\n") {
 				t.Errorf("%s: body = %q", name, body)
 			}
 		}
 	}
-	for _, dir := range []string{"markdown/notes", "markdown/goals", "markdown/achievements"} {
+	for _, dir := range []string{"markdown/notes", "markdown/goals", "markdown/achievements", "markdown/vision", "markdown/wishlist"} {
 		if files[dir] != len(hostile) {
 			t.Errorf("%s has %d files, want %d", dir, files[dir], len(hostile))
 		}
+	}
+	if text := d.files["markdown/affirmations.md"]; !strings.Contains(text, " </script>\n- ") || !strings.HasSuffix(text, "\n\n  Second\n") {
+		t.Errorf("affirmations = %q", text)
 	}
 	want := `- [ ] \[\[link\|alias\]\] · milestone [[goals/--link-alias--|((link-alias))]]`
 	if text := d.files["markdown/tasks/open.md"]; !strings.Contains(text, want) {

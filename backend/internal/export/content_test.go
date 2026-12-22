@@ -29,11 +29,14 @@ func TestExportHoldsBothFormats(t *testing.T) {
 	want := []string{
 		"README.md", "data.json",
 		"markdown/achievements/100 km pertama.md", "markdown/achievements/Juara lomba.md", "markdown/achievements/archived/Old goal.md",
+		"markdown/affirmations.md",
 		"markdown/daily-logs/2026-12-20.md",
 		"markdown/goals/Lari 500 km.md", "markdown/goals/archived/Old goal.md", "markdown/inbox.md",
 		"markdown/notes/Ide.md", "markdown/notes/archived/Old note.md",
 		"markdown/reviews/2026-12.md", "markdown/reviews/2026-W53.md",
 		"markdown/tasks/archived.md", "markdown/tasks/completed.md", "markdown/tasks/open.md", "markdown/tasks/recurring.md",
+		"markdown/vision/Rumah -impian-.md", "markdown/vision/archived/Old vision.md",
+		"markdown/wishlist/Jam lari.md", "markdown/wishlist/archived/Old wish.md",
 	}
 	if got := d.names(); !slices.Equal(got, want) {
 		t.Errorf("files = %q\nwant %q", got, want)
@@ -115,6 +118,53 @@ updatedAt: "2026-12-20T22:04:05+07:00"
 	if text := d.files["markdown/achievements/archived/Old goal.md"]; !strings.Contains(text, "\nGoal: [[goals/archived/Old goal|Old goal]]\n") {
 		t.Errorf("achievement does not link to its goal:\n%s", text)
 	}
+	wantText(t, "affirmations", d.files["markdown/affirmations.md"], `# Affirmations
+
+- 2026-12-20 22:04
+
+  Aku tenang.
+
+  Aku *cukup*.
+- 2026-12-20 22:04 · archived 2026-12-20 22:04
+
+  Old affirmation
+`)
+	wantText(t, "vision item", d.files["markdown/vision/Rumah -impian-.md"], `---
+type: "vision"
+id: "10000000-0000-7000-8000-000000000043"
+title: "Rumah [impian]"
+area: "Kesehatan"
+position: 1
+createdAt: "2026-12-20T22:04:05+07:00"
+updatedAt: "2026-12-20T22:04:05+07:00"
+---
+
+# Rumah \[impian\]
+
+![Rumah \[impian\]](<https://example.com/a.jpg?w=1&amp;copy=2>)
+
+> Dekat *laut*.
+`)
+	wantText(t, "wish", d.files["markdown/wishlist/Jam lari.md"], `---
+type: "wish"
+id: "10000000-0000-7000-8000-000000000045"
+title: "Jam lari"
+estimatedPrice: 999999999999.90
+fulfilledAt: "2026-12-20T22:04:05+07:00"
+createdAt: "2026-12-20T22:04:05+07:00"
+updatedAt: "2026-12-20T22:04:05+07:00"
+---
+
+# Jam lari
+
+Reward for: [[goals/archived/Old goal|Old goal]]
+
+Became goal: [[goals/Lari 500 km|Lari 500 km]]
+
+Link: [https://example.com/jam?a=1\&b=2](<https://example.com/jam?a=1&amp;b=2>)
+
+> Yang *ringan*.
+`)
 	wantText(t, "open tasks", d.files["markdown/tasks/open.md"], `# Open tasks
 
 - [ ] Beli sepatu · milestone [[goals/Lari 500 km|First 100 km]] · due 2027-01-10
@@ -155,6 +205,9 @@ viastra_updated: "2026-12-20T22:04:05+07:00"
 - [ ] 2026-12-20 22:04 · archived 2026-12-20 22:04
 
   Old item
+- [x] 2026-12-20 22:04 · became wishlist item [[wishlist/Jam lari|Jam lari]]
+
+  Jam
 `)
 	wantText(t, "daily log", d.files["markdown/daily-logs/2026-12-20.md"], `---
 type: "daily-log"
@@ -206,6 +259,7 @@ Lancar
 		`"notificationSettings": {"quietStart": "22:00", "quietEnd": "06:00", "checkInTime": "21:00", "morningSummaryTime": null, "telegramEnabled": false, "webPushEnabled": true, "createdAt": "2026-12-20T15:04:05.123456Z", "updatedAt": "2026-12-20T15:04:05.123456Z"}`,
 		`{"id": "10000000-0000-7000-8000-0000000000d1", "goalId": "10000000-0000-7000-8000-0000000000b1", "value": 12.50, "note": "Pagi\n\nHujan", "entryDate": "2027-01-05", "createdAt": "2026-12-20T15:04:05.123456Z", "updatedAt": "2026-12-20T15:04:05.123456Z", "archivedAt": null}`,
 		`"value": 999999999999.99`,
+		`"estimatedPrice": 999999999999.90`,
 		`"rating": 1.50`,
 		`"big": 12345678901234567890`,
 		`"body": "# Ide\r\n\nIsi tanpa baris akhir"`,
@@ -219,7 +273,7 @@ Lancar
 	}
 	for table, want := range map[string]int{
 		"areas": 2, "achievements": 4, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 3, "dailyFocus": 1,
-		"notes": 2, "inboxItems": 3, "dailyLogs": 1, "reviews": 2, "timelineEvents": 2,
+		"notes": 2, "inboxItems": 4, "affirmations": 2, "visionItems": 2, "wishlistItems": 2, "dailyLogs": 1, "reviews": 2, "timelineEvents": 2,
 	} {
 		if got := len(d.rows(t, table)); got != want {
 			t.Errorf("%s has %d rows, want %d", table, got, want)
@@ -335,6 +389,9 @@ func TestExportReadsEveryPage(t *testing.T) {
 		`INSERT INTO goal_progress_entries (user_id, goal_id, value, entry_date)
 			SELECT $1, id, n, DATE '2027-01-01' + n % 7 FROM goals, generate_series(1, 401) n`,
 		`INSERT INTO achievements (user_id, source, title, achieved_on) SELECT $1, 'manual', 'Achievement', '2026-12-20' FROM generate_series(1, 401) n`,
+		`INSERT INTO affirmations (user_id, content) SELECT $1, 'Affirmation' FROM generate_series(1, 401) n`,
+		`INSERT INTO vision_items (user_id, title, position) SELECT $1, 'Vision', n FROM generate_series(1, 401) n`,
+		`INSERT INTO wishlist_items (user_id, title) SELECT $1, 'Wish' FROM generate_series(1, 401) n`,
 		`INSERT INTO tasks (user_id, title) SELECT $1, 'Task ' || n FROM generate_series(1, 401) n`,
 		`INSERT INTO notes (user_id, title) SELECT $1, 'Note' FROM generate_series(1, 401) n`,
 		`INSERT INTO inbox_items (user_id, content) SELECT $1, 'Item ' || n FROM generate_series(1, 401) n`,
@@ -348,7 +405,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 	}
 	d := a.download(t, token)
 	for table, want := range map[string]int{
-		"goalProgressEntries": 3 * count, "achievements": count, "tasks": count, "notes": count, "inboxItems": count, "dailyLogs": count,
+		"goalProgressEntries": 3 * count, "achievements": count, "affirmations": count, "visionItems": count, "wishlistItems": count, "tasks": count, "notes": count, "inboxItems": count, "dailyLogs": count,
 		"reviews": 2 * count, "timelineEvents": count,
 	} {
 		seen := map[any]bool{}
@@ -359,7 +416,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 			t.Errorf("%s has %d different rows, want %d", table, len(seen), want)
 		}
 	}
-	for path, want := range map[string]int{"tasks/open.md": count, "inbox.md": count, "goals/Goal 1.md": count, "goals/Goal 3.md": count} {
+	for path, want := range map[string]int{"tasks/open.md": count, "inbox.md": count, "affirmations.md": count, "goals/Goal 1.md": count, "goals/Goal 3.md": count} {
 		if got := strings.Count(d.files["markdown/"+path], "\n- "); got != want {
 			t.Errorf("%s has %d items, want %d", path, got, want)
 		}

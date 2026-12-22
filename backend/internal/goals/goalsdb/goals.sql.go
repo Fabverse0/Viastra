@@ -149,6 +149,48 @@ func (q *Queries) HasOpenGoals(ctx context.Context, arg HasOpenGoalsParams) (boo
 	return exists, err
 }
 
+const listGoalReferences = `-- name: ListGoalReferences :many
+SELECT id, title, status, archived_at FROM goals
+WHERE user_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ListGoalReferencesParams struct {
+	UserID pgtype.UUID
+	Ids    []pgtype.UUID
+}
+
+type ListGoalReferencesRow struct {
+	ID         pgtype.UUID
+	Title      string
+	Status     string
+	ArchivedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListGoalReferences(ctx context.Context, arg ListGoalReferencesParams) ([]ListGoalReferencesRow, error) {
+	rows, err := q.db.Query(ctx, listGoalReferences, arg.UserID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGoalReferencesRow
+	for rows.Next() {
+		var i ListGoalReferencesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Status,
+			&i.ArchivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGoals = `-- name: ListGoals :many
 SELECT id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at, target_value, unit FROM goals
 WHERE user_id = $1

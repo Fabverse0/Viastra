@@ -18,21 +18,24 @@ import (
 
 // Result types, as clients see them.
 const (
-	TypeNote        = "note"
-	TypeGoal        = "goal"
-	TypeMilestone   = "milestone"
-	TypeTask        = "task"
-	TypeInboxItem   = "inbox_item"
-	TypeDailyLog    = "daily_log"
-	TypeReview      = "review"
-	TypeAchievement = "achievement"
+	TypeNote         = "note"
+	TypeGoal         = "goal"
+	TypeMilestone    = "milestone"
+	TypeTask         = "task"
+	TypeInboxItem    = "inbox_item"
+	TypeDailyLog     = "daily_log"
+	TypeReview       = "review"
+	TypeAchievement  = "achievement"
+	TypeAffirmation  = "affirmation"
+	TypeVisionItem   = "vision_item"
+	TypeWishlistItem = "wishlist_item"
 )
 
 // A Result is one item that matched. A field that its type does not have is null.
 type Result struct {
 	Type string      `json:"type"`
 	ID   pgtype.UUID `json:"id"`
-	// Null for inbox items, daily logs and reviews, which have no title.
+	// Null for inbox items, daily logs, reviews and affirmations, which have no title.
 	Title pgtype.Text `json:"title"`
 	// Sources return the output of ts_headline, and the service shortens it.
 	Snippet string `json:"snippet"`

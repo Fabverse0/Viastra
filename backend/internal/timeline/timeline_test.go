@@ -27,6 +27,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -60,13 +61,21 @@ func newApp(t *testing.T) *app {
 	noteService := notes.NewService(db)
 	areas.NewHandler(areaService, logger).Register(router, requireUser)
 	goals.NewHandler(goals.NewService(db, areaService, tasks.CountMilestoneTasks, achievements.Sync), logger).Register(router, requireUser)
-	achievements.NewHandler(achievements.NewService(db, areaService, time.Now), logger).Register(router, requireUser)
+	achievementService := achievements.NewService(db, areaService, time.Now)
+	achievements.NewHandler(achievementService, logger).Register(router, requireUser)
 	tasks.NewHandler(taskService, logger).Register(router, requireUser)
 	notes.NewHandler(noteService, logger).Register(router, requireUser)
 	dailylog.NewHandler(dailylog.NewService(db, time.Now), logger).Register(router, requireUser)
-	inboxService := inbox.NewService(db, taskService.CreateInTx, noteService.CreateInTx, func(err error) bool {
+	manifesting.NewHandler(manifesting.NewService(db, areaService, time.Now), logger).Register(router, requireUser)
+	inboxService := inbox.NewService(db, map[string]inbox.CreateFunc{
+		inbox.TypeTask:         taskService.CreateInTx,
+		inbox.TypeNote:         noteService.CreateInTx,
+		inbox.TypeAchievement:  achievementService.CreateInTx,
+		inbox.TypeWishlistItem: manifesting.CreateWishlistItemInTx,
+	}, func(err error) bool {
 		_, invalidTask := errors.AsType[tasks.ValidationError](err)
-		return invalidTask || errors.Is(err, notes.ErrInvalidInput)
+		return invalidTask || errors.Is(err, notes.ErrInvalidInput) ||
+			errors.Is(err, achievements.ErrInvalidInput) || errors.Is(err, manifesting.ErrInvalidInput)
 	})
 	inbox.NewHandler(inboxService, logger).Register(router, requireUser)
 	timeline.NewHandler(timeline.NewService(db), logger).Register(router, requireUser, func(ctx context.Context) (pgtype.UUID, string) {

@@ -16,6 +16,10 @@ ORDER BY created_at DESC, id DESC;
 -- name: GetGoal :one
 SELECT * FROM goals WHERE user_id = $1 AND id = $2;
 
+-- name: ListGoalReferences :many
+SELECT id, title, status, archived_at FROM goals
+WHERE user_id = sqlc.arg(user_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: ListOpenGoals :many
 SELECT * FROM goals
 WHERE user_id = $1 AND archived_at IS NULL AND status IN ('active', 'paused')
