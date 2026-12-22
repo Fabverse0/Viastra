@@ -21,6 +21,7 @@ const (
 	GoalCompleted      EventType = "goal.completed"
 	GoalReopened       EventType = "goal.reopened"
 	NoteCreated        EventType = "note.created"
+	AchievementCreated EventType = "achievement.created"
 	MoodRecorded       EventType = "mood.recorded"
 	MoodCleared        EventType = "mood.cleared"
 )
@@ -45,6 +46,8 @@ func Append(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, event Event) err
 		entityType = "goal"
 	case NoteCreated:
 		entityType = "note"
+	case AchievementCreated:
+		entityType = "achievement"
 	case MoodRecorded, MoodCleared:
 		entityType = "daily_log"
 	default:

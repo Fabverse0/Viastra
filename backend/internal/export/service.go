@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -35,6 +36,7 @@ func Sources(goalService *goals.Service) []Source {
 		notifications.Export,
 		areas.Export,
 		goalService.Export,
+		achievements.Export,
 		tasks.Export,
 		notes.Export,
 		inbox.Export,

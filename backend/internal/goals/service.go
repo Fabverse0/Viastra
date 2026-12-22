@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -20,14 +21,19 @@ type areaService interface {
 }
 
 type Service struct {
-	pool       *pgxpool.Pool
-	areas      areaService
-	now        func() time.Time
-	countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)
+	pool            *pgxpool.Pool
+	areas           areaService
+	now             func() time.Time
+	countTasks      func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)
+	syncAchievement func(context.Context, pgx.Tx, auth.User, AchievementOrigin) error
 }
 
-func NewService(pool *pgxpool.Pool, areas areaService, countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)) *Service {
-	return &Service{pool: pool, areas: areas, countTasks: countTasks, now: time.Now}
+func NewService(
+	pool *pgxpool.Pool, areas areaService,
+	countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error),
+	syncAchievement func(context.Context, pgx.Tx, auth.User, AchievementOrigin) error,
+) *Service {
+	return &Service{pool: pool, areas: areas, countTasks: countTasks, syncAchievement: syncAchievement, now: time.Now}
 }
 
 // HasOpenGoals checks whether the area can be archived inside the shared transaction.
@@ -157,7 +163,7 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input goalFiel
 	return goal, err
 }
 
-func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalPatch) (Goal, error) {
+func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, input goalPatch) (Goal, error) {
 	fields, err := input.parse()
 	if err != nil {
 		return Goal{}, err
@@ -166,9 +172,9 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 		return Goal{}, errInvalidStatus
 	}
 	var goal Goal
-	err = s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
+	err = s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
 		q := goalsdb.New(tx)
-		current, err := getGoal(ctx, q, userID, id)
+		current, err := getGoal(ctx, q, user.ID, id)
 		if err != nil {
 			return err
 		}
@@ -182,7 +188,7 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 		reopening := !openStatus(current.Status) && openStatus(change.Status)
 		restoring := current.ArchivedAt.Valid && !change.Archived
 		if change.AreaID != current.AreaID || reopening || restoring {
-			if err := s.areas.RequireActive(ctx, tx, userID, change.AreaID); err != nil {
+			if err := s.areas.RequireActive(ctx, tx, user.ID, change.AreaID); err != nil {
 				return err
 			}
 		}
@@ -192,7 +198,7 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 		}
 		var shares []int
 		if row.ProgressType == "auto" {
-			byGoal, err := s.loadShares(ctx, tx, userID, []pgtype.UUID{id})
+			byGoal, err := s.loadShares(ctx, tx, user.ID, []pgtype.UUID{id})
 			if err != nil {
 				return err
 			}
@@ -202,13 +208,16 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 		if err != nil {
 			return err
 		}
+		if err := s.syncGoalAchievements(ctx, tx, user, current, row); err != nil {
+			return err
+		}
 		wasCompleted, completed := current.Status == "completed", row.Status == "completed"
 		if wasCompleted != completed {
 			kind := timeline.GoalReopened
 			if completed {
 				kind = timeline.GoalCompleted
 			}
-			return timeline.Append(ctx, tx, userID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
+			return timeline.Append(ctx, tx, user.ID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
 		}
 		return nil
 	})

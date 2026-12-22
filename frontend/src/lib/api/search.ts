@@ -28,7 +28,9 @@ export type SearchResult =
 	/** The date is the day of the log. */
 	| Result<'daily_log', { title: null; date: string }>
 	/** The date is the start of the period. */
-	| Result<'review', { title: null; date: string; kind: ReviewKind }>;
+	| Result<'review', { title: null; date: string; kind: ReviewKind }>
+	/** The date is the day it was achieved. Completed is always false. */
+	| Result<'achievement', { title: string; date: string }>;
 
 export type SearchType = SearchResult['type'];
 export type SearchFilters = { q: string; types?: SearchType[]; limit?: number };

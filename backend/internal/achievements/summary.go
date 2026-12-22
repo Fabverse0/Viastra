@@ -1,0 +1,39 @@
+package achievements
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/achievements/achievementsdb"
+)
+
+const summaryLimit = 20
+
+// A PeriodSummary counts every achievement, but lists only the latest ones.
+type PeriodSummary struct {
+	Count int64         `json:"count"`
+	Items []SummaryItem `json:"items"`
+}
+
+type SummaryItem struct {
+	ID    pgtype.UUID `json:"id"`
+	Title string      `json:"title"`
+	Date  string      `json:"date"`
+}
+
+// SummarizePeriod covers the unarchived achievements of a period, both dates included.
+func (s *Service) SummarizePeriod(ctx context.Context, userID pgtype.UUID, from, to time.Time) (PeriodSummary, error) {
+	rows, err := s.queries.SummarizePeriod(ctx, achievementsdb.SummarizePeriodParams{
+		UserID: userID, FromDate: pgDate(from), ToDate: pgDate(to), MaxRows: summaryLimit,
+	})
+	summary := PeriodSummary{Items: make([]SummaryItem, 0, len(rows))}
+	for _, row := range rows {
+		summary.Count = row.Total
+		summary.Items = append(summary.Items, SummaryItem{
+			ID: row.ID, Title: row.Title, Date: row.AchievedOn.Time.Format(time.DateOnly),
+		})
+	}
+	return summary, err
+}

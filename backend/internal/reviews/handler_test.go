@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -54,10 +55,10 @@ func newTestApp(t *testing.T) *testApp {
 	}
 	authHandler := auth.NewHandler(a.auth, nil, baseURL, logger)
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
-	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks)
+	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	now := func() time.Time { return a.now }
 	service := NewService(pool, now, areaService, goalService, timeline.NewService(pool), dailylog.NewService(pool, now),
-		tasks.NewService(pool, areaService, now))
+		tasks.NewService(pool, areaService, now), achievements.NewService(pool, areaService, now))
 	NewHandler(service, logger).Register(router, authHandler.RequireUser)
 	a.token, a.user = a.signIn(t, "owner")
 	return a
@@ -131,7 +132,8 @@ func TestReviewReadAndCompletion(t *testing.T) {
 			t.Fatalf("unsaved review = %+v", got)
 		}
 		if got.Summary.Areas == nil || got.Summary.Activity.CompletedGoals == nil ||
-			got.Summary.Activity.CompletedMilestones == nil || got.Summary.Mood.Average != nil ||
+			got.Summary.Activity.CompletedMilestones == nil || got.Summary.Achievements.Items == nil ||
+			got.Summary.Achievements.Count != 0 || got.Summary.Mood.Average != nil ||
 			got.Summary.Consistency != (tasks.ConsistencySummary{}) {
 			t.Fatalf("empty summary = %+v", got.Summary)
 		}

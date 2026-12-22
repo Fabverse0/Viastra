@@ -1,6 +1,7 @@
 package goals
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/areas"
@@ -45,7 +47,9 @@ func newTestApp(t *testing.T) *testApp {
 	authHandler := auth.NewHandler(authService, nil, baseURL, logger)
 	areaService := areas.NewService(pool, HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	goalService := NewService(pool, areaService, nil)
+	// Package achievements tests these calls, because it cannot be imported here.
+	ignoreAchievement := func(context.Context, pgx.Tx, auth.User, AchievementOrigin) error { return nil }
+	goalService := NewService(pool, areaService, nil, ignoreAchievement)
 	NewHandler(goalService, logger).Register(router, authHandler.RequireUser)
 	return &testApp{router: router, auth: authService, goals: goalService}
 }

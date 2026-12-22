@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
@@ -33,11 +34,16 @@ type consistencyReader interface {
 	SummarizeConsistency(ctx context.Context, userID pgtype.UUID, from, to, today time.Time, loc *time.Location) (tasks.ConsistencySummary, error)
 }
 
+type achievementReader interface {
+	SummarizePeriod(context.Context, pgtype.UUID, time.Time, time.Time) (achievements.PeriodSummary, error)
+}
+
 type Summary struct {
-	Areas       []AreaSummary            `json:"areas"`
-	Activity    timeline.ActivitySummary `json:"activity"`
-	Mood        dailylog.MoodSummary     `json:"mood"`
-	Consistency tasks.ConsistencySummary `json:"consistency"` // Capped at today while the period runs.
+	Areas        []AreaSummary              `json:"areas"`
+	Activity     timeline.ActivitySummary   `json:"activity"`
+	Mood         dailylog.MoodSummary       `json:"mood"`
+	Consistency  tasks.ConsistencySummary   `json:"consistency"` // Capped at today while the period runs.
+	Achievements achievements.PeriodSummary `json:"achievements"`
 }
 
 type AreaSummary struct {
@@ -72,7 +78,11 @@ func (s *Service) summarize(ctx context.Context, userID pgtype.UUID, p period, t
 	if err != nil {
 		return Summary{}, err
 	}
-	return Summary{Areas: areas, Activity: activity, Mood: mood, Consistency: consistency}, nil
+	achieved, err := s.achievements.SummarizePeriod(ctx, userID, p.start, p.end)
+	if err != nil {
+		return Summary{}, err
+	}
+	return Summary{Areas: areas, Activity: activity, Mood: mood, Consistency: consistency, Achievements: achieved}, nil
 }
 
 func (s *Service) summarizeAreas(ctx context.Context, userID pgtype.UUID) ([]AreaSummary, error) {

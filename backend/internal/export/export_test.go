@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
@@ -49,7 +50,7 @@ func newTestApp(t *testing.T, extra ...Source) *testApp {
 	}
 	authService := auth.NewService(db, []string{"owner@example.com", "other@example.com"})
 	authHandler := auth.NewHandler(authService, nil, baseURL, logger)
-	goalService := goals.NewService(db, areas.NewService(db, goals.HasOpenGoals), tasks.CountMilestoneTasks)
+	goalService := goals.NewService(db, areas.NewService(db, goals.HasOpenGoals), tasks.CountMilestoneTasks, achievements.Sync)
 	service := NewService(db, append(Sources(goalService), extra...))
 	// 01.30 in Jakarta on 24 December still belongs to the 23rd.
 	now := func() time.Time { return time.Date(2026, 12, 23, 18, 30, 0, 0, time.UTC) }
@@ -214,6 +215,16 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 		`INSERT INTO goal_progress_entries (id, user_id, goal_id, value, note, entry_date, created_at, updated_at, archived_at) VALUES
 			(` + id("d1") + `, $1, ` + id("b1") + `, 12.50, E'Pagi\n\nHujan', '2027-01-05', ` + at + `, ` + at + `, NULL),
 			(` + id("d2") + `, $1, ` + id("b1") + `, 999999999999.99, '', '2027-01-06', ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO achievements (id, user_id, source, goal_id, milestone_id, area_id, title, description, achieved_on, evidence,
+				in_cv, in_portfolio, linkedin_posted_on, title_edited, withdrawn_at, created_at, updated_at, archived_at) VALUES
+			(` + id("51") + `, $1, 'auto', ` + id("b1") + `, ` + id("c1") + `, ` + id("a1") + `, '100 km pertama', '', '2026-12-20', '[]',
+				false, false, NULL, true, NULL, ` + at + `, ` + at + `, NULL),
+			(` + id("52") + `, $1, 'manual', NULL, NULL, NULL, 'Juara lomba', 'Lomba *kota*.', '2026-12-19',
+				'[{"label": "Foto [asli]", "url": "https://example.com/a?b=<c>&copy;=1"}]', true, true, '2026-12-20', false, NULL, ` + at + `, ` + at + `, NULL),
+			(` + id("53") + `, $1, 'auto', ` + id("b1") + `, NULL, NULL, 'Withdrawn', '', '2026-12-18', '[]',
+				false, false, NULL, false, ` + at + `, ` + at + `, ` + at + `, NULL),
+			(` + id("54") + `, $1, 'auto', ` + id("b2") + `, NULL, ` + id("a2") + `, 'Old goal', '', '2026-12-20', '[]',
+				false, false, NULL, false, NULL, ` + at + `, ` + at + `, ` + at + `)`,
 		`INSERT INTO tasks (id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start,
 				completed_at, created_at, updated_at, archived_at) VALUES
 			(` + id("e1") + `, $1, NULL, ` + id("c1") + `, 'Beli sepatu', 'Ukuran 42', '2027-01-10', NULL, NULL, NULL, ` + at + `, ` + at + `, NULL),
