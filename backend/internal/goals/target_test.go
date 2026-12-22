@@ -245,7 +245,7 @@ func TestTargetMigrationDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.Down(ctx); err != nil {
+	if _, err := provider.DownTo(ctx, 8); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]int{goal.ID.String(): 66, manual.ID.String(): 17} {
