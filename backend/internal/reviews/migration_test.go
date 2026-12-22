@@ -15,7 +15,7 @@ import (
 func TestReviewMigrationDown(t *testing.T) {
 	a := newTestApp(t)
 	for _, tc := range []struct{ kind, date string }{
-		{"weekly", "2026-12-22"}, {"monthly", "2026-12-02"}, {"yearly", "2026-01-01"},
+		{"weekly", "2026-12-22"}, {"monthly", "2026-12-02"}, {"yearly", "2026-01-02"}, {"daily", "2026-01-01"},
 	} {
 		_, err := a.pool.Exec(t.Context(), "INSERT INTO reviews (user_id, kind, period_start) VALUES ($1, $2, $3)",
 			a.user, tc.kind, mustTime(t, "2006-01-02", tc.date))
