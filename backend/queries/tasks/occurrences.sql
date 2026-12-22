@@ -14,3 +14,9 @@ SET status = EXCLUDED.status,
     updated_at = statement_timestamp()
 WHERE task_occurrences.user_id = EXCLUDED.user_id
 RETURNING *;
+
+-- name: ListOccurrencesBetween :many
+SELECT task_id, occurrence_date, status
+FROM task_occurrences
+WHERE user_id = sqlc.arg(user_id)
+  AND occurrence_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date);

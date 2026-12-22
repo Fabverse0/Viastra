@@ -47,6 +47,17 @@ export type TaskDay = Focus & {
 	overdueTasks: Task[];
 };
 
+/** Occurrences of recurring tasks. The percentage is null when nothing was scheduled. */
+export type ConsistencySummary = { done: number; scheduled: number; percent: number | null };
+
+export type Consistency = ConsistencySummary & {
+	from: string;
+	to: string;
+	days: { date: string; done: number; scheduled: number }[];
+	/** Only tasks with a counted occurrence in the window, oldest task first. */
+	tasks: { id: string; title: string; done: number; scheduled: number }[];
+};
+
 export function listTasks(query: TaskFilters = {}, options?: ApiOptions) {
 	return request<TaskPage>('/tasks', { ...options, query });
 }
@@ -65,6 +76,10 @@ export async function patchTask(id: string, body: PatchTaskInput, options?: ApiO
 
 export async function getTaskDay(date: string, options?: ApiOptions) {
 	return request<TaskDay>(`/tasks/day/${pathSegment(date)}`, options);
+}
+
+export function getConsistency(query: { days?: number } = {}, options?: ApiOptions) {
+	return request<Consistency>('/tasks/consistency', { ...options, query });
 }
 
 export async function setOccurrenceStatus(

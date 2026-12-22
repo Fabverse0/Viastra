@@ -54,11 +54,12 @@ type Service struct {
 	goals    goalReader
 	timeline activityReader
 	dailylog moodReader
+	tasks    consistencyReader
 }
 
-func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader) *Service {
+func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader) *Service {
 	return &Service{
-		queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog,
+		queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog, tasks: tasks,
 	}
 }
 
@@ -68,7 +69,8 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 	if err != nil {
 		return Detail{}, err
 	}
-	p, err := startedPeriod(kind, date, s.now(), loc)
+	now := s.now()
+	p, err := startedPeriod(kind, date, now, loc)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -77,7 +79,7 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 		return Detail{}, err
 	}
 	// Build the summary before writing, so a summary failure cannot save a patch.
-	summary, err := s.summarize(ctx, user.ID, p, loc)
+	summary, err := s.summarize(ctx, user.ID, p, day.Of(now, loc), loc)
 	if err != nil {
 		return Detail{}, err
 	}
