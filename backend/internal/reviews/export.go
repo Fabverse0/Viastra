@@ -25,8 +25,34 @@ type exportedReview struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updatedAt"`
 }
 
+// Locate remembers the file of every review, so that texts can link to reviews that
+// are written later.
+func Locate(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
+	rows, err := reviewsdb.New(tx).LocateReviews(ctx, userID)
+	for _, row := range rows {
+		name := periodName(row.Kind, row.PeriodStart.Time)
+		out.Remember(row.ID, "reviews/"+name, name)
+	}
+	return err
+}
+
+// periodName follows the names of Obsidian's periodic notes: 2027-W01, 2027-01 and 2027.
+func periodName(kind string, start time.Time) string {
+	switch kind {
+	case weekly:
+		year, week := start.ISOWeek()
+		return fmt.Sprintf("%04d-W%02d", year, week)
+	case yearly:
+		return start.Format("2006")
+	}
+	return start.Format("2006-01")
+}
+
+var headings = map[string]string{weekly: "Weekly review", monthly: "Monthly review", yearly: "Yearly review"}
+
 // Export writes the user's reviews, with one Markdown file per period. The
 // computed summaries are left out, because their source is exported as well.
+// Locate, and what reviews link to, must have come before.
 func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
 	q := reviewsdb.New(tx)
 	if err := out.Table("reviews"); err != nil {
@@ -44,15 +70,6 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 			return err
 		}
 		p := periodFor(row.Kind, row.PeriodStart.Time)
-		// The names that Obsidian's periodic notes use: 2027-W01, 2027-01 and 2027.
-		name, heading := p.start.Format("2006-01"), "Monthly review"
-		switch row.Kind {
-		case weekly:
-			year, week := p.start.ISOWeek()
-			name, heading = fmt.Sprintf("%04d-W%02d", year, week), "Weekly review"
-		case yearly:
-			name, heading = p.start.Format("2006"), "Yearly review"
-		}
 		var front archive.Frontmatter
 		front.Set("type", "review")
 		front.Set("id", row.ID)
@@ -67,14 +84,14 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 		if err != nil {
 			return err
 		}
-		content = fmt.Appendf(content, "\n# %s %s\n", heading, name)
+		content = fmt.Appendf(content, "\n# %s %s\n", headings[row.Kind], periodName(row.Kind, p.start))
 		if row.NextFocus != "" {
 			content = append(content, "\nNext focus: "+archive.Inline(row.NextFocus)+"\n"...)
 		}
 		if strings.TrimSpace(row.Content) != "" {
-			content = append(content, "\n"+archive.Text(row.Content)...)
+			content = append(content, "\n"+archive.Text(out.ResolveLinks(row.Content))...)
 		}
-		if err := out.WriteFile("reviews/"+name, row.UpdatedAt, content); err != nil {
+		if err := out.WriteFile(out.FilePath(row.ID), row.UpdatedAt, content); err != nil {
 			return err
 		}
 	}

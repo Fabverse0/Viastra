@@ -1,5 +1,5 @@
 -- name: ListNotes :many
-SELECT id, title, left(body, 200)::text AS excerpt, updated_at, archived_at
+SELECT id, title, left(regexp_replace(left(body, 1000), sqlc.arg(link_pattern)::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
@@ -8,7 +8,7 @@ ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(max_rows)::integer;
 
 -- name: SearchNotes :many
-SELECT id, title, left(body, 200)::text AS excerpt, updated_at, archived_at
+SELECT id, title, left(regexp_replace(left(body, 1000), sqlc.arg(link_pattern)::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean

@@ -64,3 +64,33 @@ func (q *Queries) ExportNotes(ctx context.Context, arg ExportNotesParams) ([]Exp
 	}
 	return items, nil
 }
+
+const locateNotes = `-- name: LocateNotes :many
+SELECT id, title, archived_at FROM notes WHERE user_id = $1 ORDER BY id
+`
+
+type LocateNotesRow struct {
+	ID         pgtype.UUID
+	Title      string
+	ArchivedAt pgtype.Timestamptz
+}
+
+func (q *Queries) LocateNotes(ctx context.Context, userID pgtype.UUID) ([]LocateNotesRow, error) {
+	rows, err := q.db.Query(ctx, locateNotes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LocateNotesRow
+	for rows.Next() {
+		var i LocateNotesRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.ArchivedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -15,10 +15,11 @@ import (
 	"io"
 	"iter"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 )
 
 const (
@@ -292,9 +293,22 @@ func (a *Archive) Title(id pgtype.UUID) string {
 // row has a file, opens that file in Obsidian.
 func (a *Archive) Link(id pgtype.UUID) string {
 	if path := a.rows[id].path; path != "" {
-		return "[[" + path + "|" + strings.NewReplacer("[", "(", "]", ")", "|", "-").Replace(a.Title(id)) + "]]"
+		return "[[" + path + "|" + wikilink.Label(a.Title(id)) + "]]"
 	}
 	return Inline(a.Title(id))
+}
+
+// FilePath returns the path of a remembered row. It is empty for a row without a file.
+func (a *Archive) FilePath(id pgtype.UUID) string { return a.rows[id].path }
+
+// ResolveLinks makes the links in the user's own Markdown open the files of the
+// remembered rows in Obsidian. All other text stays as it is, and so does a link to
+// a row without a file.
+func (a *Archive) ResolveLinks(markdown string) string {
+	return wikilink.Replace(markdown, func(link wikilink.Link) (path, title string, ok bool) {
+		row := a.rows[link.ID]
+		return row.path, row.title, row.path != ""
+	})
 }
 
 // Time writes an instant in the user's time zone. It returns nil for null.

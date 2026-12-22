@@ -113,6 +113,7 @@ func exportVisionItems(ctx context.Context, q *manifestingdb.Queries, userID pgt
 			return err
 		}
 		path := out.Path(archive.Folder("vision", row.ArchivedAt), row.Title, row.ID)
+		out.Remember(row.ID, path, row.Title)
 		if err := out.WriteFile(path, row.UpdatedAt, content); err != nil {
 			return err
 		}

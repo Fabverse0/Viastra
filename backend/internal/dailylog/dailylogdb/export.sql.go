@@ -68,3 +68,32 @@ func (q *Queries) ExportLogs(ctx context.Context, arg ExportLogsParams) ([]Expor
 	}
 	return items, nil
 }
+
+const locateLogs = `-- name: LocateLogs :many
+SELECT id, log_date FROM daily_logs WHERE user_id = $1 ORDER BY log_date
+`
+
+type LocateLogsRow struct {
+	ID      pgtype.UUID
+	LogDate pgtype.Date
+}
+
+func (q *Queries) LocateLogs(ctx context.Context, userID pgtype.UUID) ([]LocateLogsRow, error) {
+	rows, err := q.db.Query(ctx, locateLogs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LocateLogsRow
+	for rows.Next() {
+		var i LocateLogsRow
+		if err := rows.Scan(&i.ID, &i.LogDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
