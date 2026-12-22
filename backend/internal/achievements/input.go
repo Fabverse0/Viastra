@@ -76,7 +76,7 @@ func (in patchInput) empty() bool {
 }
 
 // parse leaves fields that were not sent null.
-func (f achievementFields) parse(today time.Time) (achievementsdb.UpdateAchievementParams, error) {
+func (f achievementFields) parse() (achievementsdb.UpdateAchievementParams, error) {
 	params := achievementsdb.UpdateAchievementParams{
 		InCv: optionalBool(f.InCV), InPortfolio: optionalBool(f.InPortfolio),
 		SetArea: f.AreaID.Set, SetLinkedinPostedOn: f.LinkedInPostedOn.Set,
@@ -100,9 +100,6 @@ func (f achievementFields) parse(today time.Time) (achievementsdb.UpdateAchievem
 		if !ok {
 			return params, errInvalidDate
 		}
-		if date.After(today) {
-			return params, errDateInFuture
-		}
 		params.AchievedOn = pgDate(date)
 	}
 	if f.AreaID.Value != nil {
@@ -120,12 +117,27 @@ func (f achievementFields) parse(today time.Time) (achievementsdb.UpdateAchievem
 	}
 	if f.LinkedInPostedOn.Value != nil {
 		date, ok := parseDate(*f.LinkedInPostedOn.Value)
-		if !ok || date.After(today) {
+		if !ok {
 			return params, errInvalidPostedOn
 		}
 		params.LinkedinPostedOn = pgDate(date)
 	}
 	return params, nil
+}
+
+// refuseFuture allows a stored date. It can be ahead of today when the user has
+// moved to an earlier time zone, and sending it again is not a change.
+func refuseFuture(params achievementsdb.UpdateAchievementParams, current achievementsdb.Achievement, today time.Time) error {
+	isNew := func(date, stored pgtype.Date) bool {
+		return date.Valid && date.Time.After(today) && !date.Time.Equal(stored.Time)
+	}
+	switch {
+	case isNew(params.AchievedOn, current.AchievedOn):
+		return errDateInFuture
+	case isNew(params.LinkedinPostedOn, current.LinkedinPostedOn):
+		return errInvalidPostedOn
+	}
+	return nil
 }
 
 type evidenceLink struct {

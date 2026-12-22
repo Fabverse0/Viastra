@@ -17,6 +17,9 @@ const (
 	maxQueryRunes   = 200
 	maxSnippetRunes = 200
 	matchStart      = "\x02"
+	// ts_headline drops what looks like an HTML tag, such as the end of List<int>.
+	// Queries therefore give it this character for "<", and Snippet turns it back.
+	lessThan = '\x03'
 )
 
 // HeadlineOptions makes ts_headline return the input that Snippet expects.
@@ -47,24 +50,33 @@ func Parse(ctx context.Context, db database, text string) (string, error) {
 }
 
 // ParsePrefix is Parse for results that appear while typing: the last word also
-// matches longer words, unless it ends a closed quotation.
+// matches longer words, unless it is in a closed quotation.
 func ParsePrefix(ctx context.Context, db database, text string) (string, error) {
 	query, err := Parse(ctx, db, text)
-	if err != nil || strings.HasSuffix(strings.TrimSpace(text), `"`) {
-		return query, err
+	if err != nil {
+		return "", err
 	}
-	return prefixLast(query), nil
+	wordEnd := strings.LastIndexFunc(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) + 1
+	quoted := strings.Count(text[:wordEnd], `"`)%2 == 1
+	if quoted && strings.Contains(text[wordEnd:], `"`) {
+		return query, nil
+	}
+	return prefixLast(query, quoted), nil
 }
 
-// prefixLast marks every part of the last word as a prefix, because PostgreSQL
-// splits jalan-ja into 'jalan-ja' <-> 'jalan' <-> 'ja'. Lexemes hold no spaces,
-// so an operator between spaces is never part of one.
-func prefixLast(query string) string {
-	last := max(strings.LastIndex(query, " & "), strings.LastIndex(query, " | ")) + 1
+// prefixLast marks the last word as a prefix. Outside a phrase that is each of
+// its parts, because PostgreSQL splits jalan-ja into 'jalan-ja' <-> 'jalan' <->
+// 'ja'. The words of a phrase look the same, but only the last one may be longer.
+// Lexemes hold no spaces, so an operator between spaces is never part of one.
+func prefixLast(query string, phrase bool) string {
 	// Anything but a lexeme at the end is an empty query or a negated phrase.
 	if !strings.HasSuffix(query, "'") {
 		return query
 	}
+	if phrase {
+		return query + ":*"
+	}
+	last := max(strings.LastIndex(query, " & "), strings.LastIndex(query, " | ")) + 1
 	return query[:last] + strings.ReplaceAll(query[last:], "' <-> '", "':* <-> '") + ":*"
 }
 
@@ -77,6 +89,9 @@ func Snippet(headline string) string {
 	for _, r := range line {
 		if string(r) == matchStart && match < 0 {
 			match = len(text)
+		}
+		if r == lessThan {
+			r = '<'
 		}
 		if !unicode.IsControl(r) {
 			text = append(text, r)

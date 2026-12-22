@@ -13,7 +13,7 @@ import (
 
 const searchActiveNotes = `-- name: SearchActiveNotes :many
 SELECT id, title, updated_at, title_match, rank,
-       ts_headline('simple', body, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(body, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, title, body, updated_at,
            (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,

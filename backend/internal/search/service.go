@@ -41,7 +41,7 @@ type Result struct {
 	Snippet string `json:"snippet"`
 	// The day of a daily log or achievement, the start of a review's period, or a due date.
 	Date      pgtype.Date `json:"date"`
-	Kind      pgtype.Text `json:"kind"`   // Reviews only: weekly or monthly.
+	Kind      pgtype.Text `json:"kind"`   // Reviews only: weekly, monthly or yearly.
 	GoalID    pgtype.UUID `json:"goalId"` // Milestones only.
 	Completed bool        `json:"completed"`
 

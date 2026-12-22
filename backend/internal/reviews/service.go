@@ -1,4 +1,4 @@
-// Package reviews stores weekly and monthly reflections and assembles their summaries.
+// Package reviews stores weekly, monthly and yearly reflections and assembles their summaries.
 package reviews
 
 import (
@@ -45,6 +45,7 @@ type Focus struct {
 type CurrentFocus struct {
 	Week  *Focus `json:"week"`
 	Month *Focus `json:"month"`
+	Year  *Focus `json:"year"`
 }
 
 type Service struct {
@@ -81,7 +82,7 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 		return Detail{}, err
 	}
 	// Build the summary before writing, so a summary failure cannot save a patch.
-	summary, err := s.summarize(ctx, user.ID, p, day.Of(now, loc), loc)
+	summary, err := s.summarize(ctx, user.ID, kind, p, day.Of(now, loc), loc)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -139,10 +140,12 @@ func (s *Service) focus(ctx context.Context, user auth.User) (CurrentFocus, erro
 	today := day.Of(s.now(), loc)
 	week := periodFor(weekly, today)
 	month := periodFor(monthly, today)
+	year := periodFor(yearly, today)
 	rows, err := s.queries.ListPreviousFocus(ctx, reviewsdb.ListPreviousFocusParams{
 		UserID:        user.ID,
 		PreviousWeek:  pgDate(week.start.AddDate(0, 0, -7)),
 		PreviousMonth: pgDate(month.start.AddDate(0, -1, 0)),
+		PreviousYear:  pgDate(year.start.AddDate(-1, 0, 0)),
 	})
 	if err != nil {
 		return CurrentFocus{}, err
@@ -154,6 +157,8 @@ func (s *Service) focus(ctx context.Context, user auth.User) (CurrentFocus, erro
 			result.Week = &Focus{Focus: row.NextFocus, PeriodStart: week.start.Format(time.DateOnly)}
 		case monthly:
 			result.Month = &Focus{Focus: row.NextFocus, PeriodStart: month.start.Format(time.DateOnly)}
+		case yearly:
+			result.Year = &Focus{Focus: row.NextFocus, PeriodStart: year.start.Format(time.DateOnly)}
 		}
 	}
 	return result, nil
