@@ -18,13 +18,14 @@ import (
 
 // Result types, as clients see them.
 const (
-	TypeNote      = "note"
-	TypeGoal      = "goal"
-	TypeMilestone = "milestone"
-	TypeTask      = "task"
-	TypeInboxItem = "inbox_item"
-	TypeDailyLog  = "daily_log"
-	TypeReview    = "review"
+	TypeNote        = "note"
+	TypeGoal        = "goal"
+	TypeMilestone   = "milestone"
+	TypeTask        = "task"
+	TypeInboxItem   = "inbox_item"
+	TypeDailyLog    = "daily_log"
+	TypeReview      = "review"
+	TypeAchievement = "achievement"
 )
 
 // A Result is one item that matched. A field that its type does not have is null.
@@ -35,7 +36,7 @@ type Result struct {
 	Title pgtype.Text `json:"title"`
 	// Sources return the output of ts_headline, and the service shortens it.
 	Snippet string `json:"snippet"`
-	// The day of a daily log, the start of a review's period, or a due date.
+	// The day of a daily log or achievement, the start of a review's period, or a due date.
 	Date      pgtype.Date `json:"date"`
 	Kind      pgtype.Text `json:"kind"`   // Reviews only: weekly or monthly.
 	GoalID    pgtype.UUID `json:"goalId"` // Milestones only.

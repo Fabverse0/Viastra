@@ -35,6 +35,8 @@ func TestSearchVectorsMigrationDown(t *testing.T) {
 	if _, err := provider.Up(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// Migrating down also dropped the achievements.
+	p.addAchievement(t, "Tetap", "")
 	if got := types(p.find(t, "tetap")); !slices.Equal(got, allTypes) {
 		t.Fatalf("types after migrating up again = %q", got)
 	}
