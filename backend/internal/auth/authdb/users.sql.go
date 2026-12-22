@@ -7,7 +7,57 @@ package authdb
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const timeZoneExists = `-- name: TimeZoneExists :one
+SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = $1::text)
+`
+
+// The comparison is case-sensitive on every operating system, unlike loading a
+// zone file from a case-insensitive file system.
+func (q *Queries) TimeZoneExists(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, timeZoneExists, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const updateProfile = `-- name: UpdateProfile :one
+UPDATE users
+SET time_zone = COALESCE($1, time_zone),
+    locale = COALESCE($2, locale),
+    updated_at = statement_timestamp()
+WHERE id = $3
+  AND archived_at IS NULL
+RETURNING id, google_id, email, name, time_zone, locale, created_at, updated_at, archived_at
+`
+
+type UpdateProfileParams struct {
+	TimeZone pgtype.Text
+	Locale   pgtype.Text
+	ID       pgtype.UUID
+}
+
+// A null argument keeps the stored value. One statement, so that concurrent
+// edits of different fields both survive.
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateProfile, arg.TimeZone, arg.Locale, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.GoogleID,
+		&i.Email,
+		&i.Name,
+		&i.TimeZone,
+		&i.Locale,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+	)
+	return i, err
+}
 
 const upsertUser = `-- name: UpsertUser :one
 INSERT INTO users (google_id, email, name)

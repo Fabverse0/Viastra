@@ -107,13 +107,17 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, ex
 		extended = true
 	}
 
+	return toUser(row.User), extended, nil
+}
+
+func toUser(row authdb.User) User {
 	return User{
-		ID:       row.User.ID,
-		Email:    row.User.Email,
-		Name:     row.User.Name,
-		TimeZone: row.User.TimeZone,
-		Locale:   row.User.Locale,
-	}, extended, nil
+		ID:       row.ID,
+		Email:    row.Email,
+		Name:     row.Name,
+		TimeZone: row.TimeZone,
+		Locale:   row.Locale,
+	}
 }
 
 func (s *Service) SignOut(ctx context.Context, token string) error {
