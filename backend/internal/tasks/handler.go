@@ -28,6 +28,7 @@ func (h *Handler) Register(r chi.Router, requireUser func(http.Handler) http.Han
 		r.Use(requireUser)
 		r.Get("/api/tasks", h.list)
 		r.Post("/api/tasks", h.create)
+		r.Get("/api/tasks/consistency", h.consistency)
 		r.Get("/api/tasks/day/{date}", h.day)
 		r.Get("/api/tasks/{id}", h.get)
 		r.Patch("/api/tasks/{id}", h.patch)
@@ -88,6 +89,16 @@ func (h *Handler) day(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response, err := h.service.day(r.Context(), auth.CurrentUser(r.Context()), date)
+	h.respond(w, r, http.StatusOK, response, err)
+}
+
+func (h *Handler) consistency(w http.ResponseWriter, r *http.Request) {
+	days, err := consistencyDays(r.URL.Query())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	response, err := h.service.consistency(r.Context(), auth.CurrentUser(r.Context()), days)
 	h.respond(w, r, http.StatusOK, response, err)
 }
 
