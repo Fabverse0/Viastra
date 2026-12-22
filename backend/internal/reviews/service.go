@@ -82,7 +82,7 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 		return Detail{}, err
 	}
 	// Build the summary before writing, so a summary failure cannot save a patch.
-	summary, err := s.summarize(ctx, user.ID, p, day.Of(now, loc), loc)
+	summary, err := s.summarize(ctx, user.ID, kind, p, day.Of(now, loc), loc)
 	if err != nil {
 		return Detail{}, err
 	}
