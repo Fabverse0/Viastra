@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -94,7 +95,7 @@ func TestPatchProfileRefusesInvalidInput(t *testing.T) {
 	}
 	var tests []refusal
 	for _, name := range []string{
-		"", "Local", "localtime", "posixrules", "posix/Asia/Jakarta", "right/Asia/Jakarta",
+		"", "Local", "Factory", "localtime", "posixrules", "posix/Asia/Jakarta", "right/Asia/Jakarta",
 		"Asia/Nowhere", "asia/jakarta", "ASIA/JAKARTA", "utc", "+07:00", "Asia/Jakarta ",
 		"/Asia/Jakarta", "./Asia/Jakarta", "../Asia/Jakarta", "Asia/../Asia/Jakarta",
 		"Asia//Jakarta", "Asia/Jakarta/", `Asia\Jakarta`, "Asia/Jakarta\x00",
@@ -165,5 +166,36 @@ func TestConcurrentProfilePatchesKeepBothFields(t *testing.T) {
 		}
 		wg.Wait()
 		a.wantProfile(client, "Europe/London", "en")
+	}
+}
+
+// The test database may lack these files, so the HTTP test alone would not
+// notice a missing check.
+func TestReservedTimeZone(t *testing.T) {
+	for _, name := range []string{"Factory", "localtime", "posixrules", "posix/Asia/Jakarta", "right/Asia/Jakarta"} {
+		if !reservedTimeZone(name) {
+			t.Errorf("%s is not reserved", name)
+		}
+	}
+	if reservedTimeZone("Asia/Jakarta") {
+		t.Error("Asia/Jakarta is reserved")
+	}
+}
+
+func TestUpdateProfileOfArchivedUser(t *testing.T) {
+	a := newApp(t)
+	a.signIn(a.browser())
+	service := NewService(a.db, nil)
+	row := a.db.QueryRow(t.Context(), "UPDATE users SET archived_at = now() RETURNING id")
+	var user User
+	if err := row.Scan(&user.ID); err != nil {
+		t.Fatal(err)
+	}
+	var input profileInput
+	if err := json.Unmarshal([]byte(`{"locale":"en"}`), &input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.updateProfile(t.Context(), user, input); !errors.Is(err, ErrNoSession) {
+		t.Errorf("update of an archived user = %v, want ErrNoSession", err)
 	}
 }

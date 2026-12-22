@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth/authdb"
@@ -41,6 +42,10 @@ func (h *Handler) patchMe(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusUnprocessableEntity, string(refused))
 		return
 	}
+	if errors.Is(err, ErrNoSession) {
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
 	if err != nil {
 		httpserver.WriteInternalError(w, r, h.logger, "update profile", err)
 		return
@@ -70,6 +75,9 @@ func (s *Service) updateProfile(ctx context.Context, user User, input profileInp
 		TimeZone: pgtype.Text{String: input.TimeZone.Value, Valid: input.TimeZone.Set},
 		Locale:   pgtype.Text{String: input.Locale.Value, Valid: input.Locale.Set},
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNoSession // The account was archived during this request.
+	}
 	if err != nil {
 		return User{}, fmt.Errorf("update user: %w", err)
 	}
@@ -79,9 +87,7 @@ func (s *Service) updateProfile(ctx context.Context, user User, input profileInp
 // validTimeZone reports whether name is an IANA zone that both the application
 // and the database know, spelled exactly. See ADR 0008.
 func (s *Service) validTimeZone(ctx context.Context, name string) (bool, error) {
-	// These depend on how a server is set up rather than naming a place.
-	if name == "localtime" || name == "posixrules" ||
-		strings.HasPrefix(name, "posix/") || strings.HasPrefix(name, "right/") {
+	if reservedTimeZone(name) {
 		return false, nil
 	}
 	// Days are computed in Go, so Go has to load the zone as well.
@@ -89,4 +95,11 @@ func (s *Service) validTimeZone(ctx context.Context, name string) (bool, error) 
 		return false, nil
 	}
 	return s.queries.TimeZoneExists(ctx, name)
+}
+
+// reservedTimeZone reports whether a zone file name depends on how a server is
+// set up, or means that no zone was set, rather than naming a place.
+func reservedTimeZone(name string) bool {
+	return name == "Factory" || name == "localtime" || name == "posixrules" ||
+		strings.HasPrefix(name, "posix/") || strings.HasPrefix(name, "right/")
 }
