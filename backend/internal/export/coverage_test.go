@@ -1,6 +1,8 @@
 package export
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -36,7 +38,9 @@ func TestExportCoversEveryTable(t *testing.T) {
 	a.exec(t, `CREATE TABLE goal_tags (goal_id uuid NOT NULL, tag text NOT NULL)`)
 	a.exec(t, `ALTER TABLE daily_focus ADD COLUMN reason text`)
 	a.exec(t, `ALTER TABLE users ADD COLUMN birthday date`)
-	want := []string{"achievements", "daily_focus.reason", "goal_tags", "users.birthday"}
+	// The seeded frontmatter has a key of this name, which is not the column.
+	a.exec(t, `ALTER TABLE notes ADD COLUMN tags text`)
+	want := []string{"achievements", "daily_focus.reason", "goal_tags", "notes.tags", "users.birthday"}
 	d := a.download(t, token)
 	if missing := a.missing(t, d); !slices.Equal(missing, want) {
 		t.Errorf("missing = %q, want %q", missing, want)
@@ -77,7 +81,7 @@ func (a *testApp) missing(t *testing.T, d download) []string {
 			if !slices.Contains(missing, table) {
 				missing = append(missing, table)
 			}
-		case !strings.Contains(string(value), "\n") || !strings.Contains(string(value), `"`+camelCase(column)+`": `):
+		case !hasKey(t, value, camelCase(column)):
 			missing = append(missing, table+"."+column)
 		}
 	}
@@ -85,6 +89,23 @@ func (a *testApp) missing(t *testing.T, d download) []string {
 		t.Fatal(err)
 	}
 	return missing
+}
+
+// hasKey reports whether an object, or every row of a table that is not empty,
+// has the key itself. Keys inside its values do not count.
+func hasKey(t *testing.T, value json.RawMessage, key string) bool {
+	t.Helper()
+	var rows []map[string]json.RawMessage
+	if !bytes.HasPrefix(value, []byte("[")) {
+		value = slices.Concat([]byte("["), value, []byte("]"))
+	}
+	if err := json.Unmarshal(value, &rows); err != nil {
+		t.Fatal(err)
+	}
+	return len(rows) > 0 && !slices.ContainsFunc(rows, func(row map[string]json.RawMessage) bool {
+		_, ok := row[key]
+		return !ok
+	})
 }
 
 func camelCase(name string) string {
