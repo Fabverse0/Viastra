@@ -43,6 +43,64 @@ func (q *Queries) AppendEvent(ctx context.Context, arg AppendEventParams) error 
 	return err
 }
 
+const countCompletedTasks = `-- name: CountCompletedTasks :many
+SELECT width_bucket(event.occurred_at, $1::timestamptz[])::integer AS bucket, count(*) AS total
+FROM timeline_events AS event
+WHERE event.user_id = $2
+  AND event.occurred_at >= $3::timestamptz
+  AND event.occurred_at < $4::timestamptz
+  AND event.event_type = 'task.completed'
+  AND NOT EXISTS (
+    SELECT 1 FROM timeline_events AS newer
+    WHERE newer.user_id = event.user_id
+      AND newer.entity_type = event.entity_type AND newer.entity_id = event.entity_id
+      AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
+      AND newer.event_order > event.event_order
+      AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
+                               'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared')
+  )
+GROUP BY 1
+`
+
+type CountCompletedTasksParams struct {
+	Boundaries []pgtype.Timestamptz
+	UserID     pgtype.UUID
+	FromAt     pgtype.Timestamptz
+	UntilAt    pgtype.Timestamptz
+}
+
+type CountCompletedTasksRow struct {
+	Bucket int32
+	Total  int64
+}
+
+// Completed tasks between each pair of neighbouring boundaries, by the latest
+// state rule of SummarizeActivity. Bucket 1 starts at the first boundary.
+func (q *Queries) CountCompletedTasks(ctx context.Context, arg CountCompletedTasksParams) ([]CountCompletedTasksRow, error) {
+	rows, err := q.db.Query(ctx, countCompletedTasks,
+		arg.Boundaries,
+		arg.UserID,
+		arg.FromAt,
+		arg.UntilAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountCompletedTasksRow
+	for rows.Next() {
+		var i CountCompletedTasksRow
+		if err := rows.Scan(&i.Bucket, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEvents = `-- name: ListEvents :many
 SELECT event.id, event.occurred_at, event.event_type, event.source,
        event.entity_type, event.entity_id, event.entity_date, event.payload

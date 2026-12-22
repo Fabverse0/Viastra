@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countByMonth = `-- name: CountByMonth :many
+SELECT EXTRACT(MONTH FROM achieved_on)::integer AS month, count(*) AS total
+FROM achievements
+WHERE user_id = $1 AND withdrawn_at IS NULL AND archived_at IS NULL
+  AND achieved_on BETWEEN $2::date AND $3::date
+GROUP BY 1
+`
+
+type CountByMonthParams struct {
+	UserID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+type CountByMonthRow struct {
+	Month int32
+	Total int64
+}
+
+func (q *Queries) CountByMonth(ctx context.Context, arg CountByMonthParams) ([]CountByMonthRow, error) {
+	rows, err := q.db.Query(ctx, countByMonth, arg.UserID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountByMonthRow
+	for rows.Next() {
+		var i CountByMonthRow
+		if err := rows.Scan(&i.Month, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createAchievement = `-- name: CreateAchievement :one
 INSERT INTO achievements (user_id, source, area_id, title, description, achieved_on, evidence,
                           in_cv, in_portfolio, linkedin_posted_on)
