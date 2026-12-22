@@ -32,7 +32,8 @@ const detail: ReviewDetail = {
 			completedGoals: [],
 			completedMilestones: []
 		},
-		mood: { average: null, daysRecorded: 0 }
+		mood: { average: null, daysRecorded: 0 },
+		consistency: { done: 5, scheduled: 6, percent: 83 }
 	}
 };
 

@@ -23,6 +23,9 @@ const (
 	defaultLimit    = 30
 	maxLimit        = 100
 	maxFocus        = 3
+
+	defaultConsistencyDays = 7
+	maxConsistencyDays     = 366
 )
 
 // ValidationError carries a machine-readable code for invalid task input.
@@ -48,6 +51,7 @@ const (
 	errInvalidFocus      ValidationError = "invalid_focus"
 	errInvalidFocusTask  ValidationError = "invalid_focus_task"
 	errInvalidFocusDate  ValidationError = "invalid_focus_date"
+	errInvalidDays       ValidationError = "invalid_days"
 )
 
 var (
@@ -199,6 +203,18 @@ func (in taskFields) apply(row tasksdb.Task, now time.Time) (tasksdb.Task, error
 		}
 	}
 	return row, nil
+}
+
+func consistencyDays(query url.Values) (int, error) {
+	raw := query.Get("days")
+	if raw == "" {
+		return defaultConsistencyDays, nil
+	}
+	days, err := strconv.Atoi(raw)
+	if err != nil || days < 1 || days > maxConsistencyDays {
+		return 0, errInvalidDays
+	}
+	return days, nil
 }
 
 func listParams(userID pgtype.UUID, query url.Values) (tasksdb.ListTasksParams, error) {
