@@ -116,7 +116,7 @@ func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, user auth.User, tit
 	fields, err := achievementFields{
 		Title:       request.Field[string]{Value: title, Set: true},
 		Description: request.Field[string]{Value: description, Set: true},
-	}.parse(today)
+	}.parse()
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("%w: %w", ErrInvalidInput, err)
 	}
@@ -130,8 +130,11 @@ func (s *Service) create(ctx context.Context, user auth.User, input achievementF
 	if err != nil {
 		return Achievement{}, err
 	}
-	fields, err := input.parse(today)
+	fields, err := input.parse()
 	if err != nil {
+		return Achievement{}, err
+	}
+	if err := refuseFuture(fields, achievementsdb.Achievement{}, today); err != nil {
 		return Achievement{}, err
 	}
 	if !fields.Title.Valid {
@@ -177,7 +180,7 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, inp
 	if err != nil {
 		return Achievement{}, err
 	}
-	params, err := input.parse(today)
+	params, err := input.parse()
 	if err != nil {
 		return Achievement{}, err
 	}
@@ -189,6 +192,9 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, inp
 		q := achievementsdb.New(tx)
 		current, err := getAchievement(ctx, q, user.ID, id)
 		if err != nil {
+			return err
+		}
+		if err := refuseFuture(params, current, today); err != nil {
 			return err
 		}
 		if params.AreaID.Valid && params.AreaID != current.AreaID {

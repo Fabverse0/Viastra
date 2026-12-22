@@ -90,7 +90,13 @@ func TestDatesFollowTheUsersDay(t *testing.T) {
 		p.refuse(t, method, target, `{"title":"Later","linkedinPostedOn":"2026-05-02"}`, 422, "invalid_linkedin_posted_on")
 	}
 	a.now = a.now.Add(time.Minute)
-	p.create(t, path, `{"title":"New day","date":"2026-05-02","linkedinPostedOn":"2026-05-02"}`)
+	id = p.create(t, path, `{"title":"New day","date":"2026-05-02","linkedinPostedOn":"2026-05-02"}`)
+
+	// It is still 1 May in New York. Sending the stored dates again changes nothing.
+	p.exec(t, "UPDATE users SET time_zone = 'America/New_York'")
+	p.patch(t, path+"/"+id, `{"title":"Edited","date":"2026-05-02","linkedinPostedOn":"2026-05-02"}`)
+	p.refuse(t, http.MethodPatch, path+"/"+id, `{"date":"2026-05-03"}`, 422, "date_in_future")
+	p.refuse(t, http.MethodPatch, path+"/"+id, `{"linkedinPostedOn":"2026-05-03"}`, 422, "invalid_linkedin_posted_on")
 }
 
 func TestInvalidInput(t *testing.T) {

@@ -113,7 +113,7 @@ updatedAt: "2026-12-20T22:04:05+07:00"
 
 ## Evidence
 
-- [Foto \[asli\]](<https://example.com/a?b=%3Cc%3E>)
+- [Foto \[asli\]](<https://example.com/a?b=%3Cc%3E&amp;copy;=1>)
 `)
 	if text := d.files["markdown/achievements/archived/Old goal.md"]; !strings.Contains(text, "\nGoal: [[goals/archived/Old goal|Old goal]]\n") {
 		t.Errorf("achievement does not link to its goal:\n%s", text)

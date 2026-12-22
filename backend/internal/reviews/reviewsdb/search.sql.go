@@ -13,7 +13,7 @@ import (
 
 const searchReviews = `-- name: SearchReviews :many
 SELECT id, kind, period_start, completed, updated_at, rank,
-       ts_headline('simple', body, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(body, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, kind, period_start, (completed_at IS NOT NULL)::boolean AS completed,
            content || E'\n' || next_focus AS body, updated_at,

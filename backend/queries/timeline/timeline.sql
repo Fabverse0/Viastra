@@ -54,7 +54,8 @@ WITH visible AS (
               AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
               AND newer.event_order > event.event_order
               AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
-                                       'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared')
+                                       'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
+                               'wishlist.fulfilled', 'wishlist.unfulfilled')
         )
       )
 )
@@ -75,3 +76,24 @@ SELECT count(*) FILTER (WHERE event_type = 'task.completed') AS tasks_completed,
             ORDER BY occurred_at DESC, event_order DESC LIMIT sqlc.arg(title_limit)::int
         ) AS recent)::jsonb AS completed_milestones
 FROM visible;
+
+-- name: CountCompletedTasks :many
+-- Completed tasks between each pair of neighbouring boundaries, by the latest
+-- state rule of SummarizeActivity. Bucket 1 starts at the first boundary.
+SELECT width_bucket(event.occurred_at, sqlc.arg(boundaries)::timestamptz[])::integer AS bucket, count(*) AS total
+FROM timeline_events AS event
+WHERE event.user_id = sqlc.arg(user_id)
+  AND event.occurred_at >= sqlc.arg(from_at)::timestamptz
+  AND event.occurred_at < sqlc.arg(until_at)::timestamptz
+  AND event.event_type = 'task.completed'
+  AND NOT EXISTS (
+    SELECT 1 FROM timeline_events AS newer
+    WHERE newer.user_id = event.user_id
+      AND newer.entity_type = event.entity_type AND newer.entity_id = event.entity_id
+      AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
+      AND newer.event_order > event.event_order
+      AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
+                               'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
+                               'wishlist.fulfilled', 'wishlist.unfulfilled')
+  )
+GROUP BY 1;

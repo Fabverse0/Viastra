@@ -37,3 +37,18 @@ func (s *Service) SummarizePeriod(ctx context.Context, userID pgtype.UUID, from,
 	}
 	return summary, err
 }
+
+// CountByMonth counts the unarchived achievements of each month of a year,
+// January first.
+func (s *Service) CountByMonth(ctx context.Context, userID pgtype.UUID, year int) ([12]int64, error) {
+	var months [12]int64
+	rows, err := s.queries.CountByMonth(ctx, achievementsdb.CountByMonthParams{
+		UserID:   userID,
+		FromDate: pgDate(time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)),
+		ToDate:   pgDate(time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC)),
+	})
+	for _, row := range rows {
+		months[row.Month-1] = row.Total
+	}
+	return months, err
+}

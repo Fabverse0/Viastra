@@ -44,11 +44,14 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 			return err
 		}
 		p := periodFor(row.Kind, row.PeriodStart.Time)
-		// The names that Obsidian's periodic notes use: 2027-W01 and 2027-01.
+		// The names that Obsidian's periodic notes use: 2027-W01, 2027-01 and 2027.
 		name, heading := p.start.Format("2006-01"), "Monthly review"
-		if row.Kind == weekly {
+		switch row.Kind {
+		case weekly:
 			year, week := p.start.ISOWeek()
 			name, heading = fmt.Sprintf("%04d-W%02d", year, week), "Weekly review"
+		case yearly:
+			name, heading = p.start.Format("2006"), "Yearly review"
 		}
 		var front archive.Frontmatter
 		front.Set("type", "review")

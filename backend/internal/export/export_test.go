@@ -220,7 +220,7 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 			(` + id("51") + `, $1, 'auto', ` + id("b1") + `, ` + id("c1") + `, ` + id("a1") + `, '100 km pertama', '', '2026-12-20', '[]',
 				false, false, NULL, true, NULL, ` + at + `, ` + at + `, NULL),
 			(` + id("52") + `, $1, 'manual', NULL, NULL, NULL, 'Juara lomba', 'Lomba *kota*.', '2026-12-19',
-				'[{"label": "Foto [asli]", "url": "https://example.com/a?b=<c>"}]', true, true, '2026-12-20', false, NULL, ` + at + `, ` + at + `, NULL),
+				'[{"label": "Foto [asli]", "url": "https://example.com/a?b=<c>&copy;=1"}]', true, true, '2026-12-20', false, NULL, ` + at + `, ` + at + `, NULL),
 			(` + id("53") + `, $1, 'auto', ` + id("b1") + `, NULL, NULL, 'Withdrawn', '', '2026-12-18', '[]',
 				false, false, NULL, false, ` + at + `, ` + at + `, ` + at + `, NULL),
 			(` + id("54") + `, $1, 'auto', ` + id("b2") + `, NULL, ` + id("a2") + `, 'Old goal', '', '2026-12-20', '[]',

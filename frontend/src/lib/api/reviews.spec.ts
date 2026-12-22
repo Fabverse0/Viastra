@@ -48,6 +48,55 @@ it('gets a review by kind and encoded calendar date', async () => {
 	);
 });
 
+it('gets a yearly review with its goals and months', async () => {
+	const goals = {
+		count: 1,
+		statuses: { active: 0, paused: 0, completed: 1, cancelled: 0 },
+		archivedCount: 0,
+		items: [
+			{
+				id: 'goal',
+				title: 'Run',
+				status: 'completed' as const,
+				progressType: 'manual' as const,
+				progress: 100,
+				areaId: 'area',
+				areaName: 'Health',
+				startDate: '2026-01-01',
+				endDate: '2026-12-31',
+				completedAt: '2026-12-20T05:00:00Z'
+			}
+		]
+	};
+	const yearly: ReviewDetail = {
+		...detail,
+		kind: 'yearly',
+		periodStart: '2026-01-01',
+		summary: {
+			...detail.summary,
+			year: {
+				goals,
+				nextGoals: { ...goals, count: 0, items: [] },
+				months: [
+					{
+						periodStart: '2026-01-01',
+						mood: { average: 4, daysRecorded: 2 },
+						tasksCompleted: 3,
+						achievementCount: 1,
+						consistency: { done: 0, scheduled: 0, percent: null }
+					}
+				]
+			}
+		}
+	};
+	const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(Response.json(yearly));
+	await expect(getReview('yearly', '2026-12-31', { fetchFn })).resolves.toEqual(yearly);
+	expect(fetchFn).toHaveBeenCalledWith(
+		'/api/reviews/yearly/2026-12-31',
+		expect.objectContaining({ method: 'GET' })
+	);
+});
+
 it('patches only the fields supplied, including explicit clears', async () => {
 	const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(Response.json(detail));
 	const patch = { nextFocus: '', completed: false };
@@ -74,10 +123,11 @@ it('lists saved reviews with kind and cursor filters', async () => {
 	);
 });
 
-it('gets focus for both current periods', async () => {
+it('gets focus for all current periods', async () => {
 	const focus: CurrentReviewFocus = {
 		week: { focus: 'Read', periodStart: '2026-12-21' },
-		month: null
+		month: null,
+		year: { focus: 'Health', periodStart: '2026-01-01' }
 	};
 	const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(Response.json(focus));
 	await expect(getReviewFocus({ fetchFn })).resolves.toEqual(focus);

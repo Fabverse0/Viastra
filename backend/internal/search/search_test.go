@@ -373,6 +373,11 @@ func TestMatching(t *testing.T) {
 		{`"nasi goreng"`, []string{"Resep"}},
 		{`"nasi gor"`, nil},
 		{`"goreng nasi"`, nil},
+		{`"nas gor`, nil},
+		{`"nasi gor" .`, nil},
+		{`masak "nasi gor`, []string{"Resep"}},
+		{`"nasi goreng" mas`, []string{"Resep"}},
+		{`belaj "`, []string{"Belajar Go", "Resep"}},
 		{"belajar -mas", []string{"Belajar Go"}},
 		{`belajar -"nasi goreng"`, []string{"Belajar Go"}},
 		{"goroutine or engl", []string{"Belajar Go", "Rencana"}},
@@ -425,6 +430,12 @@ func TestHostileInput(t *testing.T) {
 	}
 	if got := types(p.find(t, "drop table")); !slices.Equal(got, allTypes) {
 		t.Fatalf("types = %q", got)
+	}
+	// What looks like a tag is part of the text.
+	for _, result := range p.find(t, "drop table").Results {
+		if result.Snippet != "" && !strings.Contains(result.Snippet, "<-> <b>tebal</b>") {
+			t.Errorf("%s snippet = %q", result.Type, result.Snippet)
+		}
 	}
 }
 
