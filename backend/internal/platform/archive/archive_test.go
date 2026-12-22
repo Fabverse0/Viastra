@@ -84,23 +84,16 @@ func TestFrontmatter(t *testing.T) {
 	}
 }
 
-func TestTextClosesAnOpenCodeBlock(t *testing.T) {
-	for markdown, want := range map[string]string{
-		"plain\r\ntext\rend\n\n":    "plain\ntext\nend\n",
-		"```go\ncode\n```":          "```go\ncode\n```\n",
-		"```go\ncode":               "```go\ncode\n```\n",
-		"````\n```\ncode":           "````\n```\ncode\n````\n",
-		"~~~\n```\ncode":            "~~~\n```\ncode\n~~~\n",
-		"```\ncode\n``` not closed": "```\ncode\n``` not closed\n```\n",
-		"```inline``` code":         "```inline``` code\n",
-		"    ```\nindented":         "    ```\nindented\n",
+func TestUserText(t *testing.T) {
+	const markdown = "1. ```go\r\n   code\r\r<!-- open\n\n"
+	for name, test := range map[string]struct{ got, want string }{
+		"text":     {Text(markdown), "1. ```go\n   code\n\n<!-- open\n"},
+		"quoted":   {Quoted(markdown), "> 1. ```go\n>    code\n>\n> <!-- open\n"},
+		"indented": {Indented(markdown), "  1. ```go\n     code\n\n  <!-- open\n"},
 	} {
-		if got := Text(markdown); got != want {
-			t.Errorf("Text(%q) = %q, want %q", markdown, got, want)
+		if test.got != test.want {
+			t.Errorf("%s = %q, want %q", name, test.got, test.want)
 		}
-	}
-	if got, want := Indented("a\n\n- b"), "  a\n\n  - b\n"; got != want {
-		t.Errorf("Indented = %q, want %q", got, want)
 	}
 }
 

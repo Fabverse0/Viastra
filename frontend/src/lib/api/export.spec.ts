@@ -18,7 +18,7 @@ it('returns the bytes and the file name, with time for a large archive', async (
 		expect(new Uint8Array(await blob.arrayBuffer())).toEqual(zip);
 		expect(fileName).toBe('viastra-export-2026-12-23.zip');
 		expect(fetchFn).toHaveBeenCalledWith('/api/export', expect.objectContaining({ method: 'GET' }));
-		expect(timeoutFn).toHaveBeenCalledWith(600_000);
+		expect(timeoutFn).toHaveBeenCalledWith(780_000);
 	} finally {
 		timeoutFn.mockRestore();
 	}

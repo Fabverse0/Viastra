@@ -110,7 +110,7 @@ func markdown(out *archive.Archive, row achievementsdb.Achievement) ([]byte, err
 		b.WriteString("\nGoal: " + out.Link(row.GoalID) + "\n")
 	}
 	if strings.TrimSpace(row.Description) != "" {
-		b.WriteString("\n" + archive.Text(row.Description))
+		b.WriteString("\n" + archive.Quoted(row.Description))
 	}
 	for i, link := range links {
 		if i == 0 {

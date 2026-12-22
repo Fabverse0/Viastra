@@ -28,6 +28,7 @@ Pencapaian tercatat otomatis saat goal selesai dan saat milestone yang layak dir
 
 ## Konsekuensi
 
+- Pencapaian yang sedang ditarik tetap ada di `data.json` hasil ekspor, tetapi tidak mendapat file Markdown.
 - Goal dan milestone baru, termasuk hasil impor, selalu dibuat dalam keadaan belum selesai. Jalur pembuatan yang nanti menerima status selesai harus ikut memanggil `achievements.Sync`.
 - Kolom yang sudah diubah pengguna tidak punya cara untuk kembali mengikuti asalnya.
 - Pencarian bisa menampilkan goal dan pencapaiannya sekaligus, karena judulnya sama.

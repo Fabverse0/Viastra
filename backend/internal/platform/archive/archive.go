@@ -41,9 +41,10 @@ type Archive struct {
 	// A zip takes one file at a time. The JSON document therefore waits in its
 	// own file, so a module can write its rows and its Markdown in one pass.
 	jsonFile *os.File
-	jsonBuf  *bufio.Writer
-	json     *jsontext.Encoder
+	json     *bufio.Writer
+	names    map[string]bool
 	inTable  bool
+	tableLen int
 
 	paths map[string]bool
 	rows  map[pgtype.UUID]reference
@@ -54,7 +55,7 @@ type reference struct{ path, title string }
 
 // New starts an export made at the given time. Markdown shows times in loc.
 func New(at time.Time, loc *time.Location) (*Archive, error) {
-	a := &Archive{loc: loc, at: at, paths: map[string]bool{}, rows: map[pgtype.UUID]reference{}}
+	a := &Archive{loc: loc, at: at, names: map[string]bool{}, paths: map[string]bool{}, rows: map[pgtype.UUID]reference{}}
 	var err error
 	if a.zipFile, err = tempFile(); err != nil {
 		return nil, err
@@ -63,12 +64,8 @@ func New(at time.Time, loc *time.Location) (*Archive, error) {
 		return nil, errors.Join(err, a.Close())
 	}
 	a.zip = zip.NewWriter(a.zipFile)
-	a.jsonBuf = bufio.NewWriter(a.jsonFile)
-	a.json = jsontext.NewEncoder(a.jsonBuf, jsontext.WithIndent("  "))
-	err = a.json.WriteToken(jsontext.BeginObject)
-	if err == nil {
-		err = a.Value("format", Format)
-	}
+	a.json = bufio.NewWriter(a.jsonFile)
+	err = a.Value("format", Format)
 	if err == nil {
 		err = a.Value("exportedAt", at.UTC())
 	}
@@ -125,12 +122,18 @@ var columns = jsonv2.WithMarshalers(jsonv2.JoinMarshalers(
 	jsonv2.MarshalFunc(func(raw []byte) ([]byte, error) { return raw, nil }),
 ))
 
+// write encodes a value on one line. Indenting it would let the user's own JSON
+// grow with the square of its depth.
+func (a *Archive) write(value any) error {
+	return jsonv2.MarshalWrite(a.json, value, columns, jsontext.SpaceAfterColon(true), jsontext.SpaceAfterComma(true))
+}
+
 // Value adds a member with a single value to the JSON document.
 func (a *Archive) Value(name string, value any) error {
 	if err := a.member(name); err != nil {
 		return err
 	}
-	return jsonv2.MarshalEncode(a.json, value, columns)
+	return a.write(value)
 }
 
 // Table adds a member with a list of rows, which the next calls of Row fill.
@@ -139,8 +142,8 @@ func (a *Archive) Table(name string) error {
 	if err := a.member(name); err != nil {
 		return err
 	}
-	a.inTable = true
-	return a.json.WriteToken(jsontext.BeginArray)
+	a.inTable, a.tableLen = true, 0
+	return a.json.WriteByte('[')
 }
 
 // Row adds a row to the table that was started last.
@@ -148,7 +151,15 @@ func (a *Archive) Row(row any) error {
 	if !a.inTable {
 		return errors.New("archive: row outside a table")
 	}
-	return jsonv2.MarshalEncode(a.json, row, columns)
+	separator := ",\n    "
+	if a.tableLen == 0 {
+		separator = "\n    "
+	}
+	a.tableLen++
+	if _, err := a.json.WriteString(separator); err != nil {
+		return err
+	}
+	return a.write(row)
 }
 
 // Rows adds a whole table.
@@ -164,16 +175,40 @@ func Rows[Row, Stored any](a *Archive, name string, rows []Stored, export func(S
 	return nil
 }
 
-// member ends the open table, if any, and starts the next member. The encoder
-// refuses a name that was used before.
+// member ends the open table, if any, and starts the next member.
 func (a *Archive) member(name string) error {
-	if a.inTable {
-		a.inTable = false
-		if err := a.json.WriteToken(jsontext.EndArray); err != nil {
-			return err
-		}
+	if a.names[name] {
+		return fmt.Errorf("archive: %q is written twice", name)
 	}
-	return a.json.WriteToken(jsontext.String(name))
+	if err := a.endTable(); err != nil {
+		return err
+	}
+	separator := ",\n  "
+	if len(a.names) == 0 {
+		separator = "{\n  "
+	}
+	a.names[name] = true
+	if _, err := a.json.WriteString(separator); err != nil {
+		return err
+	}
+	if err := a.write(name); err != nil {
+		return err
+	}
+	_, err := a.json.WriteString(": ")
+	return err
+}
+
+func (a *Archive) endTable() error {
+	if !a.inTable {
+		return nil
+	}
+	a.inTable = false
+	end := "]"
+	if a.tableLen > 0 {
+		end = "\n  ]"
+	}
+	_, err := a.json.WriteString(end)
+	return err
 }
 
 // Create starts the Markdown file at a path from Path. The writer is valid until
@@ -203,15 +238,13 @@ func (a *Archive) WriteFile(path string, modified pgtype.Timestamptz, content []
 // Finish completes the zip and returns it with its size. The reader is valid
 // until Close.
 func (a *Archive) Finish(readme string) (io.Reader, int64, error) {
-	if a.inTable {
-		if err := a.json.WriteToken(jsontext.EndArray); err != nil {
-			return nil, 0, err
-		}
-	}
-	if err := a.json.WriteToken(jsontext.EndObject); err != nil {
+	if err := a.endTable(); err != nil {
 		return nil, 0, err
 	}
-	if err := a.jsonBuf.Flush(); err != nil {
+	if _, err := a.json.WriteString("\n}\n"); err != nil {
+		return nil, 0, err
+	}
+	if err := a.json.Flush(); err != nil {
 		return nil, 0, err
 	}
 	if _, err := a.jsonFile.Seek(0, io.SeekStart); err != nil {
