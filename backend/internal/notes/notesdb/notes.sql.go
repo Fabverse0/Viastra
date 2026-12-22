@@ -91,7 +91,9 @@ func (q *Queries) GetNote(ctx context.Context, arg GetNoteParams) (GetNoteRow, e
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, title, left(regexp_replace(left(body, 1000), $1::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
+SELECT id, title, left(regexp_replace(
+           CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END,
+           $1::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = $2
   AND (archived_at IS NOT NULL) = $3::boolean
@@ -117,6 +119,8 @@ type ListNotesRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
+// Only the start of a long body is tidied. A link that the cut left open is dropped,
+// because it would show a piece of its ID.
 func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNotesRow, error) {
 	rows, err := q.db.Query(ctx, listNotes,
 		arg.LinkPattern,
@@ -151,7 +155,9 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNot
 }
 
 const searchNotes = `-- name: SearchNotes :many
-SELECT id, title, left(regexp_replace(left(body, 1000), $1::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
+SELECT id, title, left(regexp_replace(
+           CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END,
+           $1::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = $2
   AND (archived_at IS NOT NULL) = $3::boolean
