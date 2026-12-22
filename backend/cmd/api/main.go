@@ -23,6 +23,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
@@ -83,9 +84,17 @@ func run() error {
 	tasks.NewHandler(taskService, logger).Register(router, authHandler.RequireUser)
 	noteService := notes.NewService(pool)
 	notes.NewHandler(noteService, logger).Register(router, authHandler.RequireUser)
-	inboxService := inbox.NewService(pool, taskService.CreateInTx, noteService.CreateInTx, func(err error) bool {
+	manifestingService := manifesting.NewService(pool, areaService, time.Now)
+	manifesting.NewHandler(manifestingService, logger).Register(router, authHandler.RequireUser)
+	inboxService := inbox.NewService(pool, map[string]inbox.CreateFunc{
+		inbox.TypeTask:         taskService.CreateInTx,
+		inbox.TypeNote:         noteService.CreateInTx,
+		inbox.TypeAchievement:  achievementService.CreateInTx,
+		inbox.TypeWishlistItem: manifesting.CreateWishlistItemInTx,
+	}, func(err error) bool {
 		_, invalidTask := errors.AsType[tasks.ValidationError](err)
-		return invalidTask || errors.Is(err, notes.ErrInvalidInput)
+		return invalidTask || errors.Is(err, notes.ErrInvalidInput) ||
+			errors.Is(err, achievements.ErrInvalidInput) || errors.Is(err, manifesting.ErrInvalidInput)
 	})
 	inbox.NewHandler(inboxService, logger).Register(router, authHandler.RequireUser)
 	dailyLogService := dailylog.NewService(pool, time.Now)

@@ -22,7 +22,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
+	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/goals"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -45,11 +49,11 @@ type fakeTasks struct {
 	noID bool
 }
 
-func (f *fakeTasks) create(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, content string) (pgtype.UUID, error) {
+func (f *fakeTasks) create(ctx context.Context, tx pgx.Tx, user auth.User, title, content string) (pgtype.UUID, error) {
 	f.calls.Add(1)
 	var id pgtype.UUID
 	err := tx.QueryRow(ctx, "INSERT INTO fake_tasks (user_id, title, notes) VALUES ($1, $2, $3) RETURNING id",
-		userID, title, content).Scan(&id)
+		user.ID, title, content).Scan(&id)
 	if err == nil {
 		err = f.fail
 	}
@@ -89,8 +93,14 @@ func newTestApp(t *testing.T) *testApp {
 	tasks := new(fakeTasks)
 	noteService := notes.NewService(db)
 	notes.NewHandler(noteService, logger).Register(router, authHandler.RequireUser)
-	service := NewService(db, tasks.create, noteService.CreateInTx, func(err error) bool {
-		return errors.Is(err, errFakeRefused) || errors.Is(err, notes.ErrInvalidInput)
+	now := func() time.Time { return time.Date(2027, 1, 2, 19, 0, 0, 0, time.UTC) } // 02:00 on 3 January in Jakarta.
+	service := NewService(db, map[string]CreateFunc{
+		TypeTask: tasks.create, TypeNote: noteService.CreateInTx,
+		TypeAchievement:  achievements.NewService(db, areas.NewService(db, goals.HasOpenGoals), now).CreateInTx,
+		TypeWishlistItem: manifesting.CreateWishlistItemInTx,
+	}, func(err error) bool {
+		return errors.Is(err, errFakeRefused) || errors.Is(err, notes.ErrInvalidInput) ||
+			errors.Is(err, achievements.ErrInvalidInput) || errors.Is(err, manifesting.ErrInvalidInput)
 	})
 	NewHandler(service, logger).Register(router, authHandler.RequireUser)
 	return &testApp{db: db, auth: authService, router: router, logs: logs, tasks: tasks, service: service}
@@ -410,6 +420,37 @@ func TestProcessIntoTask(t *testing.T) {
 	}
 	if a.count(t, "notes") != 0 {
 		t.Fatal("a task request created a note")
+	}
+}
+
+func TestProcessIntoAchievementAndWish(t *testing.T) {
+	a := newTestApp(t)
+	token := a.signIn(t, "one")
+	for _, tt := range []struct{ kind, table, extra string }{
+		// The inbox opens at 02:00, which still belongs to the day before.
+		{TypeAchievement, "achievements", "source = 'manual' AND achieved_on = '2027-01-02' AND area_id IS NULL"},
+		{TypeWishlistItem, "wishlist_items", "fulfilled_at IS NULL AND reward_goal_id IS NULL AND url IS NULL AND estimated_price IS NULL"},
+	} {
+		content := strings.Repeat("😀", maxContentRunes-2) + "\na"
+		title := strings.Repeat("猫", maxTitleRunes)
+		item := a.create(t, token, content)
+		got := a.process(t, token, item, `{"type":"`+tt.kind+`","title":" `+title+` "}`)
+		var matches bool
+		err := a.db.QueryRow(t.Context(), "SELECT title = $2 AND description = $3 AND "+tt.extra+
+			" AND user_id = (SELECT user_id FROM inbox_items WHERE id = $4) FROM "+tt.table+" WHERE id = $1",
+			got.ResultID, title, content, item.ID).Scan(&matches)
+		if err != nil || !matches || got.ResultType == nil || *got.ResultType != tt.kind {
+			t.Fatalf("%s: matches = %v, err = %v, item = %+v", tt.kind, matches, err, got)
+		}
+		again := `{"type":"` + tt.kind + `","title":"Again"}`
+		wantResponse(t, a.request(t, token, http.MethodPost, processPath(item), again), 409, "already_processed")
+		if n := a.count(t, tt.table); n != 1 {
+			t.Fatalf("%s has %d rows, want 1", tt.table, n)
+		}
+	}
+	// Creating an achievement is an event of its own. Making a wish is not.
+	if n := a.count(t, "timeline_events"); n != 1 {
+		t.Fatalf("timeline events = %d, want 1", n)
 	}
 }
 

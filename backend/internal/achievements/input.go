@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -26,6 +27,9 @@ const (
 	defaultLimit        = 30
 	maxLimit            = 100
 )
+
+// ErrInvalidInput matches every error of CreateInTx that is about its input.
+var ErrInvalidInput = errors.New("invalid achievement")
 
 type achievementError string
 

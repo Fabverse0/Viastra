@@ -88,7 +88,7 @@ func (h *Handler) process(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "invalid_json")
 		return
 	}
-	item, err := h.service.process(r.Context(), auth.CurrentUser(r.Context()).ID, id, input)
+	item, err := h.service.process(r.Context(), auth.CurrentUser(r.Context()), id, input)
 	if err != nil {
 		h.writeError(w, r, "process inbox item", err)
 		return

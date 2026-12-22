@@ -141,6 +141,38 @@ func TestNotesAndMoodPayloads(t *testing.T) {
 	assertSmallPayloads(t, a)
 }
 
+func TestWishTransitions(t *testing.T) {
+	a := newApp(t)
+	path := "/api/wishlist/" + a.create(t, "/api/wishlist", `{"title":"Watch","description":"private-text","url":"https://private-shop.example"}`)
+	wantTitles(t, a.list(t, a.owner, ""))
+	for _, body := range []string{`{"fulfilled":false}`, `{"fulfilled":true}`, `{"fulfilled":true}`, `{"title":"Renamed"}`} {
+		a.write(t, http.MethodPatch, path, body, 200)
+	}
+	got := a.list(t, a.owner, "")
+	wantTitles(t, got, "Watch")
+	if entry := got.Items[0]; entry.Type != "wishlist.fulfilled" || entry.EntityType != "wishlist_item" || "/api/wishlist/"+entry.EntityID != path {
+		t.Fatalf("item = %+v", entry)
+	}
+	for range 2 {
+		a.write(t, http.MethodPatch, path, `{"fulfilled":false}`, 200)
+	}
+	wantTitles(t, a.list(t, a.owner, ""))
+	a.write(t, http.MethodPatch, path, `{"fulfilled":true}`, 200)
+	a.write(t, http.MethodPatch, path, `{"archived":true}`, 200)
+	wantTitles(t, a.list(t, a.owner, ""), "Renamed")
+	if n := a.count(t, "SELECT count(*) FROM timeline_events"); n != 3 {
+		t.Fatalf("event count = %d, want 3", n)
+	}
+	assertSmallPayloads(t, a)
+
+	a.write(t, http.MethodPatch, path, `{"fulfilled":false}`, 200)
+	a.exec(t, "ALTER TABLE timeline_events ADD CHECK (event_type <> 'wishlist.fulfilled') NOT VALID")
+	a.write(t, http.MethodPatch, path, `{"fulfilled":true}`, 500)
+	if a.count(t, "SELECT count(*) FROM wishlist_items WHERE fulfilled_at IS NOT NULL") != 0 {
+		t.Fatal("a failed timeline write left the wish fulfilled")
+	}
+}
+
 func assertSmallPayloads(t *testing.T, a *app) {
 	t.Helper()
 	if n := a.count(t, `SELECT count(*) FROM timeline_events

@@ -51,12 +51,12 @@ func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (taskResponse
 
 // CreateInTx creates a plain one-off task in the caller's transaction.
 // An invalid title or notes returns a ValidationError.
-func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, notes string) (pgtype.UUID, error) {
+func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, user auth.User, title, notes string) (pgtype.UUID, error) {
 	title, err := taskText(title, notes)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	row, err := tasksdb.New(tx).CreateTask(ctx, tasksdb.CreateTaskParams{UserID: userID, Title: title, Notes: notes})
+	row, err := tasksdb.New(tx).CreateTask(ctx, tasksdb.CreateTaskParams{UserID: user.ID, Title: title, Notes: notes})
 	return row.ID, err
 }
 
