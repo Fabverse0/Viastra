@@ -4,14 +4,14 @@ package goalimport
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
-	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 const formatName = "viastra-goals/v1"
@@ -31,16 +31,12 @@ const (
 )
 
 const (
-	maxTargetRunes = 30
-	maxUnitRunes   = 50
 	// Goals and milestones together. It bounds how long an import holds the lock.
 	maxEntries = 500
 )
 
 // attributeNames are the attributes of goals and milestones together.
 var attributeNames = []string{"progress", "target", "unit", "due", "celebrate"}
-
-var targetPattern = regexp.MustCompile(`^[0-9]+([.,][0-9]+)*$`)
 
 // An Issue is a problem or a warning. Its code is translated by the frontend.
 type Issue struct {
@@ -79,7 +75,6 @@ const (
 
 // Codes of the warnings about text that is imported differently or not at all.
 const (
-	codeTargetAsManual         = "target_imported_as_manual"
 	codeAreaTextIgnored        = "area_text_ignored"
 	codeMilestoneTextIgnored   = "milestone_text_ignored"
 	codeCodeBlockSkipped       = "code_block_skipped"
@@ -107,6 +102,8 @@ type docGoal struct {
 	title        string
 	progressType string
 	description  string
+	targetValue  pgtype.Numeric
+	unit         string
 	milestones   []docMilestone
 }
 
@@ -361,7 +358,7 @@ func (p *parser) goalBlock(b block) {
 	attrs := p.checkAttributes(lines, "progress", "target", "unit")
 	p.reportLookalike(rest, "progress", "target", "unit")
 
-	targetLine := p.progress(attrs)
+	p.progress(attrs)
 	var description []string
 	for _, line := range rest {
 		if line.code {
@@ -371,27 +368,20 @@ func (p *parser) goalBlock(b block) {
 		description = append(description, line.text)
 	}
 	p.goal.description = strings.Join(trimBlank(description), "\n")
-	if targetLine != "" {
-		p.goal.description = strings.TrimPrefix(p.goal.description+"\n\n"+targetLine, "\n\n")
-	}
 	if !goals.ValidDescription(p.goal.description) {
 		p.problem(b.line, codeInvalidDescription)
 	}
 }
 
-// progress sets the goal's progress type. Automatic target progress does not
-// exist yet, so such a goal becomes manual and keeps its target as the returned
-// last line of the description.
-func (p *parser) progress(attrs map[string]attribute) string {
+func (p *parser) progress(attrs map[string]attribute) {
 	progress, set := attrs["progress"]
 	if set {
 		switch progress.value {
-		case "auto", "manual":
+		case "auto", "manual", "target":
 			p.goal.progressType = progress.value
-		case "target":
 		default:
 			p.problem(progress.line, codeInvalidProgress)
-			return ""
+			return
 		}
 	}
 	target, hasTarget := attrs["target"]
@@ -402,27 +392,23 @@ func (p *parser) progress(attrs map[string]attribute) string {
 				p.problem(extra.line, codeTargetNotAllowed)
 			}
 		}
-		return ""
+		return
 	}
 
-	p.goal.progressType = "manual"
-	p.warn(progress.line, codeTargetAsManual)
 	if !hasTarget {
 		p.problem(progress.line, codeMissingTarget)
-		return ""
-	}
-	if len(target.value) > maxTargetRunes || !targetPattern.MatchString(target.value) {
+	} else if amount, ok := goals.ParseImportTarget(target.value); ok {
+		p.goal.targetValue = amount
+	} else {
 		p.problem(target.line, codeInvalidTarget)
 	}
-	text := "Target: " + target.value
 	if hasUnit {
-		name, ok := request.SingleLine(unit.value, maxUnitRunes)
+		name, ok := goals.CleanImportUnit(unit.value)
 		if !ok {
 			p.problem(unit.line, codeInvalidUnit)
 		}
-		text += " " + name
+		p.goal.unit = name
 	}
-	return text
 }
 
 // flushGoal adds the finished goal, with its milestones, to its area.

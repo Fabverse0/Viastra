@@ -1,6 +1,7 @@
 package goals
 
 import (
+	"encoding/json"
 	"net/url"
 	"strings"
 	"time"
@@ -28,6 +29,8 @@ const (
 	errInvalidType    goalError = "invalid_progress_type"
 	errInvalidManual  goalError = "invalid_manual_progress"
 	errInvalidArchive goalError = "invalid_archived"
+	errInvalidTarget  goalError = "invalid_target_value"
+	errInvalidUnit    goalError = "invalid_unit"
 )
 
 func optionalDate(raw *string) (pgtype.Date, error) {
@@ -38,13 +41,15 @@ func optionalDate(raw *string) (pgtype.Date, error) {
 }
 
 type goalFields struct {
-	AreaID         request.Field[string] `json:"areaId"`
-	Title          request.Field[string] `json:"title"`
-	Description    request.Field[string] `json:"description"`
-	StartDate      request.Field[string] `json:"startDate"`
-	EndDate        request.Field[string] `json:"endDate"`
-	ProgressType   request.Field[string] `json:"progressType"`
-	ManualProgress request.Field[int16]  `json:"manualProgress"`
+	AreaID         request.Field[string]          `json:"areaId"`
+	Title          request.Field[string]          `json:"title"`
+	Description    request.Field[string]          `json:"description"`
+	StartDate      request.Field[string]          `json:"startDate"`
+	EndDate        request.Field[string]          `json:"endDate"`
+	ProgressType   request.Field[string]          `json:"progressType"`
+	ManualProgress request.Field[int16]           `json:"manualProgress"`
+	TargetValue    request.Field[json.RawMessage] `json:"targetValue"`
+	Unit           request.Field[string]          `json:"unit"`
 }
 
 type goalPatch struct {
@@ -55,9 +60,10 @@ type goalPatch struct {
 
 type parsedGoalFields struct {
 	goalFields
-	areaID    pgtype.UUID
-	startDate pgtype.Date
-	endDate   pgtype.Date
+	areaID      pgtype.UUID
+	startDate   pgtype.Date
+	endDate     pgtype.Date
+	targetValue pgtype.Numeric
 }
 
 func (f goalFields) parse() (parsedGoalFields, error) {
@@ -95,13 +101,40 @@ func (f goalFields) parse() (parsedGoalFields, error) {
 	if err := validateRange(parsed.startDate, parsed.endDate); err != nil {
 		return parsedGoalFields{}, err
 	}
-	if f.ProgressType.Set && f.ProgressType.Value != "auto" && f.ProgressType.Value != "manual" {
+	if f.ProgressType.Set && f.ProgressType.Value != "auto" && f.ProgressType.Value != "manual" && f.ProgressType.Value != "target" {
 		return parsedGoalFields{}, errInvalidType
 	}
 	if f.ManualProgress.Value < 0 || f.ManualProgress.Value > 100 {
 		return parsedGoalFields{}, errInvalidManual
 	}
+	if f.TargetValue.Set {
+		var ok bool
+		parsed.targetValue, ok = parseAmount(string(f.TargetValue.Value))
+		if !ok {
+			return parsedGoalFields{}, errInvalidTarget
+		}
+	}
+	parsed.Unit.Value, err = cleanUnit(f.Unit.Value)
+	if err != nil {
+		return parsedGoalFields{}, err
+	}
 	return parsed, nil
+}
+
+func cleanUnit(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	unit, ok := request.SingleLine(raw, maxUnitRunes)
+	if !ok {
+		return "", errInvalidUnit
+	}
+	return unit, nil
+}
+
+// CleanImportUnit validates an explicitly written unit in an import.
+func CleanImportUnit(raw string) (string, bool) {
+	return request.SingleLine(raw, maxUnitRunes)
 }
 
 type milestoneFields struct {

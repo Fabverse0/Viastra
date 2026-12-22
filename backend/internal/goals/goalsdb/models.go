@@ -23,6 +23,20 @@ type Goal struct {
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
 	ArchivedAt     pgtype.Timestamptz
+	TargetValue    pgtype.Numeric
+	Unit           string
+}
+
+type GoalProgressEntry struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	GoalID     pgtype.UUID
+	Value      pgtype.Numeric
+	Note       string
+	EntryDate  pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	ArchivedAt pgtype.Timestamptz
 }
 
 type Milestone struct {

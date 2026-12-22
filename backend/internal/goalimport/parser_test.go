@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/Fabverse0/viastra/backend/internal/goals"
 )
 
 const templatePath = "../../../docs/goals-2027.md"
@@ -60,6 +62,11 @@ func TestParseReportsProblems(t *testing.T) {
 		{"target without value", goal + "- progress: target\n- unit: km\n", []string{"missing_target@3"}},
 		{"target not a number", goal + "- progress: target\n- target: a lot\n", []string{"invalid_target@4"}},
 		{"empty target", goal + "- progress: target\n- target:\n", []string{"invalid_target@4"}},
+		{"ambiguous dot", goal + "- progress: target\n- target: 1.000\n", []string{"invalid_target@4"}},
+		{"ambiguous comma", goal + "- progress: target\n- target: 1,000\n", []string{"invalid_target@4"}},
+		{"mixed separators", goal + "- progress: target\n- target: 1,2.3\n", []string{"invalid_target@4"}},
+		{"zero target", goal + "- progress: target\n- target: 0\n", []string{"invalid_target@4"}},
+		{"exponent target", goal + "- progress: target\n- target: 1e2\n", []string{"invalid_target@4"}},
 		{"empty unit", goal + "- progress: target\n- target: 5\n- unit:\n", []string{"invalid_unit@5"}},
 		{"target on auto", goal + "- target: 5\n- unit: km\n", []string{"target_not_allowed@3", "target_not_allowed@4"}},
 		{"invalid dates", goal + "#### Milestone: M\n- due: 2027-02-30\n#### Milestone: N\n- due: 31-01-2027\n#### Milestone: O\n- due:\n",
@@ -161,11 +168,12 @@ func TestParseDocument(t *testing.T) {
 		t.Fatalf("problems = %+v", doc.problems)
 	}
 	due := "2027-03-31"
+	targetValue, _ := goals.ParseImportTarget("500")
 	want := []docGoal{
 		{
-			title: "Run far", progressType: "manual",
+			title: "Run far", progressType: "target", targetValue: targetValue, unit: "km",
 			description: "Why it matters.  \n\n- a list that belongs to the description\n- note: not an attribute either\n" +
-				"##### Detail\nSee: https://example.com\n\nTarget: 500 km",
+				"##### Detail\nSee: https://example.com",
 			milestones: []docMilestone{{title: "First 5k", dueDate: &due, celebrate: true}, {title: "Second"}},
 		},
 		{title: "Sleep", progressType: "auto", description: "- progress: manual\n- https://example.com"},
@@ -177,7 +185,7 @@ func TestParseDocument(t *testing.T) {
 		t.Errorf("goals = %#v\nwant %#v", doc.areas[0].goals, want)
 	}
 	wantWarnings := []string{
-		"target_imported_as_manual@11", "code_block_skipped@20", "milestone_text_ignored@30",
+		"code_block_skipped@20", "milestone_text_ignored@30",
 		"code_block_skipped@32", "area_text_ignored@36", "attribute_in_description@40",
 	}
 	if got := codes(doc.warnings, bodyLine-1); !slices.Equal(got, wantWarnings) {
@@ -296,7 +304,8 @@ func FuzzParse(f *testing.F) {
 			}
 			for _, goal := range area.goals {
 				if goal.title == "" || utf8.RuneCountInString(goal.description) > 10000 ||
-					(goal.progressType != "auto" && goal.progressType != "manual") {
+					(goal.progressType != "auto" && goal.progressType != "manual" && goal.progressType != "target") ||
+					(goal.progressType == "target" && !goal.targetValue.Valid) {
 					t.Fatalf("goal = %+v", goal)
 				}
 				for _, milestone := range goal.milestones {
@@ -307,6 +316,22 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestParseTargetDecimalSeparators(t *testing.T) {
+	for _, value := range []string{"12.5", "12,5"} {
+		t.Run(value, func(t *testing.T) {
+			doc := parse(header + "## Area: Health\n### Goal: Run\n- progress: target\n- target: " + value + "\n\nDescription")
+			if len(doc.problems) != 0 || len(doc.warnings) != 0 {
+				t.Fatalf("problems: %+v, warnings: %+v", doc.problems, doc.warnings)
+			}
+			goal := doc.areas[0].goals[0]
+			numeric, err := goal.targetValue.MarshalJSON()
+			if err != nil || string(numeric) != "12.50" || goal.unit != "" || goal.description != "Description" {
+				t.Fatalf("unexpected target %s, goal %+v, err %v", numeric, goal, err)
+			}
+		})
+	}
 }
 
 func TestParseSkipsComments(t *testing.T) {

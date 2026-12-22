@@ -20,12 +20,12 @@ Atribut ditulis tepat di bawah heading dalam bentuk `- nama: nilai`. Teks setela
 | Atribut | Dipakai di | Isi |
 | --- | --- | --- |
 | `progress` | Goal | `auto`, `target`, atau `manual` |
-| `target` | Goal bertipe `target` | Angka, misalnya `500` |
-| `unit` | Goal bertipe `target` | Satuan, misalnya `km` |
+| `target` | Wajib untuk goal bertipe `target` | Angka positif dengan maksimal dua angka desimal |
+| `unit` | Opsional untuk goal bertipe `target` | Satuan satu baris, maksimal 50 karakter, misalnya `km` |
 | `due` | Milestone | Tanggal `YYYY-MM-DD` |
 | `celebrate` | Milestone | `true` kalau layak dirayakan |
 
-Tipe `target` baru didukung di Fase 2, tapi sudah boleh ditulis dari sekarang. Untuk sementara goal-nya diimpor sebagai `manual` dengan progres 0, dan targetnya disimpan sebagai baris terakhir deskripsi, misalnya `Target: 500 km`. `progress` boleh tidak ditulis, artinya `auto`.
+Goal bertipe `target` diimpor dengan nilai target dan satuannya. Progres awalnya 0 dan bertambah saat kamu mencatat entri progres. Tulis angka seperti `500`, `12.5`, atau `12,5`, dengan batas `999999999999.99`. Tulis `1000` untuk seribu. Format ambigu seperti `1.000` dan `1,000` menghasilkan kesalahan impor. Jika `progress` tidak diisi, tipenya `auto`.
 
 Aturan penulisan:
 

@@ -26,8 +26,8 @@ SELECT EXISTS (
 );
 
 -- name: CreateGoal :one
-INSERT INTO goals (user_id, area_id, title, description, start_date, end_date, progress_type, manual_progress)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO goals (user_id, area_id, title, description, start_date, end_date, progress_type, manual_progress, target_value, unit)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: UpdateGoal :one
@@ -35,6 +35,7 @@ UPDATE goals
 SET area_id = sqlc.arg(area_id), title = sqlc.arg(title), description = sqlc.arg(description),
     start_date = sqlc.arg(start_date), end_date = sqlc.arg(end_date), status = sqlc.arg(status),
     progress_type = sqlc.arg(progress_type), manual_progress = sqlc.arg(manual_progress),
+    target_value = sqlc.narg(target_value), unit = sqlc.arg(unit),
     completed_at = CASE WHEN sqlc.arg(status) = 'completed'
                         THEN COALESCE(completed_at, statement_timestamp()) END,
     archived_at = CASE WHEN sqlc.arg(archived)::boolean

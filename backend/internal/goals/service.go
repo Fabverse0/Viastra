@@ -4,6 +4,7 @@ package goals
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,11 +22,12 @@ type areaService interface {
 type Service struct {
 	pool       *pgxpool.Pool
 	areas      areaService
+	now        func() time.Time
 	countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)
 }
 
 func NewService(pool *pgxpool.Pool, areas areaService, countTasks func(context.Context, pgx.Tx, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error)) *Service {
-	return &Service{pool: pool, areas: areas, countTasks: countTasks}
+	return &Service{pool: pool, areas: areas, countTasks: countTasks, now: time.Now}
 }
 
 // HasOpenGoals checks whether the area can be archived inside the shared transaction.
@@ -41,18 +43,26 @@ func (s *Service) list(ctx context.Context, params goalsdb.ListGoalsParams) ([]G
 			return err
 		}
 		autoIDs := make([]pgtype.UUID, 0, len(rows))
+		var targetIDs []pgtype.UUID
 		for _, row := range rows {
-			if row.ProgressType == "auto" {
+			switch row.ProgressType {
+			case "auto":
 				autoIDs = append(autoIDs, row.ID)
+			case "target":
+				targetIDs = append(targetIDs, row.ID)
 			}
 		}
 		shares, err := s.loadShares(ctx, tx, params.UserID, autoIDs)
 		if err != nil {
 			return err
 		}
+		targets, err := loadTargets(ctx, goalsdb.New(tx), params.UserID, targetIDs)
+		if err != nil {
+			return err
+		}
 		goals = make([]Goal, 0, len(rows))
 		for _, row := range rows {
-			goals = append(goals, goalFromRow(row, shares[row.ID]))
+			goals = append(goals, goalFromRow(row, shares[row.ID], targets[row.ID]))
 		}
 		return nil
 	})
@@ -85,8 +95,8 @@ func (s *Service) detail(ctx context.Context, userID, id pgtype.UUID) (goalDetai
 		if err != nil {
 			return err
 		}
-		detail.Goal = goalFromRow(row, shares[id])
-		return nil
+		detail.Goal, err = goalWithTargets(ctx, q, row, shares[id])
+		return err
 	})
 	return detail, err
 }
@@ -105,20 +115,27 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input goalFiel
 		return Goal{}, errInvalidDate
 	case !input.ProgressType.Set:
 		return Goal{}, errInvalidType
+	case fields.ProgressType.Value == "target" && !fields.targetValue.Valid:
+		return Goal{}, errInvalidTarget
 	}
-	var row goalsdb.Goal
+	var goal Goal
 	err = s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
 		if err := s.areas.RequireActive(ctx, tx, userID, fields.areaID); err != nil {
 			return err
 		}
-		row, err = goalsdb.New(tx).CreateGoal(ctx, goalsdb.CreateGoalParams{
+		q := goalsdb.New(tx)
+		row, err := q.CreateGoal(ctx, goalsdb.CreateGoalParams{
 			UserID: userID, AreaID: fields.areaID, Title: fields.Title.Value, Description: fields.Description.Value,
 			StartDate: fields.startDate, EndDate: fields.endDate, ProgressType: fields.ProgressType.Value,
-			ManualProgress: fields.ManualProgress.Value,
+			ManualProgress: fields.ManualProgress.Value, TargetValue: fields.targetValue, Unit: fields.Unit.Value,
 		})
+		if err != nil {
+			return err
+		}
+		goal, err = goalWithTargets(ctx, q, row, nil)
 		return err
 	})
-	return goalFromRow(row, nil), err
+	return goal, err
 }
 
 func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalPatch) (Goal, error) {
@@ -137,6 +154,9 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 			return err
 		}
 		change := goalUpdate(current, fields, input)
+		if change.ProgressType == "target" && !change.TargetValue.Valid {
+			return errInvalidTarget
+		}
 		if err := validateRange(change.StartDate, change.EndDate); err != nil {
 			return err
 		}
@@ -159,7 +179,10 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input goalP
 			}
 			shares = byGoal[id]
 		}
-		goal = goalFromRow(row, shares)
+		goal, err = goalWithTargets(ctx, q, row, shares)
+		if err != nil {
+			return err
+		}
 		wasCompleted, completed := current.Status == "completed", row.Status == "completed"
 		if wasCompleted != completed {
 			kind := timeline.GoalReopened
@@ -180,7 +203,12 @@ func goalUpdate(current goalsdb.Goal, fields parsedGoalFields, input goalPatch) 
 		StartDate: current.StartDate, EndDate: current.EndDate, Status: input.Status.Or(current.Status),
 		ProgressType:   fields.ProgressType.Or(current.ProgressType),
 		ManualProgress: fields.ManualProgress.Or(current.ManualProgress),
+		TargetValue:    current.TargetValue,
+		Unit:           fields.Unit.Or(current.Unit),
 		Archived:       input.Archived.Or(current.ArchivedAt.Valid),
+	}
+	if fields.targetValue.Valid {
+		update.TargetValue = fields.targetValue
 	}
 	if fields.areaID.Valid {
 		update.AreaID = fields.areaID
@@ -195,9 +223,36 @@ func goalUpdate(current goalsdb.Goal, fields parsedGoalFields, input goalPatch) 
 }
 
 func (s *Service) readSnapshot(ctx context.Context, read func(pgx.Tx) error) error {
-	// Goal progress must use milestone and task data from the same snapshot.
+	// Goal progress must use milestones, tasks and entries from the same snapshot.
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	return pgx.BeginTxFunc(ctx, s.pool, opts, read)
+}
+
+func goalWithTargets(ctx context.Context, q *goalsdb.Queries, row goalsdb.Goal, shares []int) (Goal, error) {
+	var target goalsdb.TargetProgressRow
+	if row.ProgressType == "target" {
+		targets, err := loadTargets(ctx, q, row.UserID, []pgtype.UUID{row.ID})
+		if err != nil {
+			return Goal{}, err
+		}
+		target = targets[row.ID]
+	}
+	return goalFromRow(row, shares, target), nil
+}
+
+func loadTargets(ctx context.Context, q *goalsdb.Queries, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]goalsdb.TargetProgressRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.TargetProgress(ctx, goalsdb.TargetProgressParams{UserID: userID, GoalIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	targets := make(map[pgtype.UUID]goalsdb.TargetProgressRow, len(rows))
+	for _, row := range rows {
+		targets[row.GoalID] = row
+	}
+	return targets, nil
 }
 
 func getGoal(ctx context.Context, q *goalsdb.Queries, userID, id pgtype.UUID) (goalsdb.Goal, error) {
