@@ -12,9 +12,9 @@ import (
 )
 
 const createGoal = `-- name: CreateGoal :one
-INSERT INTO goals (user_id, area_id, title, description, start_date, end_date, progress_type, manual_progress)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at
+INSERT INTO goals (user_id, area_id, title, description, start_date, end_date, progress_type, manual_progress, target_value, unit)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at, target_value, unit
 `
 
 type CreateGoalParams struct {
@@ -26,6 +26,8 @@ type CreateGoalParams struct {
 	EndDate        pgtype.Date
 	ProgressType   string
 	ManualProgress int16
+	TargetValue    pgtype.Numeric
+	Unit           string
 }
 
 func (q *Queries) CreateGoal(ctx context.Context, arg CreateGoalParams) (Goal, error) {
@@ -38,6 +40,8 @@ func (q *Queries) CreateGoal(ctx context.Context, arg CreateGoalParams) (Goal, e
 		arg.EndDate,
 		arg.ProgressType,
 		arg.ManualProgress,
+		arg.TargetValue,
+		arg.Unit,
 	)
 	var i Goal
 	err := row.Scan(
@@ -55,12 +59,14 @@ func (q *Queries) CreateGoal(ctx context.Context, arg CreateGoalParams) (Goal, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.TargetValue,
+		&i.Unit,
 	)
 	return i, err
 }
 
 const getGoal = `-- name: GetGoal :one
-SELECT id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at FROM goals WHERE user_id = $1 AND id = $2
+SELECT id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at, target_value, unit FROM goals WHERE user_id = $1 AND id = $2
 `
 
 type GetGoalParams struct {
@@ -86,6 +92,8 @@ func (q *Queries) GetGoal(ctx context.Context, arg GetGoalParams) (Goal, error) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.TargetValue,
+		&i.Unit,
 	)
 	return i, err
 }
@@ -142,7 +150,7 @@ func (q *Queries) HasOpenGoals(ctx context.Context, arg HasOpenGoalsParams) (boo
 }
 
 const listGoals = `-- name: ListGoals :many
-SELECT id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at FROM goals
+SELECT id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at, target_value, unit FROM goals
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
   AND ($3::uuid IS NULL OR area_id = $3)
@@ -186,6 +194,8 @@ func (q *Queries) ListGoals(ctx context.Context, arg ListGoalsParams) ([]Goal, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.TargetValue,
+			&i.Unit,
 		); err != nil {
 			return nil, err
 		}
@@ -202,13 +212,14 @@ UPDATE goals
 SET area_id = $1, title = $2, description = $3,
     start_date = $4, end_date = $5, status = $6,
     progress_type = $7, manual_progress = $8,
+    target_value = $9, unit = $10,
     completed_at = CASE WHEN $6 = 'completed'
                         THEN COALESCE(completed_at, statement_timestamp()) END,
-    archived_at = CASE WHEN $9::boolean
+    archived_at = CASE WHEN $11::boolean
                        THEN COALESCE(archived_at, statement_timestamp()) END,
     updated_at = statement_timestamp()
-WHERE user_id = $10 AND id = $11
-RETURNING id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at
+WHERE user_id = $12 AND id = $13
+RETURNING id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at, target_value, unit
 `
 
 type UpdateGoalParams struct {
@@ -220,6 +231,8 @@ type UpdateGoalParams struct {
 	Status         string
 	ProgressType   string
 	ManualProgress int16
+	TargetValue    pgtype.Numeric
+	Unit           string
 	Archived       bool
 	UserID         pgtype.UUID
 	ID             pgtype.UUID
@@ -235,6 +248,8 @@ func (q *Queries) UpdateGoal(ctx context.Context, arg UpdateGoalParams) (Goal, e
 		arg.Status,
 		arg.ProgressType,
 		arg.ManualProgress,
+		arg.TargetValue,
+		arg.Unit,
 		arg.Archived,
 		arg.UserID,
 		arg.ID,
@@ -255,6 +270,8 @@ func (q *Queries) UpdateGoal(ctx context.Context, arg UpdateGoalParams) (Goal, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.TargetValue,
+		&i.Unit,
 	)
 	return i, err
 }
