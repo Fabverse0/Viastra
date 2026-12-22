@@ -258,10 +258,13 @@ func link(kind, id string) string { return "[[" + kind + ":" + id + "|label]]" }
 
 func body(text string) map[string]any { return map[string]any{"body": text} }
 
-func TestEveryType(t *testing.T) {
-	p := newApp(t).signIn(t, "owner")
+type target struct{ kind, id, want string }
+
+// addTargets adds one item of every type.
+func (p *person) addTargets(t *testing.T) []target {
+	t.Helper()
 	goal := p.addGoal(t, "Goal")
-	targets := []struct{ kind, id, want string }{
+	return []target{
 		{"wishlist_item", p.query(t, "INSERT INTO wishlist_items (user_id, title) VALUES ($1, 'Wish') RETURNING id::text", p.id), "wishlist_item Wish"},
 		{"note", p.addNote(t, "Note", ""), "note Note"},
 		{"goal", goal, "goal Goal"},
@@ -272,6 +275,12 @@ func TestEveryType(t *testing.T) {
 		{"daily_log", p.save(t, http.MethodPatch, "/api/daily-logs/2026-12-20", map[string]any{"note": "x"}), "daily_log 2026-12-20"},
 		{"review", p.save(t, http.MethodPatch, "/api/reviews/weekly/2026-12-14", map[string]any{"content": "x"}), "review weekly 2026-12-14"},
 	}
+}
+
+func TestEveryType(t *testing.T) {
+	p := newApp(t).signIn(t, "owner")
+	targets := p.addTargets(t)
+	goal := targets[2].id
 	var text string
 	var want []string
 	for _, target := range targets {
@@ -341,6 +350,26 @@ func TestArchiveAndRestore(t *testing.T) {
 	p.wantLinks(t, "note", note, "goal Goal", "milestone Step")
 }
 
+// Each type tells by itself that an item is archived.
+func TestArchivedTargets(t *testing.T) {
+	p := newApp(t).signIn(t, "owner")
+	tables := map[string]string{
+		"wishlist_item": "wishlist_items", "note": "notes", "goal": "goals", "milestone": "milestones",
+		"task": "tasks", "achievement": "achievements", "vision_item": "vision_items",
+	}
+	for _, target := range p.addTargets(t) {
+		table, ok := tables[target.kind]
+		if !ok {
+			continue // Daily logs and reviews are never archived.
+		}
+		note := p.addNote(t, "Source", link(target.kind, target.id))
+		p.exec(t, "UPDATE "+table+" SET archived_at = now() WHERE id = $1", target.id)
+		p.wantLinks(t, "note", note, target.want+" (archived)")
+		p.exec(t, "UPDATE "+table+" SET archived_at = NULL WHERE id = $1", target.id)
+		p.wantLinks(t, "note", note, target.want)
+	}
+}
+
 func TestWithdrawnAchievement(t *testing.T) {
 	p := newApp(t).signIn(t, "owner")
 	goal := p.addGoal(t, "Goal")
@@ -387,6 +416,33 @@ func TestOtherUsers(t *testing.T) {
 	other.wantLinks(t, "note", hidden, "goal Theirs")
 	p.wantBacklinks(t, "goal", goal)
 	wantError(t, p.send(t, http.MethodGet, "/api/links/note/"+hidden, nil), http.StatusNotFound, "not_found")
+}
+
+// Every lookup keeps users apart by itself, so each is tried with someone else's item.
+func TestOtherUsersItemsOfEveryType(t *testing.T) {
+	a := newApp(t)
+	p, other := a.signIn(t, "owner"), a.signIn(t, "other")
+	for _, theirs := range other.addTargets(t) {
+		note := p.addNote(t, "Note", link(theirs.kind, theirs.id))
+		p.wantLinks(t, "note", note)
+		wantError(t, p.send(t, http.MethodGet, "/api/links/"+theirs.kind+"/"+theirs.id, nil), http.StatusNotFound, "not_found")
+		other.wantBacklinks(t, theirs.kind, theirs.id)
+	}
+}
+
+// Rows of someone else are not even read. Otherwise enough of them would take the
+// place of the user's own.
+func TestOtherUsersRows(t *testing.T) {
+	a := newApp(t)
+	p, other := a.signIn(t, "owner"), a.signIn(t, "other")
+	goal := p.addGoal(t, "Goal")
+	source, unlinked := p.addNote(t, "Note", link("goal", goal)), p.addNote(t, "Unlinked", "")
+	a.exec(t, `INSERT INTO links (user_id, source_type, source_id, target_type, target_id, position)
+		SELECT $1, 'note', uuidv7(), 'goal', $2, 1 FROM generate_series(1, 101)`, other.id, goal)
+	p.wantBacklinks(t, "goal", goal, "note Note")
+	p.wantLinks(t, "note", source, "goal Goal")
+	a.exec(t, "INSERT INTO links (user_id, source_type, source_id, target_type, target_id, position) VALUES ($1, 'note', $2, 'goal', $3, 1)", other.id, unlinked, goal)
+	p.wantLinks(t, "note", unlinked)
 }
 
 func TestLinksBeforeTheirTarget(t *testing.T) {
@@ -453,6 +509,7 @@ func TestDailyLogsAndReviews(t *testing.T) {
 	p.wantLinks(t, "daily_log", log, "goal Two")
 
 	review := p.save(t, http.MethodPatch, reviewPath, map[string]any{"content": link("goal", two), "nextFocus": link("goal", one)})
+	p.wantLinks(t, "review", review, "goal Two")
 	p.save(t, http.MethodPatch, reviewPath, map[string]any{"completed": true})
 	p.wantLinks(t, "review", review, "goal Two")
 	p.wantBacklinks(t, "goal", two, "review weekly 2026-12-14", "daily_log 2026-12-20")
@@ -485,7 +542,10 @@ func TestFailedSave(t *testing.T) {
 	}
 	wantError(t, p.send(t, http.MethodPatch, "/api/daily-logs/2026-12-20", map[string]any{"note": link("goal", missingID)}),
 		http.StatusInternalServerError, "internal")
-	if got := p.query(t, "SELECT string_agg(title || ' ' || body, ',') || (SELECT count(*) FROM daily_logs) FROM notes"); got != "Note old0" {
+	wantError(t, p.send(t, http.MethodPatch, "/api/reviews/weekly/2026-12-14", map[string]any{"content": link("goal", missingID)}),
+		http.StatusInternalServerError, "internal")
+	if got := p.query(t, `SELECT string_agg(title || ' ' || body, ',') || (SELECT count(*) FROM daily_logs) || (SELECT count(*) FROM reviews)
+		FROM notes`); got != "Note old00" {
 		t.Errorf("stored = %q", got)
 	}
 	if strings.Contains(p.logs.String(), missingID) {
@@ -500,12 +560,13 @@ func TestConcurrentSaves(t *testing.T) {
 		goalIDs[i] = p.addGoal(t, fmt.Sprint(i))
 	}
 	note := p.addNote(t, "Note", "")
-	const day = "/api/daily-logs/2026-12-20"
+	const day, week = "/api/daily-logs/2026-12-20", "/api/reviews/weekly/2026-12-14"
 	var wg sync.WaitGroup
 	for i, goal := range goalIDs {
 		for path, fields := range map[string]map[string]any{
 			"/api/notes/" + note: body(link("goal", goal) + link("goal", goalIDs[0])),
 			day:                  {[]string{"note", "gratitude"}[i%2]: link("goal", goal)},
+			week:                 {"content": link("goal", goal)},
 		} {
 			wg.Go(func() {
 				if rec := p.send(t, http.MethodPatch, path, fields); rec.Code != http.StatusOK {
@@ -519,6 +580,7 @@ func TestConcurrentSaves(t *testing.T) {
 	for kind, query := range map[string]string{
 		"note":      "SELECT id || ' ' || body FROM notes",
 		"daily_log": "SELECT id || ' ' || note || gratitude FROM daily_logs",
+		"review":    "SELECT id || ' ' || content FROM reviews",
 	} {
 		id, text, _ := strings.Cut(p.query(t, query), " ")
 		var want []string
