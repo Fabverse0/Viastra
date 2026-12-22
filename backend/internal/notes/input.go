@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -23,7 +22,6 @@ const (
 	maxTitleRunes       = 200
 	maxBodyBytes        = 200 * 1024
 	maxFrontmatterBytes = 16 * 1024
-	maxQueryRunes       = 200
 	defaultLimit        = 30
 	maxLimit            = 100
 )
@@ -167,14 +165,8 @@ type listQuery struct {
 }
 
 func parseListQuery(values url.Values) (listQuery, error) {
-	query := listQuery{archived: values.Get("archived") == "true", limit: defaultLimit, after: firstPage()}
+	query := listQuery{search: strings.TrimSpace(values.Get("q")), archived: values.Get("archived") == "true", limit: defaultLimit, after: firstPage()}
 
-	if search := strings.TrimSpace(values.Get("q")); search != "" {
-		if !utf8.ValidString(search) || hasNUL(search) || utf8.RuneCountInString(search) > maxQueryRunes {
-			return listQuery{}, errInvalidQuery
-		}
-		query.search = search
-	}
 	if raw := values.Get("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 || limit > maxLimit {
