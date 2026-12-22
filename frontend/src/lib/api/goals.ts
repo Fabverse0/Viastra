@@ -1,9 +1,9 @@
 import { pathSegment, request, type ApiOptions } from './client';
 
 export type GoalStatus = 'active' | 'paused' | 'completed' | 'cancelled';
-export type ProgressType = 'auto' | 'manual';
+export type ProgressType = 'auto' | 'manual' | 'target';
 
-export type CreateGoalInput = {
+type GoalFields = {
 	areaId: string;
 	title: string;
 	description?: string;
@@ -11,20 +11,42 @@ export type CreateGoalInput = {
 	endDate: string;
 	progressType: ProgressType;
 	manualProgress?: number;
+	targetValue?: number;
+	unit?: string;
 };
 
-export type PatchGoalInput = Partial<CreateGoalInput> & {
+export type CreateGoalInput = GoalFields &
+	({ progressType: 'target'; targetValue: number } | { progressType: 'auto' | 'manual' });
+
+export type PatchGoalInput = Partial<GoalFields> & {
 	status?: GoalStatus;
 	archived?: boolean;
 };
 
-export type Goal = Required<CreateGoalInput> & {
+export type Goal = Omit<Required<GoalFields>, 'targetValue'> & {
 	id: string;
 	status: GoalStatus;
 	progress: number | null;
+	targetValue: number | null;
+	currentValue: number | null;
 	completedAt: string | null;
 	archivedAt: string | null;
 };
+
+export type CreateGoalEntryInput = { value: number; note?: string; date?: string };
+
+export type PatchGoalEntryInput = Partial<CreateGoalEntryInput> & { archived?: boolean };
+
+export type GoalEntry = Required<CreateGoalEntryInput> & {
+	id: string;
+	goalId: string;
+	createdAt: string;
+	updatedAt: string;
+	archivedAt: string | null;
+};
+
+export type GoalEntryPage = { entries: GoalEntry[]; nextCursor: string | null };
+export type GoalEntryFilters = { archived?: boolean; limit?: number; cursor?: string };
 
 export type CreateMilestoneInput = {
 	title: string;
@@ -63,6 +85,30 @@ export function createGoal(body: CreateGoalInput, options?: ApiOptions) {
 
 export async function patchGoal(id: string, body: PatchGoalInput, options?: ApiOptions) {
 	return request<Goal>(`/goals/${pathSegment(id)}`, { ...options, method: 'PATCH', body });
+}
+
+export function listGoalEntries(
+	goalId: string,
+	query: GoalEntryFilters = {},
+	options?: ApiOptions
+) {
+	return request<GoalEntryPage>(`/goals/${pathSegment(goalId)}/entries`, { ...options, query });
+}
+
+export function createGoalEntry(goalId: string, body: CreateGoalEntryInput, options?: ApiOptions) {
+	return request<GoalEntry>(`/goals/${pathSegment(goalId)}/entries`, {
+		...options,
+		method: 'POST',
+		body
+	});
+}
+
+export function patchGoalEntry(id: string, body: PatchGoalEntryInput, options?: ApiOptions) {
+	return request<GoalEntry>(`/goal-entries/${pathSegment(id)}`, {
+		...options,
+		method: 'PATCH',
+		body
+	});
 }
 
 export async function createMilestone(
