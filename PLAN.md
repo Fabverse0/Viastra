@@ -230,6 +230,7 @@ viastra/
 │   │   ├── timeline/
 │   │   ├── reviews/
 │   │   ├── notifications/
+│   │   ├── search/
 │   │   ├── achievements/        (Fase 3)
 │   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
 │   │   ├── mcp/                 (Fase 4)
@@ -425,3 +426,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-22 | Review mingguan dan bulanan mengikuti batas hari pengguna. Ringkasan dihitung saat dibaca, dan fokus berlaku dari review periode tepat sebelumnya. Lihat ADR 0006. |
 | 2026-12-22 | Pengguna bisa mengubah zona waktu dan bahasa. Pengaturan notifikasi bawaan: jam tenang 22.00 sampai 06.00, check-in 21.00, rangkuman pagi 06.30, Telegram dan Web Push mati. Pengiriman notifikasi belum dibuat. Lihat ADR 0008. |
 | 2026-12-22 | Skor konsistensi adalah kemunculan tugas berulang yang selesai dibagi yang terjadwal, bawaannya 7 hari terakhir. Yang dilewati tidak dihitung, dan hari ini baru dihitung setelah selesai. Skor dihitung saat dibaca dan ikut tampil di review. Lihat ADR 0007. |
+| 2026-12-23 | Pencarian semua data lewat `GET /api/search`. Setiap modul mencari di tabelnya sendiri, kata terakhir cocok sebagai awalan, dan data yang diarsipkan tidak ikut. Vektor pencarian disimpan di log harian, tugas, dan review seperti pada catatan, dengan indeks GIN di log harian. Lihat ADR 0009. |
