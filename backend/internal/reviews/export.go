@@ -32,7 +32,7 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 	if err := out.Table("reviews"); err != nil {
 		return err
 	}
-	for row, err := range archive.Pages(func(last reviewsdb.Review) ([]reviewsdb.Review, error) {
+	for row, err := range archive.Pages(func(last reviewsdb.ExportReviewsRow) ([]reviewsdb.ExportReviewsRow, error) {
 		return q.ExportReviews(ctx, reviewsdb.ExportReviewsParams{
 			UserID: userID, AfterKind: last.Kind, AfterStart: last.PeriodStart, MaxRows: archive.PageSize,
 		})

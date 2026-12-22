@@ -34,7 +34,7 @@ func emptyLog(date time.Time) Log {
 	return Log{Date: date.Format(time.DateOnly), MoodTags: []string{}}
 }
 
-func fromRow(row dailylogdb.DailyLog) Log {
+func fromRow(row dailylogdb.GetLogRow) Log {
 	log := emptyLog(row.LogDate.Time)
 	if row.Mood.Valid {
 		log.Mood = &row.Mood.Int16
@@ -91,7 +91,7 @@ func (s *Service) List(ctx context.Context, userID pgtype.UUID, from, to time.Ti
 	}
 	logs := make([]Log, 0, len(rows))
 	for _, row := range rows {
-		logs = append(logs, fromRow(row))
+		logs = append(logs, fromRow(dailylogdb.GetLogRow(row)))
 	}
 	return logs, nil
 }
@@ -110,7 +110,7 @@ func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, inp
 	}
 	params.UserID = user.ID
 	params.LogDate = pgDate(date)
-	var row dailylogdb.DailyLog
+	var row dailylogdb.UpsertLogRow
 	if params.SetMood {
 		row, err = s.upsertMood(ctx, params)
 	} else {
@@ -119,11 +119,11 @@ func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, inp
 	if err != nil {
 		return Log{}, err
 	}
-	return fromRow(row), nil
+	return fromRow(dailylogdb.GetLogRow(row)), nil
 }
 
-func (s *Service) upsertMood(ctx context.Context, params dailylogdb.UpsertLogParams) (dailylogdb.DailyLog, error) {
-	var row dailylogdb.DailyLog
+func (s *Service) upsertMood(ctx context.Context, params dailylogdb.UpsertLogParams) (dailylogdb.UpsertLogRow, error) {
+	var row dailylogdb.UpsertLogRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
 		// Serialize mood changes even before this day's row exists.

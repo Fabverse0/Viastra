@@ -12,7 +12,8 @@ import (
 )
 
 const exportLogs = `-- name: ExportLogs :many
-SELECT id, user_id, log_date, mood, mood_tags, note, gratitude, created_at, updated_at FROM daily_logs
+SELECT id, user_id, log_date, mood, mood_tags, note, gratitude, created_at, updated_at
+FROM daily_logs
 WHERE user_id = $1
   AND log_date > COALESCE($2::date, '-infinity')
 ORDER BY log_date
@@ -25,16 +26,28 @@ type ExportLogsParams struct {
 	MaxRows   int32
 }
 
+type ExportLogsRow struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	LogDate   pgtype.Date
+	Mood      pgtype.Int2
+	MoodTags  []string
+	Note      string
+	Gratitude string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 // One page. after_date is the last row of the previous page, or null.
-func (q *Queries) ExportLogs(ctx context.Context, arg ExportLogsParams) ([]DailyLog, error) {
+func (q *Queries) ExportLogs(ctx context.Context, arg ExportLogsParams) ([]ExportLogsRow, error) {
 	rows, err := q.db.Query(ctx, exportLogs, arg.UserID, arg.AfterDate, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DailyLog
+	var items []ExportLogsRow
 	for rows.Next() {
-		var i DailyLog
+		var i ExportLogsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

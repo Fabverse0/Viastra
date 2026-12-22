@@ -154,7 +154,7 @@ FROM notes
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
   AND (updated_at, id) < ($3::timestamptz, $4::uuid)
-  AND search @@ websearch_to_tsquery('simple', $5::text)
+  AND search @@ $5::text::tsquery
 ORDER BY updated_at DESC, id DESC
 LIMIT $6::integer
 `

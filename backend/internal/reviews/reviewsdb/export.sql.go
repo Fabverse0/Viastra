@@ -12,7 +12,8 @@ import (
 )
 
 const exportReviews = `-- name: ExportReviews :many
-SELECT id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at FROM reviews
+SELECT id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at
+FROM reviews
 WHERE user_id = $1
   AND (kind, period_start) > (
     $2::text,
@@ -29,8 +30,20 @@ type ExportReviewsParams struct {
 	MaxRows    int32
 }
 
+type ExportReviewsRow struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Kind        string
+	PeriodStart pgtype.Date
+	Content     string
+	NextFocus   string
+	CompletedAt pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 // One page. The arguments are the last row of the previous page. Both start empty.
-func (q *Queries) ExportReviews(ctx context.Context, arg ExportReviewsParams) ([]Review, error) {
+func (q *Queries) ExportReviews(ctx context.Context, arg ExportReviewsParams) ([]ExportReviewsRow, error) {
 	rows, err := q.db.Query(ctx, exportReviews,
 		arg.UserID,
 		arg.AfterKind,
@@ -41,9 +54,9 @@ func (q *Queries) ExportReviews(ctx context.Context, arg ExportReviewsParams) ([
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Review
+	var items []ExportReviewsRow
 	for rows.Next() {
-		var i Review
+		var i ExportReviewsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

@@ -1,5 +1,6 @@
 -- name: ListTasks :many
-SELECT *
+SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
 FROM tasks
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
@@ -11,12 +12,15 @@ ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: GetTask :one
-SELECT * FROM tasks WHERE user_id = $1 AND id = $2;
+SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+FROM tasks WHERE user_id = $1 AND id = $2;
 
 -- name: CreateTask :one
 INSERT INTO tasks (user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING *;
+RETURNING id, user_id, area_id, milestone_id, title, notes, due_date,
+          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at;
 
 -- name: UpdateTask :one
 UPDATE tasks
@@ -28,10 +32,12 @@ SET area_id = sqlc.narg(area_id), milestone_id = sqlc.narg(milestone_id),
                        THEN COALESCE(archived_at, statement_timestamp()) END,
     updated_at = statement_timestamp()
 WHERE user_id = sqlc.arg(user_id) AND id = sqlc.arg(id)
-RETURNING *;
+RETURNING id, user_id, area_id, milestone_id, title, notes, due_date,
+          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at;
 
 -- name: ListDayTasks :many
-SELECT t.*
+SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date,
+       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
 FROM tasks t
 WHERE t.user_id = sqlc.arg(user_id)
   AND (

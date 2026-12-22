@@ -171,7 +171,7 @@ func applyNullable[T, V any](field request.Nullable[T], dst *V, parse func(*T) (
 	return nil
 }
 
-func (in taskFields) apply(row tasksdb.Task, now time.Time) (tasksdb.Task, error) {
+func (in taskFields) apply(row taskRow, now time.Time) (taskRow, error) {
 	var err error
 	row.Notes = in.Notes.Or(row.Notes)
 	row.Title, err = taskText(in.Title.Or(row.Title), row.Notes)

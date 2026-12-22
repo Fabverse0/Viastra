@@ -74,7 +74,9 @@ func (q *Queries) ExportOccurrences(ctx context.Context, userID pgtype.UUID) ([]
 }
 
 const exportTasks = `-- name: ExportTasks :many
-SELECT id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at FROM tasks
+SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+FROM tasks
 WHERE user_id = $1
   AND CASE WHEN archived_at IS NOT NULL THEN 'archived'
            WHEN recurrence_rule IS NOT NULL THEN 'recurring'
@@ -92,8 +94,24 @@ type ExportTasksParams struct {
 	MaxRows int32
 }
 
+type ExportTasksRow struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	AreaID          pgtype.UUID
+	MilestoneID     pgtype.UUID
+	Title           string
+	Notes           string
+	DueDate         pgtype.Date
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	CompletedAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ArchivedAt      pgtype.Timestamptz
+}
+
 // One page of one list. after_id is the last row of the previous page, or null.
-func (q *Queries) ExportTasks(ctx context.Context, arg ExportTasksParams) ([]Task, error) {
+func (q *Queries) ExportTasks(ctx context.Context, arg ExportTasksParams) ([]ExportTasksRow, error) {
 	rows, err := q.db.Query(ctx, exportTasks,
 		arg.UserID,
 		arg.List,
@@ -104,9 +122,9 @@ func (q *Queries) ExportTasks(ctx context.Context, arg ExportTasksParams) ([]Tas
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Task
+	var items []ExportTasksRow
 	for rows.Next() {
-		var i Task
+		var i ExportTasksRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
