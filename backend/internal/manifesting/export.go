@@ -16,7 +16,7 @@ type exportedAffirmation struct {
 	ID          pgtype.UUID        `json:"id"`
 	UserID      pgtype.UUID        `json:"-"`
 	Content     string             `json:"content"`
-	ActiveSince pgtype.Timestamptz `json:"activeSince"`
+	LastShownAt pgtype.Timestamptz `json:"lastShownAt"`
 	CreatedAt   pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt   pgtype.Timestamptz `json:"updatedAt"`
 	ArchivedAt  pgtype.Timestamptz `json:"archivedAt"`

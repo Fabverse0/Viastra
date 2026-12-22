@@ -3,6 +3,7 @@ package manifesting_test
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -131,6 +132,67 @@ func TestTodaysAffirmationStaysWhileOthersChange(t *testing.T) {
 	}
 }
 
+// Adding affirmations now and then must not make the older ones wait much longer
+// than one round.
+func TestNewAffirmationsDoNotDelayOlderOnes(t *testing.T) {
+	a := newApp(t)
+	p := a.signIn(t, "owner")
+	a.now = at(t, "2027-01-01 12:00:00")
+	added := 0
+	add := func() {
+		p.affirm(t, strconv.Itoa(added))
+		added++
+	}
+	for range 3 {
+		add()
+	}
+	waiting := map[string]int{}
+	for day := range 90 {
+		a.now = a.now.AddDate(0, 0, 1)
+		for i := range added {
+			waiting[strconv.Itoa(i)]++
+		}
+		waiting[p.today(t)] = 0
+		for content, days := range waiting {
+			if days >= added {
+				t.Fatalf("day %d: affirmation %s did not show for %d days, with %d affirmations", day, content, days, added)
+			}
+		}
+		if day%5 == 0 {
+			a.now = a.now.Add(time.Second)
+			add()
+		}
+	}
+}
+
+func TestAffirmationFollowsTheUsersTimeZone(t *testing.T) {
+	a := newApp(t)
+	p := a.signIn(t, "owner")
+	if _, err := a.db.Exec(t.Context(), "UPDATE users SET time_zone = 'America/New_York'"); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.now = time.Date(2027, 3, 1, 12, 0, 0, 0, loc)
+	p.affirm(t, "A")
+	p.affirm(t, "B")
+	for _, tc := range []struct {
+		at         time.Time
+		date, want string
+	}{
+		{time.Date(2027, 3, 1, 13, 0, 0, 0, loc), "2027-03-01", "A"},
+		{time.Date(2027, 3, 2, 2, 59, 59, 0, loc), "2027-03-01", "A"},
+		{time.Date(2027, 3, 2, 3, 0, 0, 0, loc), "2027-03-02", "B"},
+	} {
+		a.now = tc.at
+		if daily := p.daily(t); daily.Date != tc.date || daily.Affirmation == nil || daily.Affirmation.Content != tc.want {
+			t.Fatalf("%s: %+v, want %s on %s", tc.at, daily, tc.want, tc.date)
+		}
+	}
+}
+
 func TestArchivingTodaysAffirmation(t *testing.T) {
 	a := newApp(t)
 	p := a.signIn(t, "owner")
@@ -153,13 +215,14 @@ func TestArchivingTodaysAffirmation(t *testing.T) {
 	a.now = at(t, "2027-03-02 12:00:00")
 	first := p.today(t)
 	p.patch(t, paths[first], `{"archived":true}`)
+	a.now = a.now.Add(time.Second)
 	second := p.today(t)
 	if second == first {
 		t.Fatal("an archived affirmation is still shown")
 	}
 	p.patch(t, paths[first], `{"archived":false}`)
-	if got := p.today(t); got != first {
-		t.Fatalf("after an undo: %s, want %s", got, first)
+	if got := p.today(t); got != second {
+		t.Fatalf("restoring the first one changed the day again: %s, want %s", got, second)
 	}
 	p.patch(t, paths[first], `{"archived":true}`)
 	p.patch(t, paths[second], `{"archived":true}`)

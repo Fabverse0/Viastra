@@ -12,7 +12,7 @@ type Affirmation struct {
 	ID          pgtype.UUID
 	UserID      pgtype.UUID
 	Content     string
-	ActiveSince pgtype.Timestamptz
+	LastShownAt pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	ArchivedAt  pgtype.Timestamptz

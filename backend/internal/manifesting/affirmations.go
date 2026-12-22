@@ -2,13 +2,16 @@ package manifesting
 
 import (
 	"context"
-	"slices"
+	"errors"
+	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting/manifestingdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 )
 
 type Affirmation struct {
@@ -32,51 +35,34 @@ func affirmationFromRow(row manifestingdb.Affirmation) Affirmation {
 	}
 }
 
+// todaysAffirmation remembers what it shows, so that the same one stays until the
+// next day and every affirmation gets its turn, however many are added meanwhile.
 func (s *Service) todaysAffirmation(ctx context.Context, user auth.User) (DailyAffirmation, error) {
-	date, start, err := s.today(user)
+	loc, err := time.LoadLocation(user.TimeZone)
 	if err != nil {
-		return DailyAffirmation{}, err
+		return DailyAffirmation{}, fmt.Errorf("load time zone: %w", err)
 	}
-	rows, err := s.queries.ListRotation(ctx, manifestingdb.ListRotationParams{UserID: user.ID, DayStart: pgTime(start)})
-	if err != nil {
-		return DailyAffirmation{}, err
-	}
+	now := s.now()
+	date := day.Of(now, loc)
+	start, _ := day.Range(date, loc)
 	daily := DailyAffirmation{Date: date.Format(time.DateOnly)}
-	if row, ok := pickAffirmation(rows, date, start); ok {
-		affirmation := affirmationFromRow(row)
-		daily.Affirmation = &affirmation
+	row, err := s.queries.GetTodaysAffirmation(ctx, manifestingdb.GetTodaysAffirmationParams{UserID: user.ID, DayStart: pgTime(start)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return daily, nil
 	}
+	if err != nil {
+		return DailyAffirmation{}, err
+	}
+	if !row.LastShownAt.Valid || row.LastShownAt.Time.Before(start) {
+		if err := s.queries.MarkAffirmationShown(ctx, manifestingdb.MarkAffirmationShownParams{
+			UserID: user.ID, ID: row.ID, Now: pgTime(now),
+		}); err != nil {
+			return DailyAffirmation{}, err
+		}
+	}
+	affirmation := affirmationFromRow(row)
+	daily.Affirmation = &affirmation
 	return daily, nil
-}
-
-// pickAffirmation gives each affirmation its turn by the number of the day, so
-// nothing has to be stored. Only those from before today take part, archived today
-// or not: adding, archiving or restoring another one keeps today's choice. rows are
-// ordered by ID, and date is the user's day, which began at start.
-func pickAffirmation(rows []manifestingdb.Affirmation, date, start time.Time) (manifestingdb.Affirmation, bool) {
-	var rotation, added []manifestingdb.Affirmation
-	for _, row := range rows {
-		if row.ActiveSince.Time.Before(start) {
-			rotation = append(rotation, row)
-		} else if !row.ArchivedAt.Valid {
-			added = append(added, row)
-		}
-	}
-	dayNumber := int(date.Unix() / (24 * 60 * 60))
-	for i := range rotation {
-		// The next one takes over when the choice itself was archived today.
-		row := rotation[(dayNumber+i)%len(rotation)]
-		if !row.ArchivedAt.Valid {
-			return row, true
-		}
-	}
-	if len(added) == 0 {
-		return manifestingdb.Affirmation{}, false
-	}
-	// The first day has no rotation yet, and the oldest does not change by adding more.
-	return slices.MinFunc(added, func(a, b manifestingdb.Affirmation) int {
-		return a.ActiveSince.Time.Compare(b.ActiveSince.Time)
-	}), true
 }
 
 func (s *Service) listAffirmations(ctx context.Context, userID pgtype.UUID, archived bool) ([]Affirmation, error) {
@@ -99,22 +85,16 @@ func (s *Service) createAffirmation(ctx context.Context, userID pgtype.UUID, inp
 		return Affirmation{}, err
 	}
 	row, err := s.queries.CreateAffirmation(ctx, manifestingdb.CreateAffirmationParams{
-		UserID: userID, Content: content, Now: pgTime(s.now()),
+		UserID: userID, Content: content, CreatedAt: pgTime(s.now()),
 	})
 	return affirmationFromRow(row), err
 }
 
-func (s *Service) patchAffirmation(ctx context.Context, user auth.User, id pgtype.UUID, input affirmationPatch) (Affirmation, error) {
+func (s *Service) patchAffirmation(ctx context.Context, userID, id pgtype.UUID, input affirmationPatch) (Affirmation, error) {
 	if !input.Content.Set && !input.Archived.Set {
-		return s.getAffirmation(ctx, user.ID, id)
+		return s.getAffirmation(ctx, userID, id)
 	}
-	_, start, err := s.today(user)
-	if err != nil {
-		return Affirmation{}, err
-	}
-	params := manifestingdb.UpdateAffirmationParams{
-		UserID: user.ID, ID: id, Archived: optionalBool(input.Archived), Now: pgTime(s.now()), DayStart: pgTime(start),
-	}
+	params := manifestingdb.UpdateAffirmationParams{UserID: userID, ID: id, Archived: optionalBool(input.Archived)}
 	if input.Content.Set {
 		content, err := cleanContent(input.Content.Value)
 		if err != nil {
