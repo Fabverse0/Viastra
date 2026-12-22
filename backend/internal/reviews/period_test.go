@@ -18,6 +18,10 @@ func TestStartedPeriod(t *testing.T) {
 		{"Week across years", "weekly", "Asia/Jakarta", "2027-01-01T01:00:00Z", "2027-01-01", "2026-12-28", "2027-01-03"},
 		{"Leap February", "monthly", "Asia/Jakarta", "2028-02-01T01:00:00Z", "2028-02-29", "2028-02-01", "2028-02-29"},
 		{"Future month", "monthly", "Asia/Jakarta", "2028-02-01T01:00:00Z", "2028-03-01", "", ""},
+		{"31 December before cutoff", "yearly", "Asia/Jakarta", "2026-12-31T19:59:00Z", "2027-01-01", "", ""},
+		{"1 January at cutoff", "yearly", "Asia/Jakarta", "2026-12-31T20:00:00Z", "2027-12-31", "2027-01-01", "2027-12-31"},
+		{"Leap year", "yearly", "Asia/Jakarta", "2028-03-01T01:00:00Z", "2028-02-29", "2028-01-01", "2028-12-31"},
+		{"Future year", "yearly", "Asia/Jakarta", "2027-06-01T01:00:00Z", "2028-01-01", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loc, err := time.LoadLocation(tc.zone)
