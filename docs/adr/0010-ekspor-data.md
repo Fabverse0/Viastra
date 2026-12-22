@@ -22,7 +22,8 @@ Data di Viastra milik pengguna, jadi harus bisa dibawa keluar kapan saja. Ekspor
 
 - **Nama file** berasal dari judul. Karakter yang ditolak Windows, macOS, Linux, atau tautan Obsidian diganti `-`, nama perangkat Windows diberi awalan `_`, dan panjangnya dibatasi 120 byte. Kalau judulnya sama, termasuk yang hanya beda huruf besar, baris yang lebih baru mendapat 8 digit terakhir ID-nya. Data baru tidak mengubah nama file lama.
 - **Frontmatter** ditulis sebagai `kunci: nilai JSON` per baris. JSON adalah bagian dari YAML, jadi judul apa pun tetap valid tanpa library YAML.
-- **Catatan** mempertahankan frontmatter dan isinya persis. Properti tambahan memakai awalan `viastra_`, dan milik pengguna menang kalau namanya sama.
+- **Catatan** mempertahankan frontmatter dan isinya persis, kecuali tautan ID di bawah ini. Properti tambahan memakai awalan `viastra_`, dan milik pengguna menang kalau namanya sama.
+- **Tautan antar data** (ADR 0013) seperti `[[goal:<id>|teks]]` di catatan, log harian, dan review diubah menjadi `[[goals/Nama berkas|teks]]`, supaya bisa dibuka di Obsidian. Yang tanpa teks mendapat judul tujuannya. Tautan di dalam kode dan tautan ke data yang tidak punya berkas ditulis apa adanya. Lokasi berkas catatan, log harian, dan review dicatat sebelum isinya ditulis, karena ketiganya bisa saling menautkan. Teks aslinya tetap ada di `data.json`.
 - **Teks pengguna tidak bisa merusak bagian lain.** Blok kode atau komentar HTML yang tidak ditutup akan menelan sisa file. Karena itu teks pengguna ditaruh di akhir file, di dalam kutipan (`>`), atau di dalam item daftar.
 - **Yang diarsipkan** masuk ke folder `archived`, atau diberi tanggal arsip kalau berada di dalam daftar.
 - **Log harian dan review** memakai nama bawaan Obsidian: `2026-12-20`, `2026-W53`, `2026-12`, dan `2026`.
