@@ -107,14 +107,17 @@ func run() error {
 	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService, achievementService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 	searchService := search.NewService(pool, map[string]search.Source{
-		search.TypeNote:        noteService.Search,
-		search.TypeGoal:        goalService.Search,
-		search.TypeMilestone:   goalService.SearchMilestones,
-		search.TypeTask:        taskService.Search,
-		search.TypeInboxItem:   inboxService.Search,
-		search.TypeDailyLog:    dailyLogService.Search,
-		search.TypeReview:      reviewService.Search,
-		search.TypeAchievement: achievementService.Search,
+		search.TypeNote:         noteService.Search,
+		search.TypeGoal:         goalService.Search,
+		search.TypeMilestone:    goalService.SearchMilestones,
+		search.TypeTask:         taskService.Search,
+		search.TypeInboxItem:    inboxService.Search,
+		search.TypeDailyLog:     dailyLogService.Search,
+		search.TypeReview:       reviewService.Search,
+		search.TypeAchievement:  achievementService.Search,
+		search.TypeAffirmation:  manifestingService.SearchAffirmations,
+		search.TypeVisionItem:   manifestingService.SearchVisionItems,
+		search.TypeWishlistItem: manifestingService.SearchWishlist,
 	})
 	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)

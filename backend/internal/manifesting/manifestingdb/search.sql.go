@@ -13,7 +13,7 @@ import (
 
 const searchAffirmations = `-- name: SearchAffirmations :many
 SELECT id, updated_at, rank,
-       ts_headline('simple', content, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(content, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, content, updated_at, ts_rank(search, $1::text::tsquery)::real AS rank
     FROM (
@@ -43,7 +43,8 @@ type SearchAffirmationsRow struct {
 }
 
 // OFFSET 0 keeps the vector from being computed again for the rank. Snippets are
-// made after the limit, so only returned rows need one.
+// made after the limit, so only returned rows need one. ts_headline leaves out what
+// looks like an HTML tag, so a "<" goes through it as another character.
 func (q *Queries) SearchAffirmations(ctx context.Context, arg SearchAffirmationsParams) ([]SearchAffirmationsRow, error) {
 	rows, err := q.db.Query(ctx, searchAffirmations,
 		arg.Query,
@@ -76,7 +77,7 @@ func (q *Queries) SearchAffirmations(ctx context.Context, arg SearchAffirmations
 
 const searchVisionItems = `-- name: SearchVisionItems :many
 SELECT id, title, updated_at, title_match, rank,
-       ts_headline('simple', description, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(description, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, title, description, updated_at,
            (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,
@@ -143,7 +144,7 @@ func (q *Queries) SearchVisionItems(ctx context.Context, arg SearchVisionItemsPa
 
 const searchWishlistItems = `-- name: SearchWishlistItems :many
 SELECT id, title, fulfilled, updated_at, title_match, rank,
-       ts_headline('simple', description, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(description, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, title, description, fulfilled, updated_at,
            (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,
