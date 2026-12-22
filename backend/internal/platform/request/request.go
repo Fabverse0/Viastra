@@ -4,6 +4,7 @@ package request
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -64,6 +65,21 @@ func SingleLine(text string, limit int) (string, bool) {
 	trimmed := strings.TrimSpace(text)
 	ok := trimmed != "" && utf8.RuneCountInString(trimmed) <= limit && !strings.ContainsFunc(text, breaksLine)
 	return trimmed, ok
+}
+
+const maxAddressRunes = 2000
+
+// WebAddress trims an address and accepts only http and https, because clients
+// turn it into a link or an image. One with a user name or password is refused,
+// so that no credentials are stored.
+func WebAddress(raw string) (string, bool) {
+	address, ok := SingleLine(raw, maxAddressRunes)
+	if !ok || strings.ContainsFunc(address, unicode.IsSpace) {
+		return "", false
+	}
+	parsed, err := url.Parse(address)
+	ok = err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Hostname() != "" && parsed.User == nil
+	return address, ok
 }
 
 func breaksLine(r rune) bool {

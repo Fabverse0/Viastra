@@ -2,6 +2,7 @@ package request
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -53,6 +54,20 @@ func TestSingleLine(t *testing.T) {
 	for _, text := range []string{"", "  ", "Lari 🏃🏃", "a\nb", "a\x00", "a\t", "a\u2028b", "a\u2029b"} {
 		if _, ok := SingleLine(text, 6); ok {
 			t.Errorf("%q was accepted", text)
+		}
+	}
+}
+
+func TestWebAddress(t *testing.T) {
+	if got, ok := WebAddress(" https://a.id/b?c=<d> "); !ok || got != "https://a.id/b?c=<d>" {
+		t.Fatalf("WebAddress = %q, %v", got, ok)
+	}
+	for _, raw := range []string{
+		"", "a.id", "//a.id", "javascript:alert(1)", "data:image/png;base64,AA", "file:///etc/passwd", "https:a.id", "https://:80",
+		"https://a.id/b c", "https://a.id\n", "https://user@a.id", "https://user:secret@a.id", "https://a.id/" + strings.Repeat("a", 2000),
+	} {
+		if _, ok := WebAddress(raw); ok {
+			t.Errorf("%.80q was accepted", raw)
 		}
 	}
 }
