@@ -71,8 +71,9 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 	return nil
 }
 
-// linkTarget escapes what would end or change a link target between < and >.
-var linkTarget = strings.NewReplacer("<", "%3C", ">", "%3E", `\`, "%5C")
+// linkTarget escapes what would end or change a link target between < and >. The
+// ampersand could start an HTML entity.
+var linkTarget = strings.NewReplacer("&", "&amp;", "<", "%3C", ">", "%3E", `\`, "%5C")
 
 func markdown(out *archive.Archive, row achievementsdb.Achievement) ([]byte, error) {
 	var links []evidenceLink
