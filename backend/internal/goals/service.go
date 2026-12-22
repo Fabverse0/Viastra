@@ -42,31 +42,50 @@ func (s *Service) list(ctx context.Context, params goalsdb.ListGoalsParams) ([]G
 		if err != nil {
 			return err
 		}
-		autoIDs := make([]pgtype.UUID, 0, len(rows))
-		var targetIDs []pgtype.UUID
-		for _, row := range rows {
-			switch row.ProgressType {
-			case "auto":
-				autoIDs = append(autoIDs, row.ID)
-			case "target":
-				targetIDs = append(targetIDs, row.ID)
-			}
-		}
-		shares, err := s.loadShares(ctx, tx, params.UserID, autoIDs)
-		if err != nil {
-			return err
-		}
-		targets, err := loadTargets(ctx, goalsdb.New(tx), params.UserID, targetIDs)
-		if err != nil {
-			return err
-		}
-		goals = make([]Goal, 0, len(rows))
-		for _, row := range rows {
-			goals = append(goals, goalFromRow(row, shares[row.ID], targets[row.ID]))
-		}
-		return nil
+		goals, err = s.withProgress(ctx, tx, params.UserID, rows)
+		return err
 	})
 	return goals, err
+}
+
+// ListOpen returns active and paused unarchived goals with their current progress.
+func (s *Service) ListOpen(ctx context.Context, userID pgtype.UUID, areaIDs []pgtype.UUID) ([]Goal, error) {
+	var goals []Goal
+	err := s.readSnapshot(ctx, func(tx pgx.Tx) error {
+		rows, err := goalsdb.New(tx).ListOpenGoals(ctx, goalsdb.ListOpenGoalsParams{UserID: userID, AreaIds: areaIDs})
+		if err != nil {
+			return err
+		}
+		goals, err = s.withProgress(ctx, tx, userID, rows)
+		return err
+	})
+	return goals, err
+}
+
+func (s *Service) withProgress(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, rows []goalsdb.Goal) ([]Goal, error) {
+	autoIDs := make([]pgtype.UUID, 0, len(rows))
+	var targetIDs []pgtype.UUID
+	for _, row := range rows {
+		switch row.ProgressType {
+		case "auto":
+			autoIDs = append(autoIDs, row.ID)
+		case "target":
+			targetIDs = append(targetIDs, row.ID)
+		}
+	}
+	shares, err := s.loadShares(ctx, tx, userID, autoIDs)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := loadTargets(ctx, goalsdb.New(tx), userID, targetIDs)
+	if err != nil {
+		return nil, err
+	}
+	goals := make([]Goal, 0, len(rows))
+	for _, row := range rows {
+		goals = append(goals, goalFromRow(row, shares[row.ID], targets[row.ID]))
+	}
+	return goals, nil
 }
 
 func (s *Service) detail(ctx context.Context, userID, id pgtype.UUID) (goalDetail, error) {

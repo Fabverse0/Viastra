@@ -6,6 +6,12 @@ SELECT * FROM daily_logs
 WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
 ORDER BY log_date;
 
+-- name: SummarizeMood :one
+SELECT count(*) AS days_recorded, COALESCE(round(avg(mood), 1), 0)::double precision AS average
+FROM daily_logs
+WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
+  AND mood IS NOT NULL;
+
 -- name: LockMood :exec
 SELECT pg_advisory_xact_lock(hashtextextended(
     'dailylog:mood:' || sqlc.arg(user_id)::uuid::text || ':' ||
