@@ -418,3 +418,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Timeline menyimpan peristiwa lewat modul pemilik datanya dan hanya menampilkan status terakhir. Rinciannya di ADR 0005. |
 | 2026-12-20 | Impor goal punya mode pratinjau, dibatasi 500 goal dan milestone per file, dan tidak mengubah goal yang sudah ada. Goal bertipe `target` disimpan sebagai `manual` sampai Fase 2. |
 | 2026-12-21 | Offline untuk data (halaman Hari ini dari cache, Inbox dan check-in disimpan dulu lalu dikirim saat online) ditunda sampai tampilan Hari ini jadi. Fase 1 cukup kerangka aplikasi yang bisa dibuka tanpa internet. |
+| 2026-12-22 | Goal bertipe `target` memakai jumlah entri aktif dan menyimpan riwayat saat tipe berubah. Impor Markdown membuat goal target langsung. Lihat ADR 0004. |
