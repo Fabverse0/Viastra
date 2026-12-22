@@ -1,14 +1,13 @@
 -- +goose Up
 CREATE TABLE affirmations (
-    id           uuid PRIMARY KEY DEFAULT uuidv7(),
-    user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    content      text NOT NULL,
-    -- When it was added, or brought back from the archive on a later day. It takes
-    -- its turn from the next day on, so that today's affirmation does not change.
-    active_since timestamptz NOT NULL DEFAULT now(),
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    updated_at   timestamptz NOT NULL DEFAULT now(),
-    archived_at  timestamptz,
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    user_id       uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    content       text NOT NULL,
+    -- When it became the affirmation of the day. The one that waited longest is next.
+    last_shown_at timestamptz,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    archived_at   timestamptz,
     UNIQUE (id, user_id)
 );
 
