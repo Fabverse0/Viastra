@@ -20,7 +20,18 @@ type exportedNote struct {
 	ArchivedAt  pgtype.Timestamptz `json:"archivedAt"`
 }
 
-// Export writes the user's notes, with one Markdown file per note.
+// Locate remembers the file of every note, so that texts can link to notes that are
+// written later.
+func Locate(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
+	rows, err := notesdb.New(tx).LocateNotes(ctx, userID)
+	for _, row := range rows {
+		out.Remember(row.ID, out.Path(archive.Folder("notes", row.ArchivedAt), row.Title, row.ID), row.Title)
+	}
+	return err
+}
+
+// Export writes the user's notes, with one Markdown file per note. Locate, and what
+// notes link to, must have come before.
 func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
 	q := notesdb.New(tx)
 	if err := out.Table("notes"); err != nil {
@@ -35,8 +46,6 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 		if err := out.Row(exportedNote(row)); err != nil {
 			return err
 		}
-		path := out.Path(archive.Folder("notes", row.ArchivedAt), row.Title, row.ID)
-		out.Remember(row.ID, path, row.Title)
 
 		// The user's own properties come first and win. The prefix keeps the added
 		// ones apart from common names such as title and id.
@@ -51,7 +60,8 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 		if err != nil {
 			return err
 		}
-		if err := out.WriteFile(path, row.UpdatedAt, append(content, row.Body...)); err != nil {
+		content = append(content, out.ResolveLinks(row.Body)...)
+		if err := out.WriteFile(out.FilePath(row.ID), row.UpdatedAt, content); err != nil {
 			return err
 		}
 	}

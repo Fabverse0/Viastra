@@ -7,13 +7,14 @@ import (
 
 	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
 	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
+	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 	"github.com/Fabverse0/viastra/backend/internal/search"
 )
 
 // Search finds logs by note and gratitude. It is a search.Source.
 func (s *Service) Search(ctx context.Context, userID pgtype.UUID, query string, limit int32) ([]search.Result, error) {
 	rows, err := s.queries.SearchLogs(ctx, dailylogdb.SearchLogsParams{
-		UserID: userID, Query: query, HeadlineOptions: fulltext.HeadlineOptions, MaxRows: limit,
+		UserID: userID, Query: query, HeadlineOptions: fulltext.HeadlineOptions, LinkPattern: wikilink.Pattern, MaxRows: limit,
 	})
 	results := make([]search.Result, 0, len(rows))
 	for _, row := range rows {

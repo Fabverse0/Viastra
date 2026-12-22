@@ -77,3 +77,33 @@ func (q *Queries) ExportReviews(ctx context.Context, arg ExportReviewsParams) ([
 	}
 	return items, nil
 }
+
+const locateReviews = `-- name: LocateReviews :many
+SELECT id, kind, period_start FROM reviews WHERE user_id = $1 ORDER BY kind, period_start
+`
+
+type LocateReviewsRow struct {
+	ID          pgtype.UUID
+	Kind        string
+	PeriodStart pgtype.Date
+}
+
+func (q *Queries) LocateReviews(ctx context.Context, userID pgtype.UUID) ([]LocateReviewsRow, error) {
+	rows, err := q.db.Query(ctx, locateReviews, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LocateReviewsRow
+	for rows.Next() {
+		var i LocateReviewsRow
+		if err := rows.Scan(&i.ID, &i.Kind, &i.PeriodStart); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
 	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
+	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
@@ -56,7 +58,7 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery)
 	// One extra row shows whether another page follows.
 	params := notesdb.ListNotesParams{
 		UserID: userID, Archived: query.archived, MaxRows: int32(query.limit) + 1, //nolint:gosec // At most maxLimit.
-		BeforeUpdatedAt: query.after.updatedAt, BeforeID: query.after.id,
+		BeforeUpdatedAt: query.after.updatedAt, BeforeID: query.after.id, LinkPattern: wikilink.Pattern,
 	}
 	var rows []notesdb.ListNotesRow
 	var err error
@@ -74,7 +76,7 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery)
 		var found []notesdb.SearchNotesRow
 		found, err = s.queries.SearchNotes(ctx, notesdb.SearchNotesParams{
 			UserID: params.UserID, Archived: params.Archived, MaxRows: params.MaxRows,
-			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, Query: parsed,
+			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, LinkPattern: params.LinkPattern, Query: parsed,
 		})
 		for _, row := range found {
 			rows = append(rows, notesdb.ListNotesRow(row))
@@ -160,7 +162,7 @@ func insert(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, input noteFields
 	}); err != nil {
 		return Note{}, err
 	}
-	return fromRow(notesdb.GetNoteRow(row)), nil
+	return fromRow(notesdb.GetNoteRow(row)), links.Save(ctx, tx, userID, links.TypeNote, row.ID, row.Body)
 }
 
 func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patchInput) (Note, error) {
@@ -193,7 +195,16 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patch
 		params.Archived = pgtype.Bool{Bool: input.Archived.Value, Valid: true}
 	}
 
-	row, err := s.queries.UpdateNote(ctx, params)
+	var row notesdb.UpdateNoteRow
+	// Under read committed, a save that waited for another one sees its links.
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var err error
+		row, err = s.queries.WithTx(tx).UpdateNote(ctx, params)
+		if err != nil || !input.Body.Set {
+			return err
+		}
+		return links.Save(ctx, tx, userID, links.TypeNote, id, row.Body)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Note{}, errNotFound
 	}

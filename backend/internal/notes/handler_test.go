@@ -661,3 +661,41 @@ func TestUnexpectedErrorDoesNotExposeContent(t *testing.T) {
 		t.Fatalf("expected only safe database diagnostics, got: %s", logs)
 	}
 }
+
+// Labels are much shorter than the links around them, so the end of what is read of a
+// long note can come into view.
+func TestExcerptOfManyLinks(t *testing.T) {
+	a := newTestApp(t)
+	token := a.signIn(t, "one")
+	link := "[[goal:" + missingID + "|x]] "
+	// Every way in which the cut after 1000 characters can fall within a link.
+	for shift := range len(link) {
+		note := a.create(t, token, "Judul", strings.Repeat("a", shift)+strings.Repeat(link, 40))
+		for _, params := range []url.Values{nil, {"q": {"goal"}}} {
+			excerpt := a.list(t, token, params).Notes[0].Excerpt
+			rest := strings.Trim(strings.TrimPrefix(excerpt, strings.Repeat("a", shift)), "x [")
+			if rest != "" || !strings.Contains(excerpt, "x x x") {
+				t.Errorf("excerpt of %s after %d characters = %q", note.ID, shift, excerpt)
+			}
+		}
+	}
+	// A short note is shown as it was typed.
+	a.create(t, token, "Judul", "lihat [[goal:")
+	if got := a.list(t, token, nil).Notes[0].Excerpt; got != "lihat [[goal:" {
+		t.Errorf("excerpt = %q", got)
+	}
+}
+
+func TestExcerptWithoutLinkIDs(t *testing.T) {
+	a := newTestApp(t)
+	token := a.signIn(t, "one")
+	link := "[[goal:" + missingID + "|lari]] "
+	a.create(t, token, "Judul", strings.Repeat(link, 2)+"[[Obsidian]] "+strings.Repeat("a", 300))
+	want := "lari lari [[Obsidian]] " + strings.Repeat("a", 200-23)
+	for _, params := range []url.Values{nil, {"q": {"lari"}}} {
+		page := a.list(t, token, params)
+		if len(page.Notes) != 1 || page.Notes[0].Excerpt != want {
+			t.Errorf("notes for %v = %+v, want the excerpt %q", params, page.Notes, want)
+		}
+	}
+}

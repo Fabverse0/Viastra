@@ -12,7 +12,7 @@ import (
 )
 
 const getReview = `-- name: GetReview :one
-SELECT kind, period_start, content, next_focus, completed_at, updated_at
+SELECT id, kind, period_start, content, next_focus, completed_at, updated_at
 FROM reviews
 WHERE user_id = $1 AND kind = $2 AND period_start = $3
 `
@@ -24,6 +24,7 @@ type GetReviewParams struct {
 }
 
 type GetReviewRow struct {
+	ID          pgtype.UUID
 	Kind        string
 	PeriodStart pgtype.Date
 	Content     string
@@ -36,6 +37,7 @@ func (q *Queries) GetReview(ctx context.Context, arg GetReviewParams) (GetReview
 	row := q.db.QueryRow(ctx, getReview, arg.UserID, arg.Kind, arg.PeriodStart)
 	var i GetReviewRow
 	err := row.Scan(
+		&i.ID,
 		&i.Kind,
 		&i.PeriodStart,
 		&i.Content,
@@ -92,7 +94,7 @@ func (q *Queries) ListPreviousFocus(ctx context.Context, arg ListPreviousFocusPa
 }
 
 const listReviews = `-- name: ListReviews :many
-SELECT kind, period_start, content, next_focus, completed_at, updated_at
+SELECT id, kind, period_start, content, next_focus, completed_at, updated_at
 FROM reviews
 WHERE user_id = $1 AND kind = $2
   AND period_start < $3::date
@@ -108,6 +110,7 @@ type ListReviewsParams struct {
 }
 
 type ListReviewsRow struct {
+	ID          pgtype.UUID
 	Kind        string
 	PeriodStart pgtype.Date
 	Content     string
@@ -131,6 +134,7 @@ func (q *Queries) ListReviews(ctx context.Context, arg ListReviewsParams) ([]Lis
 	for rows.Next() {
 		var i ListReviewsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Kind,
 			&i.PeriodStart,
 			&i.Content,
@@ -162,7 +166,7 @@ ON CONFLICT (user_id, kind, period_start) DO UPDATE SET
                               THEN COALESCE(reviews.completed_at, EXCLUDED.completed_at) END
                     ELSE reviews.completed_at END,
     updated_at = GREATEST(reviews.updated_at, EXCLUDED.updated_at)
-RETURNING kind, period_start, content, next_focus, completed_at, updated_at
+RETURNING id, kind, period_start, content, next_focus, completed_at, updated_at
 `
 
 type UpsertReviewParams struct {
@@ -178,6 +182,7 @@ type UpsertReviewParams struct {
 }
 
 type UpsertReviewRow struct {
+	ID          pgtype.UUID
 	Kind        string
 	PeriodStart pgtype.Date
 	Content     string
@@ -200,6 +205,7 @@ func (q *Queries) UpsertReview(ctx context.Context, arg UpsertReviewParams) (Ups
 	)
 	var i UpsertReviewRow
 	err := row.Scan(
+		&i.ID,
 		&i.Kind,
 		&i.PeriodStart,
 		&i.Content,

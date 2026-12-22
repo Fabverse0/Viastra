@@ -102,7 +102,7 @@ func wantBody(t *testing.T, rec *httptest.ResponseRecorder, want string) {
 }
 
 func emptyBody(date string) string {
-	return fmt.Sprintf(`{"date":%q,"mood":null,"moodTags":[],"note":"","gratitude":"","updatedAt":null}`, date)
+	return fmt.Sprintf(`{"id":null,"date":%q,"mood":null,"moodTags":[],"note":"","gratitude":"","updatedAt":null}`, date)
 }
 
 func (a *testApp) get(t *testing.T, token, date string) Log {

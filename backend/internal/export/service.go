@@ -40,6 +40,10 @@ func Sources(goalService *goals.Service) []Source {
 		achievements.Export,
 		manifesting.Export,
 		tasks.Export,
+		// Notes, logs and reviews can link to each other, so all their paths come first.
+		notes.Locate,
+		dailylog.Locate,
+		reviews.Locate,
 		notes.Export,
 		inbox.Export,
 		dailylog.Export,

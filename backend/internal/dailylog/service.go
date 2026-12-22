@@ -14,6 +14,7 @@ import (
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
+	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -22,12 +23,13 @@ const maxRangeDays = 366
 
 // Log is one day's log. A day without a stored row has only its date.
 type Log struct {
-	Date      string     `json:"date"`
-	Mood      *int16     `json:"mood"`
-	MoodTags  []string   `json:"moodTags"`
-	Note      string     `json:"note"`
-	Gratitude string     `json:"gratitude"`
-	UpdatedAt *time.Time `json:"updatedAt"`
+	ID        pgtype.UUID `json:"id"`
+	Date      string      `json:"date"`
+	Mood      *int16      `json:"mood"`
+	MoodTags  []string    `json:"moodTags"`
+	Note      string      `json:"note"`
+	Gratitude string      `json:"gratitude"`
+	UpdatedAt *time.Time  `json:"updatedAt"`
 }
 
 func emptyLog(date time.Time) Log {
@@ -36,6 +38,7 @@ func emptyLog(date time.Time) Log {
 
 func fromRow(row dailylogdb.GetLogRow) Log {
 	log := emptyLog(row.LogDate.Time)
+	log.ID = row.ID
 	if row.Mood.Valid {
 		log.Mood = &row.Mood.Int16
 	}
@@ -110,33 +113,42 @@ func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, inp
 	}
 	params.UserID = user.ID
 	params.LogDate = pgDate(date)
-	var row dailylogdb.UpsertLogRow
-	if params.SetMood {
-		row, err = s.upsertMood(ctx, params)
-	} else {
-		row, err = s.queries.UpsertLog(ctx, params)
-	}
+	row, err := s.upsert(ctx, params)
 	if err != nil {
 		return Log{}, err
 	}
 	return fromRow(dailylogdb.GetLogRow(row)), nil
 }
 
-func (s *Service) upsertMood(ctx context.Context, params dailylogdb.UpsertLogParams) (dailylogdb.UpsertLogRow, error) {
+// upsert stores the log together with its links and mood event. Under read committed,
+// a save that waited for another one sees what that one stored.
+func (s *Service) upsert(ctx context.Context, params dailylogdb.UpsertLogParams) (dailylogdb.UpsertLogRow, error) {
 	var row dailylogdb.UpsertLogRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
-		// Serialize mood changes even before this day's row exists.
-		if err := q.LockMood(ctx, dailylogdb.LockMoodParams{UserID: params.UserID, LogDate: params.LogDate}); err != nil {
+		var current dailylogdb.GetLogRow
+		if params.SetMood {
+			// Serialize mood changes even before this day's row exists.
+			if err := q.LockMood(ctx, dailylogdb.LockMoodParams{UserID: params.UserID, LogDate: params.LogDate}); err != nil {
+				return err
+			}
+			var err error
+			current, err = q.GetLog(ctx, dailylogdb.GetLogParams{UserID: params.UserID, LogDate: params.LogDate})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		var err error
+		if row, err = q.UpsertLog(ctx, params); err != nil {
 			return err
 		}
-		current, err := q.GetLog(ctx, dailylogdb.GetLogParams{UserID: params.UserID, LogDate: params.LogDate})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
+		if params.SetNote || params.SetGratitude {
+			if err := links.Save(ctx, tx, params.UserID, links.TypeDailyLog, row.ID, row.Note, row.Gratitude); err != nil {
+				return err
+			}
 		}
-		row, err = q.UpsertLog(ctx, params)
-		if err != nil || current.Mood == row.Mood {
-			return err
+		if !params.SetMood || current.Mood == row.Mood {
+			return nil
 		}
 		kind := timeline.MoodCleared
 		if row.Mood.Valid {

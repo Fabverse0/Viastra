@@ -13,18 +13,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/reviews/reviewsdb"
 )
 
 type Review struct {
-	Kind        string     `json:"kind"`
-	PeriodStart string     `json:"periodStart"`
-	PeriodEnd   string     `json:"periodEnd"`
-	Content     string     `json:"content"`
-	NextFocus   string     `json:"nextFocus"`
-	CompletedAt *time.Time `json:"completedAt"`
-	UpdatedAt   *time.Time `json:"updatedAt"`
+	ID          pgtype.UUID `json:"id"` // Null until the period's review is first saved.
+	Kind        string      `json:"kind"`
+	PeriodStart string      `json:"periodStart"`
+	PeriodEnd   string      `json:"periodEnd"`
+	Content     string      `json:"content"`
+	NextFocus   string      `json:"nextFocus"`
+	CompletedAt *time.Time  `json:"completedAt"`
+	UpdatedAt   *time.Time  `json:"updatedAt"`
 }
 
 type Detail struct {
@@ -49,6 +51,7 @@ type CurrentFocus struct {
 }
 
 type Service struct {
+	pool         *pgxpool.Pool
 	queries      *reviewsdb.Queries
 	now          func() time.Time
 	areas        areaReader
@@ -61,7 +64,7 @@ type Service struct {
 
 func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader, achievements achievementReader) *Service {
 	return &Service{
-		queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog, tasks: tasks,
+		pool: pool, queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog, tasks: tasks,
 		achievements: achievements,
 	}
 }
@@ -101,7 +104,7 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 	} else {
 		params.UserID, params.Kind, params.PeriodStart = user.ID, kind, pgDate(p.start)
 		var saved reviewsdb.UpsertReviewRow
-		saved, err = s.queries.UpsertReview(ctx, params)
+		saved, err = s.save(ctx, params)
 		row = reviewsdb.GetReviewRow(saved)
 	}
 	if err != nil {
@@ -109,6 +112,21 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 	}
 	detail.Review = fromRow(row)
 	return detail, nil
+}
+
+// save stores a review together with its links. Under read committed, a save that
+// waited for another one sees what that one stored.
+func (s *Service) save(ctx context.Context, params reviewsdb.UpsertReviewParams) (reviewsdb.UpsertReviewRow, error) {
+	var row reviewsdb.UpsertReviewRow
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var err error
+		row, err = s.queries.WithTx(tx).UpsertReview(ctx, params)
+		if err != nil || !params.SetContent {
+			return err
+		}
+		return links.Save(ctx, tx, params.UserID, links.TypeReview, row.ID, row.Content)
+	})
+	return row, err
 }
 
 func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery) (Page, error) {
@@ -167,7 +185,7 @@ func (s *Service) focus(ctx context.Context, user auth.User) (CurrentFocus, erro
 func fromRow(row reviewsdb.GetReviewRow) Review {
 	p := periodFor(row.Kind, row.PeriodStart.Time)
 	review := Review{
-		Kind: row.Kind, PeriodStart: p.start.Format(time.DateOnly), PeriodEnd: p.end.Format(time.DateOnly),
+		ID: row.ID, Kind: row.Kind, PeriodStart: p.start.Format(time.DateOnly), PeriodEnd: p.end.Format(time.DateOnly),
 		Content: row.Content, NextFocus: row.NextFocus,
 	}
 	updatedAt := row.UpdatedAt.Time.UTC()

@@ -5,6 +5,8 @@ import type { ConsistencySummary } from './tasks';
 export type ReviewKind = 'weekly' | 'monthly' | 'yearly';
 
 export type Review = {
+	/** Null while nothing is stored for the period. */
+	id: string | null;
 	kind: ReviewKind;
 	periodStart: string;
 	periodEnd: string;

@@ -122,7 +122,15 @@ const note: Note = {
 	updatedAt: timestamp,
 	archivedAt: null
 };
-const log: DailyLog = { date, mood: null, moodTags: [], note: '', gratitude: '', updatedAt: null };
+const log: DailyLog = {
+	id: null,
+	date,
+	mood: null,
+	moodTags: [],
+	note: '',
+	gratitude: '',
+	updatedAt: null
+};
 const event: TimelineItem = {
 	id,
 	type: 'mood.recorded',

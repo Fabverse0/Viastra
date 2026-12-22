@@ -16,6 +16,7 @@ var notExported = map[string]bool{
 	"sessions":         true, // Credentials. They are of no use outside this server.
 	"users.google_id":  true, // Identifies the Google login, which stays with Google.
 	// Computed from text that is exported.
+	"links":             true,
 	"daily_logs.search": true,
 	"notes.search":      true,
 	"reviews.search":    true,
