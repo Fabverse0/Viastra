@@ -2,6 +2,7 @@ package export
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -55,7 +56,7 @@ updatedAt: "2026-12-20T22:04:05+07:00"
 
 # Lari 500 km
 
-Pelan tapi *rutin*.
+> Pelan tapi *rutin*.
 
 ## Milestones
 
@@ -124,13 +125,13 @@ updatedAt: "2026-12-20T22:04:05+07:00"
 
 # 2026-12-20
 
+## Gratitude
+
+> Kopi
+
 ## Note
 
 Hari yang baik
-
-## Gratitude
-
-Kopi
 `)
 	wantText(t, "review", d.files["markdown/reviews/2026-W53.md"], `---
 type: "review"
@@ -158,36 +159,9 @@ Lancar
 	for _, want := range []string{
 		`"format": "viastra-export/v1"`,
 		`"exportedAt": "2026-12-23T18:30:00Z"`,
-		`"profile": {
-    "id": "` + user.String() + `",
-    "email": "owner@example.com",
-    "name": "owner",
-    "timeZone": "Asia/Jakarta",
-    "locale": "id",
-    "createdAt": "2026-12-19T01:00:00Z",
-    "updatedAt": "2026-12-19T01:00:00Z",
-    "archivedAt": null
-  }`,
-		`"notificationSettings": {
-    "quietStart": "22:00",
-    "quietEnd": "06:00",
-    "checkInTime": "21:00",
-    "morningSummaryTime": null,
-    "telegramEnabled": false,
-    "webPushEnabled": true,
-    "createdAt": "2026-12-20T15:04:05.123456Z",
-    "updatedAt": "2026-12-20T15:04:05.123456Z"
-  }`,
-		`{
-      "id": "10000000-0000-7000-8000-0000000000d1",
-      "goalId": "10000000-0000-7000-8000-0000000000b1",
-      "value": 12.50,
-      "note": "Pagi\n\nHujan",
-      "entryDate": "2027-01-05",
-      "createdAt": "2026-12-20T15:04:05.123456Z",
-      "updatedAt": "2026-12-20T15:04:05.123456Z",
-      "archivedAt": null
-    }`,
+		`"profile": {"id": "` + user.String() + `", "email": "owner@example.com", "name": "owner", "timeZone": "Asia/Jakarta", "locale": "id", "createdAt": "2026-12-19T01:00:00Z", "updatedAt": "2026-12-19T01:00:00Z", "archivedAt": null}`,
+		`"notificationSettings": {"quietStart": "22:00", "quietEnd": "06:00", "checkInTime": "21:00", "morningSummaryTime": null, "telegramEnabled": false, "webPushEnabled": true, "createdAt": "2026-12-20T15:04:05.123456Z", "updatedAt": "2026-12-20T15:04:05.123456Z"}`,
+		`{"id": "10000000-0000-7000-8000-0000000000d1", "goalId": "10000000-0000-7000-8000-0000000000b1", "value": 12.50, "note": "Pagi\n\nHujan", "entryDate": "2027-01-05", "createdAt": "2026-12-20T15:04:05.123456Z", "updatedAt": "2026-12-20T15:04:05.123456Z", "archivedAt": null}`,
 		`"value": 999999999999.99`,
 		`"rating": 1.50`,
 		`"big": 12345678901234567890`,
@@ -247,6 +221,26 @@ func TestExportRequiresSession(t *testing.T) {
 	a := newTestApp(t)
 	for _, token := range []string{"", "wrong"} {
 		a.wantError(t, a.get(t, token), http.StatusUnauthorized, "unauthenticated")
+	}
+}
+
+func TestExportRefusesOtherSites(t *testing.T) {
+	a := newTestApp(t)
+	token, _ := a.signIn(t, "owner")
+	for site, status := range map[string]int{
+		"cross-site": http.StatusForbidden, "same-site": http.StatusForbidden,
+		"same-origin": http.StatusOK, "none": http.StatusOK, // none: the user opened the address.
+	} {
+		req := newRequest(t, token, exportPath)
+		req.Header.Set("Sec-Fetch-Site", site)
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Errorf("%s: status = %d, want %d", site, rec.Code, status)
+		}
+		if status == http.StatusForbidden {
+			a.wantError(t, rec, status, "cross_site_request")
+		}
 	}
 }
 

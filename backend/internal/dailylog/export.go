@@ -57,10 +57,12 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 			return err
 		}
 		content = append(content, "\n# "+date+"\n"...)
-		for _, part := range []struct{ heading, text string }{{"Note", row.Note}, {"Gratitude", row.Gratitude}} {
-			if strings.TrimSpace(part.text) != "" {
-				content = append(content, "\n## "+part.heading+"\n\n"+archive.Text(part.text)...)
-			}
+		if strings.TrimSpace(row.Gratitude) != "" {
+			content = append(content, "\n## Gratitude\n\n"+archive.Quoted(row.Gratitude)...)
+		}
+		// Last, because the note is the only text that is not quoted.
+		if strings.TrimSpace(row.Note) != "" {
+			content = append(content, "\n## Note\n\n"+archive.Text(row.Note)...)
 		}
 		if err := out.WriteFile("daily-logs/"+date, row.UpdatedAt, content); err != nil {
 			return err

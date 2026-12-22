@@ -114,43 +114,31 @@ func yamlSafe(encoded []byte) string {
 var inlineEscapes = strings.NewReplacer(
 	"%%", `\%\%`, "==", `\=\=`, "~~", `\~\~`,
 	`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`,
-	"<", `\<`, "#", `\#`, "|", `\|`, "$", `\$`,
+	"<", `\<`, "&", `\&`, "#", `\#`, "|", `\|`, "$", `\$`,
 )
 
 // Inline escapes a title, so that it reads as written inside generated Markdown.
 func Inline(title string) string { return inlineEscapes.Replace(title) }
 
-// Text prepares the user's own Markdown for a place inside a generated file. It
-// ends with a line break, and with the closing fence if a code block has none,
-// because the rest of the file would otherwise become part of that code block.
+// Text prepares the user's own Markdown for the end of a generated file, and ends
+// with a line break. Nothing may follow it, because an open code block or HTML
+// comment would take in the rest. Quoted and Indented text can stand anywhere.
 func Text(markdown string) string {
 	markdown = strings.ReplaceAll(markdown, "\r\n", "\n")
-	markdown = strings.TrimRight(strings.ReplaceAll(markdown, "\r", "\n"), " \t\n")
-	fence := ""
-	for line := range strings.SplitSeq(markdown, "\n") {
-		text := strings.TrimLeft(line, " ")
-		if len(line)-len(text) > 3 {
+	return strings.TrimRight(strings.ReplaceAll(markdown, "\r", "\n"), " \t\n") + "\n"
+}
+
+// Quoted is Text as a block quote. Whatever the user left open ends with it.
+func Quoted(markdown string) string {
+	var b strings.Builder
+	for line := range strings.Lines(Text(markdown)) {
+		if line == "\n" {
+			b.WriteString(">\n")
 			continue
 		}
-		run := text[:len(text)-len(strings.TrimLeft(text, "`"))]
-		if run == "" {
-			run = text[:len(text)-len(strings.TrimLeft(text, "~"))]
-		}
-		rest := text[len(run):]
-		switch {
-		case len(run) < 3:
-		case fence == "":
-			if run[0] == '~' || !strings.Contains(rest, "`") {
-				fence = run
-			}
-		case run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(rest) == "":
-			fence = ""
-		}
+		b.WriteString("> " + line)
 	}
-	if fence != "" {
-		markdown += "\n" + fence
-	}
-	return markdown + "\n"
+	return b.String()
 }
 
 // Indented is Text as part of a list item.
