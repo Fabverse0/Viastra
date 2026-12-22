@@ -2,7 +2,7 @@
 -- OFFSET 0 keeps the vector from being computed again for the rank. Snippets are
 -- made after the limit, so only returned rows need one.
 SELECT id, title, completed, updated_at, title_match, rank,
-       ts_headline('simple', description, sqlc.arg(query)::text::tsquery, sqlc.arg(headline_options)::text)::text AS snippet
+       ts_headline('simple', replace(description, '<', E'\x03'), sqlc.arg(query)::text::tsquery, sqlc.arg(headline_options)::text)::text AS snippet
 FROM (
     SELECT id, title, description, completed, updated_at,
            (to_tsvector('simple', title) @@ sqlc.arg(query)::text::tsquery)::boolean AS title_match,

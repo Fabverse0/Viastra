@@ -13,7 +13,7 @@ import (
 
 const searchPendingItems = `-- name: SearchPendingItems :many
 SELECT id, updated_at, rank,
-       ts_headline('simple', content, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(content, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, content, updated_at, ts_rank(search, $1::text::tsquery)::real AS rank
     FROM (
