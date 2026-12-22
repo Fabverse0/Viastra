@@ -1,5 +1,6 @@
 import { pathSegment, request, type ApiOptions } from './client';
 import type { GoalStatus, ProgressType } from './goals';
+import type { ConsistencySummary } from './tasks';
 
 export type ReviewKind = 'weekly' | 'monthly';
 
@@ -35,6 +36,8 @@ export type ReviewSummary = {
 		completedMilestones: CompletedItem[];
 	};
 	mood: { average: number | null; daysRecorded: number };
+	/** Covers the period up to today while it is still running. */
+	consistency: ConsistencySummary;
 };
 
 export type ReviewDetail = Review & { summary: ReviewSummary };
