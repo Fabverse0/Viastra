@@ -17,6 +17,10 @@ type goalError string
 
 func (e goalError) Error() string { return string(e) }
 
+// A ValidationError is input that the goals API refuses. Its text is the code
+// sent to the client.
+type ValidationError = goalError
+
 const (
 	errNotFound       goalError = "not_found"
 	errOrderOutdated  goalError = "order_outdated"
@@ -109,7 +113,7 @@ func (f goalFields) parse() (parsedGoalFields, error) {
 	}
 	if f.TargetValue.Set {
 		var ok bool
-		parsed.targetValue, ok = parseAmount(string(f.TargetValue.Value))
+		parsed.targetValue, ok = ParseAmount(string(f.TargetValue.Value))
 		if !ok {
 			return parsedGoalFields{}, errInvalidTarget
 		}

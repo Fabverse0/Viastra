@@ -4,11 +4,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,10 +24,12 @@ const (
 	maxDescriptionRunes = 10000
 	maxEvidence         = 10
 	maxLabelRunes       = 100
-	maxURLRunes         = 2000
 	defaultLimit        = 30
 	maxLimit            = 100
 )
+
+// ErrInvalidInput matches every error of CreateInTx that is about its input.
+var ErrInvalidInput = errors.New("invalid achievement")
 
 type achievementError string
 
@@ -150,25 +152,13 @@ func parseEvidence(raw json.RawMessage) ([]byte, error) {
 	}
 	for i, link := range links {
 		label, labelOK := request.SingleLine(link.Label, maxLabelRunes)
-		address, addressOK := cleanURL(link.URL)
+		address, addressOK := request.WebAddress(link.URL)
 		if !labelOK || !addressOK {
 			return nil, errInvalidEvidence
 		}
 		links[i] = evidenceLink{Label: label, URL: address}
 	}
 	return json.Marshal(links)
-}
-
-// cleanURL accepts only web addresses, because clients turn them into links. One
-// with a user name or password is refused, so that no credentials are stored.
-func cleanURL(raw string) (string, bool) {
-	address, ok := request.SingleLine(raw, maxURLRunes)
-	if !ok || strings.ContainsFunc(address, unicode.IsSpace) {
-		return "", false
-	}
-	parsed, err := url.Parse(address)
-	ok = err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Hostname() != "" && parsed.User == nil
-	return address, ok
 }
 
 func parseDate(raw string) (time.Time, bool) {

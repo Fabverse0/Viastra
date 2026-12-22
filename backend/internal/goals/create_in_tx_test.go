@@ -56,12 +56,13 @@ func TestCreateInTx(t *testing.T) {
 	lock := areas.NewService(pool, HasOpenGoals)
 	err = lock.WithLock(t.Context(), user, func(tx pgx.Tx) error {
 		ctx := t.Context()
-		if err := CreateInTx(ctx, tx, user, goal); err != nil {
+		id, err := CreateInTx(ctx, tx, user, goal)
+		if err != nil {
 			return err
 		}
 		var title, milestones string
-		err := tx.QueryRow(ctx, `SELECT g.title, string_agg(m.position || ':' || m.title, ',' ORDER BY m.position)
-			FROM goals g JOIN milestones m ON m.goal_id = g.id GROUP BY g.id`).Scan(&title, &milestones)
+		err = tx.QueryRow(ctx, `SELECT g.title, string_agg(m.position || ':' || m.title, ',' ORDER BY m.position)
+			FROM goals g JOIN milestones m ON m.goal_id = g.id WHERE g.id = $1 GROUP BY g.id`, id).Scan(&title, &milestones)
 		if err != nil || title != "Run" || milestones != "1:First,2:Second" {
 			t.Errorf("title = %q, milestones = %q, %v", title, milestones, err)
 		}
@@ -86,7 +87,7 @@ func TestCreateInTx(t *testing.T) {
 
 		bad := goal
 		bad.EndDate = "2026-01-01"
-		if err := CreateInTx(ctx, tx, user, bad); !errors.Is(err, errInvalidRange) {
+		if _, err := CreateInTx(ctx, tx, user, bad); !errors.Is(err, errInvalidRange) {
 			t.Errorf("reversed dates: %v", err)
 		}
 		return nil
@@ -95,7 +96,10 @@ func TestCreateInTx(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The database refuses a goal in another user's area.
-	err = lock.WithLock(t.Context(), other, func(tx pgx.Tx) error { return CreateInTx(t.Context(), tx, other, goal) })
+	err = lock.WithLock(t.Context(), other, func(tx pgx.Tx) error {
+		_, err := CreateInTx(t.Context(), tx, other, goal)
+		return err
+	})
 	if err == nil {
 		t.Error("created a goal in another user's area")
 	}

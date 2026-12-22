@@ -14,16 +14,18 @@ import (
 type EventType string
 
 const (
-	TaskCompleted      EventType = "task.completed"
-	TaskReopened       EventType = "task.reopened"
-	MilestoneCompleted EventType = "milestone.completed"
-	MilestoneReopened  EventType = "milestone.reopened"
-	GoalCompleted      EventType = "goal.completed"
-	GoalReopened       EventType = "goal.reopened"
-	NoteCreated        EventType = "note.created"
-	AchievementCreated EventType = "achievement.created"
-	MoodRecorded       EventType = "mood.recorded"
-	MoodCleared        EventType = "mood.cleared"
+	TaskCompleted       EventType = "task.completed"
+	TaskReopened        EventType = "task.reopened"
+	MilestoneCompleted  EventType = "milestone.completed"
+	MilestoneReopened   EventType = "milestone.reopened"
+	GoalCompleted       EventType = "goal.completed"
+	GoalReopened        EventType = "goal.reopened"
+	NoteCreated         EventType = "note.created"
+	AchievementCreated  EventType = "achievement.created"
+	WishlistFulfilled   EventType = "wishlist.fulfilled"
+	WishlistUnfulfilled EventType = "wishlist.unfulfilled"
+	MoodRecorded        EventType = "mood.recorded"
+	MoodCleared         EventType = "mood.cleared"
 )
 
 type Event struct {
@@ -48,6 +50,8 @@ func Append(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, event Event) err
 		entityType = "note"
 	case AchievementCreated:
 		entityType = "achievement"
+	case WishlistFulfilled, WishlistUnfulfilled:
+		entityType = "wishlist_item"
 	case MoodRecorded, MoodCleared:
 		entityType = "daily_log"
 	default:

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 )
 
@@ -222,15 +223,15 @@ func TestCreateInTxValidatesAndHonorsRollback(t *testing.T) {
 	}
 	rollback := errors.New("rollback")
 	err := pgx.BeginFunc(t.Context(), a.pool, func(tx pgx.Tx) error {
-		_, err := a.tasks.CreateInTx(t.Context(), tx, userID, " ", "")
+		_, err := a.tasks.CreateInTx(t.Context(), tx, auth.User{ID: userID}, " ", "")
 		if code, ok := errors.AsType[tasks.ValidationError](err); !ok || code.Error() != "invalid_title" {
 			t.Errorf("invalid title returned %v", err)
 		}
-		_, err = a.tasks.CreateInTx(t.Context(), tx, userID, "Title", "bad\x00notes")
+		_, err = a.tasks.CreateInTx(t.Context(), tx, auth.User{ID: userID}, "Title", "bad\x00notes")
 		if code, ok := errors.AsType[tasks.ValidationError](err); !ok || code.Error() != "invalid_notes" {
 			t.Errorf("invalid notes returned %v", err)
 		}
-		created, err = a.tasks.CreateInTx(t.Context(), tx, userID, "  Task  ", "# Note")
+		created, err = a.tasks.CreateInTx(t.Context(), tx, auth.User{ID: userID}, "  Task  ", "# Note")
 		if err != nil {
 			return err
 		}

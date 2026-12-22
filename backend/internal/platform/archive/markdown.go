@@ -120,6 +120,16 @@ var inlineEscapes = strings.NewReplacer(
 // Inline escapes a title, so that it reads as written inside generated Markdown.
 func Inline(title string) string { return inlineEscapes.Replace(title) }
 
+// linkTarget escapes what would end or change a link target between < and >. An
+// address may hold text like "&copy", which Markdown would read as a character.
+var linkTarget = strings.NewReplacer("<", "%3C", ">", "%3E", `\`, "%5C", "&", "&amp;")
+
+// WebLink returns a Markdown link to a web address. A "!" before it makes the
+// address an image.
+func WebLink(label, address string) string {
+	return "[" + Inline(label) + "](<" + linkTarget.Replace(address) + ">)"
+}
+
 // Text prepares the user's own Markdown for the end of a generated file, and ends
 // with a line break. Nothing may follow it, because an open code block or HTML
 // comment would take in the rest. Quoted and Indented text can stand anywhere.
