@@ -154,6 +154,7 @@ func importGoals(
 		newGoal := goals.NewGoal{
 			AreaID: areaID, Title: goal.title, Description: goal.description, ProgressType: goal.progressType,
 			StartDate: from.Format(time.DateOnly), EndDate: to.Format(time.DateOnly),
+			TargetValue: goal.targetValue, Unit: goal.unit,
 		}
 		result := GoalResult{
 			Title: goal.title, Status: statusCreated, ProgressType: goal.progressType,
