@@ -1,0 +1,70 @@
+package dailylog
+
+import (
+	"context"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+)
+
+type exportedLog struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"-"`
+	LogDate   pgtype.Date        `json:"logDate"`
+	Mood      pgtype.Int2        `json:"mood"`
+	MoodTags  []string           `json:"moodTags"`
+	Note      string             `json:"note"`
+	Gratitude string             `json:"gratitude"`
+	CreatedAt pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
+}
+
+// Export writes the user's daily logs, with one Markdown file per date. The
+// file names are those of Obsidian's daily notes.
+func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
+	q := dailylogdb.New(tx)
+	if err := out.Table("dailyLogs"); err != nil {
+		return err
+	}
+	for row, err := range archive.Pages(func(last dailylogdb.ExportLogsRow) ([]dailylogdb.ExportLogsRow, error) {
+		return q.ExportLogs(ctx, dailylogdb.ExportLogsParams{UserID: userID, AfterDate: last.LogDate, MaxRows: archive.PageSize})
+	}) {
+		if err != nil {
+			return err
+		}
+		if err := out.Row(exportedLog(row)); err != nil {
+			return err
+		}
+		date := *archive.Date(row.LogDate)
+		var front archive.Frontmatter
+		front.Set("type", "daily-log")
+		front.Set("id", row.ID)
+		front.Set("date", date)
+		if row.Mood.Valid {
+			front.Set("mood", row.Mood.Int16)
+		}
+		if len(row.MoodTags) > 0 {
+			front.Set("moodTags", row.MoodTags)
+		}
+		front.SetOptional("createdAt", out.Time(row.CreatedAt))
+		front.SetOptional("updatedAt", out.Time(row.UpdatedAt))
+		content, err := front.Bytes()
+		if err != nil {
+			return err
+		}
+		content = append(content, "\n# "+date+"\n"...)
+		for _, part := range []struct{ heading, text string }{{"Note", row.Note}, {"Gratitude", row.Gratitude}} {
+			if strings.TrimSpace(part.text) != "" {
+				content = append(content, "\n## "+part.heading+"\n\n"+archive.Text(part.text)...)
+			}
+		}
+		if err := out.WriteFile("daily-logs/"+date, row.UpdatedAt, content); err != nil {
+			return err
+		}
+	}
+	return nil
+}

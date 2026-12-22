@@ -19,6 +19,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
+	"github.com/Fabverse0/viastra/backend/internal/export"
 	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
@@ -108,6 +109,7 @@ func run() error {
 	})
 	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
+	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,

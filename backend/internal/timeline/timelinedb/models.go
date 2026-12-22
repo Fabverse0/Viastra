@@ -3,3 +3,21 @@
 //   sqlc v1.31.1
 
 package timelinedb
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type TimelineEvent struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	OccurredAt pgtype.Timestamptz
+	EventOrder pgtype.Int8
+	EventType  string
+	Source     string
+	EntityType string
+	EntityID   pgtype.UUID
+	EntityDate pgtype.Date
+	Payload    []byte
+	CreatedAt  pgtype.Timestamptz
+}
