@@ -1,0 +1,39 @@
+package fulltext
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestPrefixLast(t *testing.T) {
+	for query, want := range map[string]string{
+		"":                                "",
+		"'go'":                            "'go':*",
+		"'belajar' & 'go'":                "'belajar' & 'go':*",
+		"'a' | 'b'":                       "'a' | 'b':*",
+		"'a' & !'b'":                      "'a' & !'b':*",
+		"'ke' & 'a-b' <-> 'a' <-> 'b'":    "'ke' & 'a-b':* <-> 'a':* <-> 'b':*",
+		"'a' <-> 'b' & 'c'":               "'a' <-> 'b' & 'c':*",
+		"'a' & !( 'b' <-> 'c' )":          "'a' & !( 'b' <-> 'c' )",
+		`'x.id/it''s' <-> 'x.id' & '/\\'`: `'x.id/it''s' <-> 'x.id' & '/\\':*`,
+	} {
+		if got := prefixLast(query); got != want {
+			t.Errorf("prefixLast(%s) = %s, want %s", query, got, want)
+		}
+	}
+}
+
+func TestSnippet(t *testing.T) {
+	long := strings.Repeat("kata ", 100)
+	for name, tt := range map[string]struct{ headline, want string }{
+		"empty":            {"", ""},
+		"one line":         {" satu\n\n\tdua  \x02tiga\x07 ", "satu dua tiga"},
+		"no match":         {long, strings.TrimSpace(long[:200])},
+		"match at the end": {strings.Repeat("é", 300) + " \x02akhir", strings.Repeat("é", 194) + " akhir"},
+		"match in between": {strings.Repeat("a", 300) + "\x02b" + strings.Repeat("c", 300), strings.Repeat("a", 50) + "b" + strings.Repeat("c", 149)},
+	} {
+		if got := Snippet(tt.headline); got != tt.want {
+			t.Errorf("%s: snippet = %q, want %q", name, got, tt.want)
+		}
+	}
+}
