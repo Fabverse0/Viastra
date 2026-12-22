@@ -1,9 +1,11 @@
 -- name: GetReview :one
-SELECT * FROM reviews
+SELECT kind, period_start, content, next_focus, completed_at, updated_at
+FROM reviews
 WHERE user_id = $1 AND kind = $2 AND period_start = $3;
 
 -- name: ListReviews :many
-SELECT * FROM reviews
+SELECT kind, period_start, content, next_focus, completed_at, updated_at
+FROM reviews
 WHERE user_id = sqlc.arg(user_id) AND kind = sqlc.arg(kind)
   AND period_start < sqlc.arg(before_date)::date
 ORDER BY period_start DESC
@@ -29,4 +31,4 @@ ON CONFLICT (user_id, kind, period_start) DO UPDATE SET
                               THEN COALESCE(reviews.completed_at, EXCLUDED.completed_at) END
                     ELSE reviews.completed_at END,
     updated_at = GREATEST(reviews.updated_at, EXCLUDED.updated_at)
-RETURNING *;
+RETURNING kind, period_start, content, next_focus, completed_at, updated_at;

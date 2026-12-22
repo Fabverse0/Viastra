@@ -44,9 +44,9 @@ func (s *Service) day(ctx context.Context, user auth.User, date time.Time) (dayR
 		if err != nil {
 			return err
 		}
-		response.Focus = taskList(focus)
+		response.Focus = taskList(taskRows(focus))
 		for _, row := range rows {
-			if err := response.addTask(row, byTask[row.ID], date, from, to, today); err != nil {
+			if err := response.addTask(taskRow(row), byTask[row.ID], date, from, to, today); err != nil {
 				return err
 			}
 		}
@@ -55,7 +55,7 @@ func (s *Service) day(ctx context.Context, user auth.User, date time.Time) (dayR
 	return response, err
 }
 
-func (response *dayResponse) addTask(row tasksdb.Task, occurrence tasksdb.TaskOccurrence, date, from, to time.Time, today bool) error {
+func (response *dayResponse) addTask(row taskRow, occurrence tasksdb.TaskOccurrence, date, from, to time.Time, today bool) error {
 	task := taskFromRow(row)
 	var matches bool
 	if row.RecurrenceRule.Valid && !row.ArchivedAt.Valid {
@@ -122,7 +122,7 @@ func (s *Service) replaceFocus(ctx context.Context, user auth.User, date time.Ti
 	return response, err
 }
 
-func validateFocusTask(task tasksdb.Task, date time.Time, alreadyFocused bool) error {
+func validateFocusTask(task taskRow, date time.Time, alreadyFocused bool) error {
 	if task.ArchivedAt.Valid {
 		return errInvalidFocusTask
 	}

@@ -16,22 +16,6 @@ type DailyFocu struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-type Task struct {
-	ID              pgtype.UUID
-	UserID          pgtype.UUID
-	AreaID          pgtype.UUID
-	MilestoneID     pgtype.UUID
-	Title           string
-	Notes           string
-	DueDate         pgtype.Date
-	RecurrenceRule  pgtype.Text
-	RecurrenceStart pgtype.Date
-	CompletedAt     pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	ArchivedAt      pgtype.Timestamptz
-}
-
 type TaskOccurrence struct {
 	TaskID         pgtype.UUID
 	UserID         pgtype.UUID

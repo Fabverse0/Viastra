@@ -30,7 +30,7 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 	if err := out.Table("dailyLogs"); err != nil {
 		return err
 	}
-	for row, err := range archive.Pages(func(last dailylogdb.DailyLog) ([]dailylogdb.DailyLog, error) {
+	for row, err := range archive.Pages(func(last dailylogdb.ExportLogsRow) ([]dailylogdb.ExportLogsRow, error) {
 		return q.ExportLogs(ctx, dailylogdb.ExportLogsParams{UserID: userID, AfterDate: last.LogDate, MaxRows: archive.PageSize})
 	}) {
 		if err != nil {

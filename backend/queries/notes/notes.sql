@@ -13,7 +13,7 @@ FROM notes
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
   AND (updated_at, id) < (sqlc.arg(before_updated_at)::timestamptz, sqlc.arg(before_id)::uuid)
-  AND search @@ websearch_to_tsquery('simple', sqlc.arg(query)::text)
+  AND search @@ sqlc.arg(query)::text::tsquery
 ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(max_rows)::integer;
 

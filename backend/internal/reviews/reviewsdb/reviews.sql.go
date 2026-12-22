@@ -12,7 +12,8 @@ import (
 )
 
 const getReview = `-- name: GetReview :one
-SELECT id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at FROM reviews
+SELECT kind, period_start, content, next_focus, completed_at, updated_at
+FROM reviews
 WHERE user_id = $1 AND kind = $2 AND period_start = $3
 `
 
@@ -22,18 +23,24 @@ type GetReviewParams struct {
 	PeriodStart pgtype.Date
 }
 
-func (q *Queries) GetReview(ctx context.Context, arg GetReviewParams) (Review, error) {
+type GetReviewRow struct {
+	Kind        string
+	PeriodStart pgtype.Date
+	Content     string
+	NextFocus   string
+	CompletedAt pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) GetReview(ctx context.Context, arg GetReviewParams) (GetReviewRow, error) {
 	row := q.db.QueryRow(ctx, getReview, arg.UserID, arg.Kind, arg.PeriodStart)
-	var i Review
+	var i GetReviewRow
 	err := row.Scan(
-		&i.ID,
-		&i.UserID,
 		&i.Kind,
 		&i.PeriodStart,
 		&i.Content,
 		&i.NextFocus,
 		&i.CompletedAt,
-		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -78,7 +85,8 @@ func (q *Queries) ListPreviousFocus(ctx context.Context, arg ListPreviousFocusPa
 }
 
 const listReviews = `-- name: ListReviews :many
-SELECT id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at FROM reviews
+SELECT kind, period_start, content, next_focus, completed_at, updated_at
+FROM reviews
 WHERE user_id = $1 AND kind = $2
   AND period_start < $3::date
 ORDER BY period_start DESC
@@ -92,7 +100,16 @@ type ListReviewsParams struct {
 	MaxRows    int32
 }
 
-func (q *Queries) ListReviews(ctx context.Context, arg ListReviewsParams) ([]Review, error) {
+type ListReviewsRow struct {
+	Kind        string
+	PeriodStart pgtype.Date
+	Content     string
+	NextFocus   string
+	CompletedAt pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ListReviews(ctx context.Context, arg ListReviewsParams) ([]ListReviewsRow, error) {
 	rows, err := q.db.Query(ctx, listReviews,
 		arg.UserID,
 		arg.Kind,
@@ -103,18 +120,15 @@ func (q *Queries) ListReviews(ctx context.Context, arg ListReviewsParams) ([]Rev
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Review
+	var items []ListReviewsRow
 	for rows.Next() {
-		var i Review
+		var i ListReviewsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
 			&i.Kind,
 			&i.PeriodStart,
 			&i.Content,
 			&i.NextFocus,
 			&i.CompletedAt,
-			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -141,7 +155,7 @@ ON CONFLICT (user_id, kind, period_start) DO UPDATE SET
                               THEN COALESCE(reviews.completed_at, EXCLUDED.completed_at) END
                     ELSE reviews.completed_at END,
     updated_at = GREATEST(reviews.updated_at, EXCLUDED.updated_at)
-RETURNING id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at
+RETURNING kind, period_start, content, next_focus, completed_at, updated_at
 `
 
 type UpsertReviewParams struct {
@@ -156,7 +170,16 @@ type UpsertReviewParams struct {
 	SetCompleted bool
 }
 
-func (q *Queries) UpsertReview(ctx context.Context, arg UpsertReviewParams) (Review, error) {
+type UpsertReviewRow struct {
+	Kind        string
+	PeriodStart pgtype.Date
+	Content     string
+	NextFocus   string
+	CompletedAt pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertReview(ctx context.Context, arg UpsertReviewParams) (UpsertReviewRow, error) {
 	row := q.db.QueryRow(ctx, upsertReview,
 		arg.UserID,
 		arg.Kind,
@@ -168,16 +191,13 @@ func (q *Queries) UpsertReview(ctx context.Context, arg UpsertReviewParams) (Rev
 		arg.SetNextFocus,
 		arg.SetCompleted,
 	)
-	var i Review
+	var i UpsertReviewRow
 	err := row.Scan(
-		&i.ID,
-		&i.UserID,
 		&i.Kind,
 		&i.PeriodStart,
 		&i.Content,
 		&i.NextFocus,
 		&i.CompletedAt,
-		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err

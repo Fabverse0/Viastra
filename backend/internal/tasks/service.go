@@ -37,10 +37,10 @@ func (s *Service) list(ctx context.Context, params tasksdb.ListTasksParams) (tas
 	page := taskPage{}
 	if len(rows) == int(params.PageSize) {
 		rows = rows[:len(rows)-1]
-		cursor := cursorFor(rows[len(rows)-1])
+		cursor := cursorFor(taskRow(rows[len(rows)-1]))
 		page.NextCursor = &cursor
 	}
-	page.Tasks = taskList(rows)
+	page.Tasks = taskList(taskRows(rows))
 	return page, nil
 }
 
@@ -61,9 +61,9 @@ func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID,
 }
 
 func (s *Service) create(ctx context.Context, user auth.User, in taskFields) (taskResponse, error) {
-	var row tasksdb.Task
+	var row taskRow
 	err := s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
-		fields, err := in.apply(tasksdb.Task{UserID: user.ID}, s.now())
+		fields, err := in.apply(taskRow{UserID: user.ID}, s.now())
 		if err != nil {
 			return err
 		}
@@ -74,11 +74,12 @@ func (s *Service) create(ctx context.Context, user auth.User, in taskFields) (ta
 		if err := s.checkLink(ctx, tx, fields); err != nil {
 			return err
 		}
-		row, err = tasksdb.New(tx).CreateTask(ctx, tasksdb.CreateTaskParams{
+		created, err := tasksdb.New(tx).CreateTask(ctx, tasksdb.CreateTaskParams{
 			UserID: user.ID, AreaID: fields.AreaID, MilestoneID: fields.MilestoneID, Title: fields.Title, Notes: fields.Notes,
 			DueDate: fields.DueDate, RecurrenceRule: fields.RecurrenceRule, RecurrenceStart: fields.RecurrenceStart,
 			CompletedAt: fields.CompletedAt,
 		})
+		row = taskRow(created)
 		if err != nil || !row.CompletedAt.Valid {
 			return err
 		}
@@ -88,7 +89,7 @@ func (s *Service) create(ctx context.Context, user auth.User, in taskFields) (ta
 }
 
 func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in patchInput) (taskResponse, error) {
-	var row tasksdb.Task
+	var row taskRow
 	err := s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
 		q := tasksdb.New(tx)
 		current, err := findTask(ctx, q, user.ID, id)
@@ -121,11 +122,12 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in 
 				return err
 			}
 		}
-		row, err = q.UpdateTask(ctx, tasksdb.UpdateTaskParams{
+		updated, err := q.UpdateTask(ctx, tasksdb.UpdateTaskParams{
 			UserID: user.ID, ID: id, AreaID: row.AreaID, MilestoneID: row.MilestoneID, Title: row.Title, Notes: row.Notes,
 			DueDate: row.DueDate, RecurrenceRule: row.RecurrenceRule, RecurrenceStart: row.RecurrenceStart,
 			CompletedAt: row.CompletedAt, Archived: archived,
 		})
+		row = taskRow(updated)
 		if err != nil || current.CompletedAt.Valid == row.CompletedAt.Valid {
 			return err
 		}
@@ -134,7 +136,7 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in 
 	return taskFromRow(row), err
 }
 
-func appendCompletion(ctx context.Context, tx pgx.Tx, task tasksdb.Task, date pgtype.Date, completed bool) error {
+func appendCompletion(ctx context.Context, tx pgx.Tx, task taskRow, date pgtype.Date, completed bool) error {
 	kind := timeline.TaskReopened
 	if completed {
 		kind = timeline.TaskCompleted
@@ -144,7 +146,7 @@ func appendCompletion(ctx context.Context, tx pgx.Tx, task tasksdb.Task, date pg
 	})
 }
 
-func (s *Service) checkLink(ctx context.Context, tx pgx.Tx, row tasksdb.Task) error {
+func (s *Service) checkLink(ctx context.Context, tx pgx.Tx, row taskRow) error {
 	if row.AreaID.Valid {
 		return s.areas.RequireActive(ctx, tx, row.UserID, row.AreaID)
 	}
@@ -154,7 +156,7 @@ func (s *Service) checkLink(ctx context.Context, tx pgx.Tx, row tasksdb.Task) er
 	return nil
 }
 
-func findTask(ctx context.Context, q *tasksdb.Queries, userID, id pgtype.UUID) (tasksdb.Task, error) {
+func findTask(ctx context.Context, q *tasksdb.Queries, userID, id pgtype.UUID) (taskRow, error) {
 	row, err := q.GetTask(ctx, tasksdb.GetTaskParams{UserID: userID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, errNotFound

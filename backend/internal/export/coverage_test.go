@@ -13,7 +13,11 @@ var notExported = map[string]bool{
 	"goose_db_version": true, // Which migrations ran. Not about any user.
 	"sessions":         true, // Credentials. They are of no use outside this server.
 	"users.google_id":  true, // Identifies the Google login, which stays with Google.
-	"notes.search":     true, // Computed from the title and the body.
+	// Computed from text that is exported.
+	"daily_logs.search": true,
+	"notes.search":      true,
+	"reviews.search":    true,
+	"tasks.search":      true,
 }
 
 // renamed lists the tables that are not exported under their own name.

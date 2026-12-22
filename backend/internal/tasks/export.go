@@ -85,7 +85,7 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 	} {
 		path := "tasks/" + list.name
 		var w io.Writer
-		for row, err := range archive.Pages(func(last tasksdb.Task) ([]tasksdb.Task, error) {
+		for row, err := range archive.Pages(func(last tasksdb.ExportTasksRow) ([]tasksdb.ExportTasksRow, error) {
 			return q.ExportTasks(ctx, tasksdb.ExportTasksParams{
 				UserID: userID, List: list.name, AfterID: last.ID, MaxRows: archive.PageSize,
 			})
@@ -112,7 +112,7 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 	return nil
 }
 
-func taskItem(out *archive.Archive, row tasksdb.Task, dates map[string][]string) string {
+func taskItem(out *archive.Archive, row tasksdb.ExportTasksRow, dates map[string][]string) string {
 	var b strings.Builder
 	mark := " "
 	if row.CompletedAt.Valid {

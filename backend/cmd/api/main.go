@@ -29,6 +29,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
+	"github.com/Fabverse0/viastra/backend/internal/search"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -93,6 +94,16 @@ func run() error {
 	})
 	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
+	searchService := search.NewService(pool, map[string]search.Source{
+		search.TypeNote:      noteService.Search,
+		search.TypeGoal:      goalService.Search,
+		search.TypeMilestone: goalService.SearchMilestones,
+		search.TypeTask:      taskService.Search,
+		search.TypeInboxItem: inboxService.Search,
+		search.TypeDailyLog:  dailyLogService.Search,
+		search.TypeReview:    reviewService.Search,
+	})
+	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
 
