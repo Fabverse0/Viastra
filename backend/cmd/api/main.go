@@ -26,6 +26,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
+	"github.com/Fabverse0/viastra/backend/internal/reviews"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -69,7 +70,8 @@ func run() error {
 	authHandler.Register(router)
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	goals.NewHandler(goals.NewService(pool, areaService, tasks.CountMilestoneTasks), logger).Register(router, authHandler.RequireUser)
+	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks)
+	goals.NewHandler(goalService, logger).Register(router, authHandler.RequireUser)
 	goalimport.NewHandler(goalimport.NewService(areaService), logger).Register(router, authHandler.RequireUser)
 	taskService := tasks.NewService(pool, areaService, time.Now)
 	tasks.NewHandler(taskService, logger).Register(router, authHandler.RequireUser)
@@ -80,11 +82,15 @@ func run() error {
 		return invalidTask || errors.Is(err, notes.ErrInvalidInput)
 	})
 	inbox.NewHandler(inboxService, logger).Register(router, authHandler.RequireUser)
-	dailylog.NewHandler(dailylog.NewService(pool, time.Now), logger).Register(router, authHandler.RequireUser)
-	timeline.NewHandler(timeline.NewService(pool), logger).Register(router, authHandler.RequireUser, func(ctx context.Context) (pgtype.UUID, string) {
+	dailyLogService := dailylog.NewService(pool, time.Now)
+	dailylog.NewHandler(dailyLogService, logger).Register(router, authHandler.RequireUser)
+	timelineService := timeline.NewService(pool)
+	timeline.NewHandler(timelineService, logger).Register(router, authHandler.RequireUser, func(ctx context.Context) (pgtype.UUID, string) {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
+	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService)
+	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
