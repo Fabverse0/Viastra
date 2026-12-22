@@ -16,6 +16,12 @@ ORDER BY created_at DESC, id DESC;
 -- name: GetGoal :one
 SELECT * FROM goals WHERE user_id = $1 AND id = $2;
 
+-- name: ListOpenGoals :many
+SELECT * FROM goals
+WHERE user_id = $1 AND archived_at IS NULL AND status IN ('active', 'paused')
+  AND area_id = ANY(sqlc.arg(area_ids)::uuid[])
+ORDER BY created_at DESC, id DESC;
+
 -- name: GoalTitleExists :one
 -- Archived goals count too, so importing again never brings back a copy.
 SELECT EXISTS (

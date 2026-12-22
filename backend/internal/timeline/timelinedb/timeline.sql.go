@@ -130,3 +130,77 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 	}
 	return items, nil
 }
+
+const summarizeActivity = `-- name: SummarizeActivity :one
+WITH visible AS (
+    SELECT event.event_type, event.entity_id, event.payload, event.occurred_at, event.event_order
+    FROM timeline_events AS event
+    WHERE event.user_id = $2
+      AND event.occurred_at >= $3::timestamptz
+      AND event.occurred_at < $4::timestamptz
+      AND event.event_type IN ('task.completed', 'milestone.completed', 'goal.completed', 'note.created')
+      AND (
+        event.event_type = 'note.created' OR NOT EXISTS (
+            SELECT 1 FROM timeline_events AS newer
+            WHERE newer.user_id = event.user_id
+              AND newer.entity_type = event.entity_type AND newer.entity_id = event.entity_id
+              AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
+              AND newer.event_order > event.event_order
+              AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
+                                       'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared')
+        )
+      )
+)
+SELECT count(*) FILTER (WHERE event_type = 'task.completed') AS tasks_completed,
+       count(*) FILTER (WHERE event_type = 'milestone.completed') AS milestones_completed,
+       count(*) FILTER (WHERE event_type = 'goal.completed') AS goals_completed,
+       count(*) FILTER (WHERE event_type = 'note.created') AS notes_created,
+       (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', recent.entity_id, 'title', recent.payload->>'title')
+                                 ORDER BY recent.occurred_at DESC, recent.event_order DESC), '[]'::jsonb)
+        FROM (
+            SELECT entity_id, payload, occurred_at, event_order FROM visible WHERE event_type = 'goal.completed'
+            ORDER BY occurred_at DESC, event_order DESC LIMIT $1::int
+        ) AS recent)::jsonb AS completed_goals,
+       (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', recent.entity_id, 'title', recent.payload->>'title')
+                                 ORDER BY recent.occurred_at DESC, recent.event_order DESC), '[]'::jsonb)
+        FROM (
+            SELECT entity_id, payload, occurred_at, event_order FROM visible WHERE event_type = 'milestone.completed'
+            ORDER BY occurred_at DESC, event_order DESC LIMIT $1::int
+        ) AS recent)::jsonb AS completed_milestones
+FROM visible
+`
+
+type SummarizeActivityParams struct {
+	TitleLimit int32
+	UserID     pgtype.UUID
+	FromAt     pgtype.Timestamptz
+	UntilAt    pgtype.Timestamptz
+}
+
+type SummarizeActivityRow struct {
+	TasksCompleted      int64
+	MilestonesCompleted int64
+	GoalsCompleted      int64
+	NotesCreated        int64
+	CompletedGoals      []byte
+	CompletedMilestones []byte
+}
+
+func (q *Queries) SummarizeActivity(ctx context.Context, arg SummarizeActivityParams) (SummarizeActivityRow, error) {
+	row := q.db.QueryRow(ctx, summarizeActivity,
+		arg.TitleLimit,
+		arg.UserID,
+		arg.FromAt,
+		arg.UntilAt,
+	)
+	var i SummarizeActivityRow
+	err := row.Scan(
+		&i.TasksCompleted,
+		&i.MilestonesCompleted,
+		&i.GoalsCompleted,
+		&i.NotesCreated,
+		&i.CompletedGoals,
+		&i.CompletedMilestones,
+	)
+	return i, err
+}
