@@ -22,6 +22,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
+	"github.com/Fabverse0/viastra/backend/internal/notifications"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -91,6 +92,7 @@ func run() error {
 	})
 	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
+	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
