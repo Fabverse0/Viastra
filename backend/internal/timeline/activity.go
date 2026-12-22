@@ -50,3 +50,23 @@ func (s *Service) SummarizeActivity(ctx context.Context, userID pgtype.UUID, fro
 	}
 	return summary, nil
 }
+
+// CountCompletedTasks counts like SummarizeActivity, separately for each range
+// from one boundary up to the next. It needs at least two ascending boundaries.
+func (s *Service) CountCompletedTasks(ctx context.Context, userID pgtype.UUID, boundaries []time.Time) ([]int64, error) {
+	bounds := make([]pgtype.Timestamptz, len(boundaries))
+	for i, at := range boundaries {
+		bounds[i] = pgtype.Timestamptz{Time: at, Valid: true}
+	}
+	rows, err := s.queries.CountCompletedTasks(ctx, timelinedb.CountCompletedTasksParams{
+		UserID: userID, Boundaries: bounds, FromAt: bounds[0], UntilAt: bounds[len(bounds)-1],
+	})
+	if err != nil {
+		return nil, err
+	}
+	counts := make([]int64, len(bounds)-1)
+	for _, row := range rows {
+		counts[row.Bucket-1] = row.Total
+	}
+	return counts, nil
+}

@@ -14,6 +14,14 @@ FROM daily_logs
 WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
   AND mood IS NOT NULL;
 
+-- name: SummarizeMoodByMonth :many
+SELECT EXTRACT(MONTH FROM log_date)::integer AS month,
+       count(*) AS days_recorded, round(avg(mood), 1)::double precision AS average
+FROM daily_logs
+WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
+  AND mood IS NOT NULL
+GROUP BY 1;
+
 -- name: LockMood :exec
 SELECT pg_advisory_xact_lock(hashtextextended(
     'dailylog:mood:' || sqlc.arg(user_id)::uuid::text || ':' ||
