@@ -231,6 +231,7 @@ viastra/
 │   │   ├── reviews/
 │   │   ├── notifications/
 │   │   ├── search/
+│   │   ├── export/
 │   │   ├── achievements/        (Fase 3)
 │   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
 │   │   ├── mcp/                 (Fase 4)
@@ -427,3 +428,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-22 | Pengguna bisa mengubah zona waktu dan bahasa. Pengaturan notifikasi bawaan: jam tenang 22.00 sampai 06.00, check-in 21.00, rangkuman pagi 06.30, Telegram dan Web Push mati. Pengiriman notifikasi belum dibuat. Lihat ADR 0008. |
 | 2026-12-22 | Skor konsistensi adalah kemunculan tugas berulang yang selesai dibagi yang terjadwal, bawaannya 7 hari terakhir. Yang dilewati tidak dihitung, dan hari ini baru dihitung setelah selesai. Skor dihitung saat dibaca dan ikut tampil di review. Lihat ADR 0007. |
 | 2026-12-23 | Pencarian semua data lewat `GET /api/search`. Setiap modul mencari di tabelnya sendiri, kata terakhir cocok sebagai awalan, dan data yang diarsipkan tidak ikut. Vektor pencarian disimpan di log harian, tugas, dan review seperti pada catatan, dengan indeks GIN di log harian. Lihat ADR 0009. |
+| 2026-12-23 | Pengguna bisa mengunduh semua datanya sebagai satu zip berisi data.json (salinan lengkap) dan folder Markdown untuk Obsidian. Setiap modul mengekspor datanya sendiri dalam satu snapshot, dan test menjaga supaya tabel baru tidak terlewat. Dikerjakan lebih awal dari Fase 4. Impor dari data.json belum dibuat. Lihat ADR 0010. |
