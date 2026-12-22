@@ -79,7 +79,7 @@ func (a *testApp) request(t *testing.T, token, method, path, body string) *httpt
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	if token != "" {
-		req.AddCookie(&http.Cookie{Name: "viastra_session", Value: token})
+		req.Header.Set("Cookie", "viastra_session="+token)
 	}
 	rec := httptest.NewRecorder()
 	a.http.ServeHTTP(rec, req)
