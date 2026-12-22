@@ -62,11 +62,24 @@ func (s *Service) List(ctx context.Context, userID pgtype.UUID, locale string, a
 	if err != nil {
 		return nil, err
 	}
+	return fromRows(rows), nil
+}
+
+// ListActive reads the user's active areas in display order without creating defaults.
+func (s *Service) ListActive(ctx context.Context, userID pgtype.UUID) ([]Area, error) {
+	rows, err := s.queries.ListActive(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return fromRows(rows), nil
+}
+
+func fromRows(rows []areasdb.Area) []Area {
 	areas := make([]Area, 0, len(rows))
 	for _, row := range rows {
 		areas = append(areas, fromRow(row))
 	}
-	return areas, nil
+	return areas
 }
 
 // ensureDefaults gives a user who never had an area the default ones.

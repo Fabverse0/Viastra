@@ -207,6 +207,55 @@ func (q *Queries) ListGoals(ctx context.Context, arg ListGoalsParams) ([]Goal, e
 	return items, nil
 }
 
+const listOpenGoals = `-- name: ListOpenGoals :many
+SELECT id, user_id, area_id, title, description, start_date, end_date, status, progress_type, manual_progress, completed_at, created_at, updated_at, archived_at, target_value, unit FROM goals
+WHERE user_id = $1 AND archived_at IS NULL AND status IN ('active', 'paused')
+  AND area_id = ANY($2::uuid[])
+ORDER BY created_at DESC, id DESC
+`
+
+type ListOpenGoalsParams struct {
+	UserID  pgtype.UUID
+	AreaIds []pgtype.UUID
+}
+
+func (q *Queries) ListOpenGoals(ctx context.Context, arg ListOpenGoalsParams) ([]Goal, error) {
+	rows, err := q.db.Query(ctx, listOpenGoals, arg.UserID, arg.AreaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Goal
+	for rows.Next() {
+		var i Goal
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.AreaID,
+			&i.Title,
+			&i.Description,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.ProgressType,
+			&i.ManualProgress,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ArchivedAt,
+			&i.TargetValue,
+			&i.Unit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateGoal = `-- name: UpdateGoal :one
 UPDATE goals
 SET area_id = $1, title = $2, description = $3,

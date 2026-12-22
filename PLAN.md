@@ -292,7 +292,7 @@ Rancangan ini bisa berubah dan bertambah.
 
 **Refleksi dan karier**
 - `achievements`: judul, deskripsi, tanggal, area, sumber (`auto`, `manual`), bukti, penanda CV, penanda portofolio, tanggal posting LinkedIn.
-- `reviews`: tipe (`weekly`, `monthly`, `yearly`), periode, isi, fokus berikutnya.
+- `reviews`: pengguna, tipe (`weekly` atau `monthly`), tanggal awal periode, isi Markdown, fokus berikutnya, waktu selesai, waktu dibuat, dan waktu diperbarui. Satu baris per pengguna, tipe, dan tanggal awal periode.
 
 **Manifesting**
 - `affirmations`, `vision_items`, `wishlist_items` (dengan tautan opsional ke goal sebagai hadiah, atau ke goal hasil kenaikan).
@@ -419,3 +419,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-20 | Impor goal punya mode pratinjau, dibatasi 500 goal dan milestone per file, dan tidak mengubah goal yang sudah ada. Goal bertipe `target` disimpan sebagai `manual` sampai Fase 2. |
 | 2026-12-21 | Offline untuk data (halaman Hari ini dari cache, Inbox dan check-in disimpan dulu lalu dikirim saat online) ditunda sampai tampilan Hari ini jadi. Fase 1 cukup kerangka aplikasi yang bisa dibuka tanpa internet. |
 | 2026-12-22 | Goal bertipe `target` memakai jumlah entri aktif dan menyimpan riwayat saat tipe berubah. Impor Markdown membuat goal target langsung. Lihat ADR 0004. |
+| 2026-12-22 | Review mingguan dan bulanan mengikuti batas hari pengguna. Ringkasan dihitung saat dibaca, dan fokus berlaku dari review periode tepat sebelumnya. Lihat ADR 0006. |

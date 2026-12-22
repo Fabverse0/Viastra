@@ -81,3 +81,13 @@ sql:
         out: internal/timeline/timelinedb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: reviews
+    engine: postgresql
+    schema: migrations
+    queries: queries/reviews
+    gen:
+      go:
+        package: reviewsdb
+        out: internal/reviews/reviewsdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
