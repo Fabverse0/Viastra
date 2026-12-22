@@ -208,7 +208,7 @@ WITH visible AS (
               AND newer.event_order > event.event_order
               AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
                                        'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
-                               'wishlist.fulfilled', 'wishlist.unfulfilled')
+                                       'wishlist.fulfilled', 'wishlist.unfulfilled')
         )
       )
 )

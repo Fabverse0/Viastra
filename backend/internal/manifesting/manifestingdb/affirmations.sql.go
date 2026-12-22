@@ -12,25 +12,25 @@ import (
 )
 
 const createAffirmation = `-- name: CreateAffirmation :one
-INSERT INTO affirmations (user_id, content, active_since)
+INSERT INTO affirmations (user_id, content, created_at)
 VALUES ($1, $2, $3)
-RETURNING id, user_id, content, active_since, created_at, updated_at, archived_at
+RETURNING id, user_id, content, last_shown_at, created_at, updated_at, archived_at
 `
 
 type CreateAffirmationParams struct {
-	UserID  pgtype.UUID
-	Content string
-	Now     pgtype.Timestamptz
+	UserID    pgtype.UUID
+	Content   string
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateAffirmation(ctx context.Context, arg CreateAffirmationParams) (Affirmation, error) {
-	row := q.db.QueryRow(ctx, createAffirmation, arg.UserID, arg.Content, arg.Now)
+	row := q.db.QueryRow(ctx, createAffirmation, arg.UserID, arg.Content, arg.CreatedAt)
 	var i Affirmation
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
 		&i.Content,
-		&i.ActiveSince,
+		&i.LastShownAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
@@ -39,7 +39,7 @@ func (q *Queries) CreateAffirmation(ctx context.Context, arg CreateAffirmationPa
 }
 
 const getAffirmation = `-- name: GetAffirmation :one
-SELECT id, user_id, content, active_since, created_at, updated_at, archived_at FROM affirmations WHERE user_id = $1 AND id = $2
+SELECT id, user_id, content, last_shown_at, created_at, updated_at, archived_at FROM affirmations WHERE user_id = $1 AND id = $2
 `
 
 type GetAffirmationParams struct {
@@ -54,7 +54,37 @@ func (q *Queries) GetAffirmation(ctx context.Context, arg GetAffirmationParams) 
 		&i.ID,
 		&i.UserID,
 		&i.Content,
-		&i.ActiveSince,
+		&i.LastShownAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+	)
+	return i, err
+}
+
+const getTodaysAffirmation = `-- name: GetTodaysAffirmation :one
+SELECT id, user_id, content, last_shown_at, created_at, updated_at, archived_at FROM affirmations
+WHERE user_id = $1 AND archived_at IS NULL
+ORDER BY CASE WHEN last_shown_at >= $2::timestamptz THEN last_shown_at END DESC NULLS LAST,
+         COALESCE(last_shown_at, created_at), id
+LIMIT 1
+`
+
+type GetTodaysAffirmationParams struct {
+	UserID   pgtype.UUID
+	DayStart pgtype.Timestamptz
+}
+
+// What was shown since the day started stays. Otherwise the one that waited longest
+// is next, and a new one waits from its creation.
+func (q *Queries) GetTodaysAffirmation(ctx context.Context, arg GetTodaysAffirmationParams) (Affirmation, error) {
+	row := q.db.QueryRow(ctx, getTodaysAffirmation, arg.UserID, arg.DayStart)
+	var i Affirmation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Content,
+		&i.LastShownAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
@@ -63,7 +93,7 @@ func (q *Queries) GetAffirmation(ctx context.Context, arg GetAffirmationParams) 
 }
 
 const listAffirmations = `-- name: ListAffirmations :many
-SELECT id, user_id, content, active_since, created_at, updated_at, archived_at FROM affirmations
+SELECT id, user_id, content, last_shown_at, created_at, updated_at, archived_at FROM affirmations
 WHERE user_id = $1 AND (archived_at IS NOT NULL) = $2::boolean
 ORDER BY id DESC
 `
@@ -86,7 +116,7 @@ func (q *Queries) ListAffirmations(ctx context.Context, arg ListAffirmationsPara
 			&i.ID,
 			&i.UserID,
 			&i.Content,
-			&i.ActiveSince,
+			&i.LastShownAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
@@ -101,78 +131,47 @@ func (q *Queries) ListAffirmations(ctx context.Context, arg ListAffirmationsPara
 	return items, nil
 }
 
-const listRotation = `-- name: ListRotation :many
-SELECT id, user_id, content, active_since, created_at, updated_at, archived_at FROM affirmations
-WHERE user_id = $1 AND (archived_at IS NULL OR archived_at >= $2::timestamptz)
-ORDER BY id
+const markAffirmationShown = `-- name: MarkAffirmationShown :exec
+UPDATE affirmations SET last_shown_at = $1::timestamptz
+WHERE user_id = $2 AND id = $3
 `
 
-type ListRotationParams struct {
-	UserID   pgtype.UUID
-	DayStart pgtype.Timestamptz
+type MarkAffirmationShownParams struct {
+	Now    pgtype.Timestamptz
+	UserID pgtype.UUID
+	ID     pgtype.UUID
 }
 
-// What was archived today keeps its turn, so that the others keep theirs.
-func (q *Queries) ListRotation(ctx context.Context, arg ListRotationParams) ([]Affirmation, error) {
-	rows, err := q.db.Query(ctx, listRotation, arg.UserID, arg.DayStart)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Affirmation
-	for rows.Next() {
-		var i Affirmation
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Content,
-			&i.ActiveSince,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) MarkAffirmationShown(ctx context.Context, arg MarkAffirmationShownParams) error {
+	_, err := q.db.Exec(ctx, markAffirmationShown, arg.Now, arg.UserID, arg.ID)
+	return err
 }
 
 const updateAffirmation = `-- name: UpdateAffirmation :one
 UPDATE affirmations
 SET content = COALESCE($1::text, content),
-    active_since = CASE WHEN NOT $2::boolean AND archived_at < $3::timestamptz
-                        THEN $4::timestamptz ELSE active_since END,
     archived_at = CASE $2::boolean
-                      WHEN true THEN COALESCE(archived_at, $4::timestamptz)
+                      WHEN true THEN COALESCE(archived_at, statement_timestamp())
                       WHEN false THEN NULL
                       ELSE archived_at
                   END,
     updated_at = statement_timestamp()
-WHERE user_id = $5 AND id = $6
-RETURNING id, user_id, content, active_since, created_at, updated_at, archived_at
+WHERE user_id = $3 AND id = $4
+RETURNING id, user_id, content, last_shown_at, created_at, updated_at, archived_at
 `
 
 type UpdateAffirmationParams struct {
 	Content  pgtype.Text
 	Archived pgtype.Bool
-	DayStart pgtype.Timestamptz
-	Now      pgtype.Timestamptz
 	UserID   pgtype.UUID
 	ID       pgtype.UUID
 }
 
-// A null argument keeps the stored value. An item restored on the day it was
-// archived never left the rotation.
+// A null argument keeps the stored value.
 func (q *Queries) UpdateAffirmation(ctx context.Context, arg UpdateAffirmationParams) (Affirmation, error) {
 	row := q.db.QueryRow(ctx, updateAffirmation,
 		arg.Content,
 		arg.Archived,
-		arg.DayStart,
-		arg.Now,
 		arg.UserID,
 		arg.ID,
 	)
@@ -181,7 +180,7 @@ func (q *Queries) UpdateAffirmation(ctx context.Context, arg UpdateAffirmationPa
 		&i.ID,
 		&i.UserID,
 		&i.Content,
-		&i.ActiveSince,
+		&i.LastShownAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,

@@ -12,7 +12,7 @@ import (
 )
 
 const exportAffirmations = `-- name: ExportAffirmations :many
-SELECT id, user_id, content, active_since, created_at, updated_at, archived_at FROM affirmations
+SELECT id, user_id, content, last_shown_at, created_at, updated_at, archived_at FROM affirmations
 WHERE user_id = $1
   AND id > COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000')
 ORDER BY id
@@ -39,7 +39,7 @@ func (q *Queries) ExportAffirmations(ctx context.Context, arg ExportAffirmations
 			&i.ID,
 			&i.UserID,
 			&i.Content,
-			&i.ActiveSince,
+			&i.LastShownAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,

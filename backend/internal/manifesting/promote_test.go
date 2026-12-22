@@ -1,10 +1,12 @@
 package manifesting_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 )
@@ -89,6 +91,80 @@ func TestConcurrentPromotionsMakeOneGoal(t *testing.T) {
 	}
 	if created != 1 || p.goalCount(t) != 1 {
 		t.Fatalf("%d requests succeeded and made %d goals, want 1", created, p.goalCount(t))
+	}
+}
+
+// A request that relies on what it read must wait for a change that is under way.
+func TestRequestsWaitForTheUsersLock(t *testing.T) {
+	for _, tc := range []struct {
+		name, code string
+		// prepare returns the change that is under way and the request to send.
+		prepare func(*testing.T, *person) (change, method, path, body string)
+	}{
+		{"fulfil a reward while its goal is reopened", "reward_locked", func(t *testing.T, p *person) (string, string, string, string) {
+			goal := p.addGoal(t, "Goal")
+			p.setGoal(t, goal, `{"status":"completed"}`)
+			path := p.wish(t, `{"title":"Watch","rewardGoalId":"`+goal+`"}`)
+			return "UPDATE goals SET status = 'active', completed_at = NULL", http.MethodPatch, path, `{"fulfilled":true}`
+		}},
+		{"reorder while an item is added", "order_outdated", func(t *testing.T, p *person) (string, string, string, string) {
+			id := p.envision(t, `{"title":"A"}`)
+			return "INSERT INTO vision_items (user_id, title, position) SELECT user_id, 'B', 2 FROM vision_items",
+				http.MethodPut, visionPath + "/order", order(id)
+		}},
+		{"promote while the wish becomes a goal", "already_promoted", func(t *testing.T, p *person) (string, string, string, string) {
+			p.addGoal(t, "Goal")
+			path := p.wish(t, `{"title":"Camera"}`)
+			return "UPDATE wishlist_items SET promoted_goal_id = (SELECT id FROM goals)",
+				http.MethodPost, path + "/promote", promotion(p.area, "")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newApp(t)
+			p := a.signIn(t, "owner")
+			change, method, path, body := tc.prepare(t, p)
+			tx, err := a.db.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+			var pid int
+			err = tx.QueryRow(t.Context(), `SELECT pg_backend_pid()
+				FROM (SELECT pg_advisory_xact_lock(hashtextextended('areas:' || id::text, 0)) FROM users) AS locked`).Scan(&pid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(t.Context(), change); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan *httptest.ResponseRecorder, 1)
+			go func() { done <- p.request(t, method, path, body) }()
+			for deadline := time.Now().Add(20 * time.Second); ; {
+				var waiting bool
+				if err := a.db.QueryRow(t.Context(), `SELECT EXISTS (
+					SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))`, pid).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				if waiting {
+					break
+				}
+				select {
+				case rec := <-done:
+					t.Fatalf("the request did not wait: status = %d, body = %s", rec.Code, rec.Body)
+				case <-time.After(5 * time.Millisecond):
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the request neither waited nor finished")
+				}
+			}
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			rec := <-done
+			if rec.Code != http.StatusConflict || decode[map[string]string](t, rec)["error"] != tc.code {
+				t.Fatalf("status = %d, body = %s, want 409 %s", rec.Code, rec.Body, tc.code)
+			}
+		})
 	}
 }
 

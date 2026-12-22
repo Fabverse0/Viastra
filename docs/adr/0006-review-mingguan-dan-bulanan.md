@@ -21,4 +21,5 @@
 - Review lama dapat menampilkan ringkasan berbeda setelah aktivitas dibuka kembali, mood diubah, kemunculan tugas berulang diubah, pencapaian dicatat atau diubah, atau progres goal berubah.
 - Modul review membaca area, goal, aktivitas, mood, skor konsistensi, dan pencapaian melalui modul pemilik data. Penulisan review tidak menambah peristiwa Timeline.
 - `summary.areas` pada review tahunan artinya sama dengan review lain, yaitu goal yang masih terbuka sekarang. Gambaran setahun penuh ada di `summary.year`.
+- Bulan di `summary.year.months` mengikuti zona waktu pengguna saat review dibuka, sama seperti review bulanan. Setelah pindah ke zona waktu yang lebih barat, bulan yang baru saja dimulai bisa belum muncul, sehingga jumlah semua bulan untuk sementara lebih kecil daripada angka setahun.
 - Mengubah tanggal goal bisa memindahkannya keluar atau masuk ke review tahun yang sudah lewat.
