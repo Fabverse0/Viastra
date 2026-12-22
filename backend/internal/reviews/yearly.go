@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
@@ -57,7 +56,8 @@ func (s *Service) summarizeYear(ctx context.Context, userID pgtype.UUID, p perio
 	if err != nil {
 		return nil, none, err
 	}
-	names, err := s.areaNames(ctx, userID)
+	// Old goals may still be in an archived area.
+	names, err := s.areas.Names(ctx, userID)
 	if err != nil {
 		return nil, none, err
 	}
@@ -68,26 +68,6 @@ func (s *Service) summarizeYear(ctx context.Context, userID pgtype.UUID, p perio
 	return &YearSummary{
 		Goals: yearGoals(overlapping, names), NextGoals: yearGoals(next, names), Months: months,
 	}, consistency, nil
-}
-
-// areaNames covers archived areas too, because old goals may still be in one.
-func (s *Service) areaNames(ctx context.Context, userID pgtype.UUID) (map[pgtype.UUID]string, error) {
-	active, err := s.areas.ListActive(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	// The archived list never creates the default areas, so reading stays a read.
-	archived, err := s.areas.List(ctx, userID, "", true)
-	if err != nil {
-		return nil, err
-	}
-	names := make(map[pgtype.UUID]string, len(active)+len(archived))
-	for _, list := range [][]areas.Area{active, archived} {
-		for _, area := range list {
-			names[area.ID] = area.Name
-		}
-	}
-	return names, nil
 }
 
 func yearGoals(found goals.PeriodGoals, areaNames map[pgtype.UUID]string) YearGoals {
