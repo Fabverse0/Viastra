@@ -111,3 +111,13 @@ sql:
         out: internal/achievements/achievementsdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: manifesting
+    engine: postgresql
+    schema: migrations
+    queries: queries/manifesting
+    gen:
+      go:
+        package: manifestingdb
+        out: internal/manifesting/manifestingdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
