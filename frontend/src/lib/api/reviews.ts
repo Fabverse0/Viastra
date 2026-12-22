@@ -41,6 +41,7 @@ export type ReviewDetail = Review & { summary: ReviewSummary };
 export type PatchReviewInput = { content?: string; nextFocus?: string; completed?: boolean };
 export type ReviewFilters = { kind: ReviewKind; limit?: number; cursor?: string };
 export type ReviewPage = { items: Review[]; nextCursor: string | null };
+// periodStart is the current period, not the review the focus was written in.
 export type ReviewFocus = { focus: string; periodStart: string };
 export type CurrentReviewFocus = { week: ReviewFocus | null; month: ReviewFocus | null };
 

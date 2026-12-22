@@ -39,7 +39,7 @@ type Page struct {
 
 type Focus struct {
 	Focus       string `json:"focus"`
-	PeriodStart string `json:"periodStart"`
+	PeriodStart string `json:"periodStart"` // The current period, not the review the focus was written in.
 }
 
 type CurrentFocus struct {
