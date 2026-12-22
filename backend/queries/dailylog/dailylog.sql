@@ -1,8 +1,10 @@
 -- name: GetLog :one
-SELECT * FROM daily_logs WHERE user_id = $1 AND log_date = $2;
+SELECT id, log_date, mood, mood_tags, note, gratitude, updated_at
+FROM daily_logs WHERE user_id = $1 AND log_date = $2;
 
 -- name: ListLogs :many
-SELECT * FROM daily_logs
+SELECT id, log_date, mood, mood_tags, note, gratitude, updated_at
+FROM daily_logs
 WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
 ORDER BY log_date;
 
@@ -32,4 +34,4 @@ ON CONFLICT (user_id, log_date) DO UPDATE SET
     note = CASE WHEN sqlc.arg(set_note)::boolean THEN EXCLUDED.note ELSE daily_logs.note END,
     gratitude = CASE WHEN sqlc.arg(set_gratitude)::boolean THEN EXCLUDED.gratitude ELSE daily_logs.gratitude END,
     updated_at = statement_timestamp()
-RETURNING *;
+RETURNING id, log_date, mood, mood_tags, note, gratitude, updated_at;
