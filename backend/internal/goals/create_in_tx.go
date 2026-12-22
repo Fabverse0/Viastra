@@ -61,18 +61,18 @@ func TitleExists(ctx context.Context, tx pgx.Tx, userID, areaID pgtype.UUID, tit
 
 // CreateInTx creates a goal and its milestones, in order, under the rules of the
 // goals API. tx must come from the area lock, and the caller has checked there
-// that the area is active.
-func CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, goal NewGoal) error {
+// that the area is active. Input that the API would refuse returns a ValidationError.
+func CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, goal NewGoal) (pgtype.UUID, error) {
 	fields, err := goalFields{
 		Title: sent(goal.Title), Description: sent(goal.Description),
 		StartDate: sent(goal.StartDate), EndDate: sent(goal.EndDate), ProgressType: sent(goal.ProgressType),
 		Unit: sent(goal.Unit),
 	}.parse()
 	if err != nil {
-		return err
+		return pgtype.UUID{}, err
 	}
 	if fields.ProgressType.Value == "target" && !goal.TargetValue.Valid {
-		return errInvalidTarget
+		return pgtype.UUID{}, errInvalidTarget
 	}
 	q := goalsdb.New(tx)
 	row, err := q.CreateGoal(ctx, goalsdb.CreateGoalParams{
@@ -81,28 +81,28 @@ func CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, goal NewGoal
 		TargetValue: goal.TargetValue, Unit: fields.Unit.Value,
 	})
 	if err != nil {
-		return err
+		return pgtype.UUID{}, err
 	}
 	position := int32(1)
 	for _, milestone := range goal.Milestones {
 		title, err := validateTitle(milestone.Title)
 		if err != nil {
-			return err
+			return pgtype.UUID{}, err
 		}
 		dueDate, err := optionalDate(milestone.DueDate)
 		if err != nil {
-			return err
+			return pgtype.UUID{}, err
 		}
 		_, err = q.CreateMilestone(ctx, goalsdb.CreateMilestoneParams{
 			UserID: userID, GoalID: row.ID, Title: title, DueDate: dueDate,
 			Celebrate: milestone.Celebrate, Position: position,
 		})
 		if err != nil {
-			return err
+			return pgtype.UUID{}, err
 		}
 		position++
 	}
-	return nil
+	return row.ID, nil
 }
 
 func sent(value string) request.Field[string] {

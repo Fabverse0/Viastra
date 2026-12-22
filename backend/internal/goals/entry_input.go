@@ -39,7 +39,7 @@ func (f entryFields) parse(today time.Time) (goalsdb.UpdateEntryParams, error) {
 	var params goalsdb.UpdateEntryParams
 	if f.Value.Set {
 		var ok bool
-		params.Value, ok = parseAmount(string(f.Value.Value))
+		params.Value, ok = ParseAmount(string(f.Value.Value))
 		if !ok {
 			return params, errInvalidEntryValue
 		}

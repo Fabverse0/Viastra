@@ -181,7 +181,7 @@ func importGoals(
 	}
 	// The goals API lists the newest first, so the last goal is created first.
 	for _, goal := range slices.Backward(created) {
-		if err := goals.CreateInTx(ctx, tx, userID, goal); err != nil {
+		if _, err := goals.CreateInTx(ctx, tx, userID, goal); err != nil {
 			return nil, fmt.Errorf("create goal: %w", err)
 		}
 	}
