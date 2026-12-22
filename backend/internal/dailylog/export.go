@@ -23,8 +23,20 @@ type exportedLog struct {
 	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
 }
 
+// Locate remembers the file of every log, so that texts can link to logs that are
+// written later.
+func Locate(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
+	rows, err := dailylogdb.New(tx).LocateLogs(ctx, userID)
+	for _, row := range rows {
+		date := *archive.Date(row.LogDate)
+		out.Remember(row.ID, "daily-logs/"+date, date)
+	}
+	return err
+}
+
 // Export writes the user's daily logs, with one Markdown file per date. The
-// file names are those of Obsidian's daily notes.
+// file names are those of Obsidian's daily notes. Locate, and what logs link to,
+// must have come before.
 func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
 	q := dailylogdb.New(tx)
 	if err := out.Table("dailyLogs"); err != nil {
@@ -58,13 +70,13 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 		}
 		content = append(content, "\n# "+date+"\n"...)
 		if strings.TrimSpace(row.Gratitude) != "" {
-			content = append(content, "\n## Gratitude\n\n"+archive.Quoted(row.Gratitude)...)
+			content = append(content, "\n## Gratitude\n\n"+archive.Quoted(out.ResolveLinks(row.Gratitude))...)
 		}
 		// Last, because the note is the only text that is not quoted.
 		if strings.TrimSpace(row.Note) != "" {
-			content = append(content, "\n## Note\n\n"+archive.Text(row.Note)...)
+			content = append(content, "\n## Note\n\n"+archive.Text(out.ResolveLinks(row.Note))...)
 		}
-		if err := out.WriteFile("daily-logs/"+date, row.UpdatedAt, content); err != nil {
+		if err := out.WriteFile(out.FilePath(row.ID), row.UpdatedAt, content); err != nil {
 			return err
 		}
 	}

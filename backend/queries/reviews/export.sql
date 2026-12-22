@@ -9,3 +9,6 @@ WHERE user_id = sqlc.arg(user_id)
   )
 ORDER BY kind, period_start
 LIMIT sqlc.arg(max_rows);
+
+-- name: LocateReviews :many
+SELECT id, kind, period_start FROM reviews WHERE user_id = $1 ORDER BY kind, period_start;
