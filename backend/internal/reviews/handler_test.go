@@ -172,7 +172,7 @@ func TestReviewValidationAndAuth(t *testing.T) {
 		method, path, body, code string
 		status                   int
 	}{
-		{"GET", reviewsPath + "/yearly/2026-01-01", "", "not_found", 404},
+		{"GET", reviewsPath + "/daily/2026-01-01", "", "not_found", 404},
 		{"GET", reviewsPath + "/monthly/2026-02-29", "", "not_found", 404},
 		{"PATCH", reviewsPath + "/weekly/2026-12-7", "{}", "not_found", 404},
 		{"GET", reviewsPath + "/weekly/2026-12-28", "", "date_in_future", 422},
@@ -183,7 +183,7 @@ func TestReviewValidationAndAuth(t *testing.T) {
 		{"PATCH", currentWeek, `{"content":"` + strings.Repeat("x", maxContentBytes+1) + `"}`, "invalid_content", 422},
 		{"PATCH", currentWeek, `{"completed":null}`, "invalid_json", 400},
 		{"PATCH", currentWeek, `{"unexpected":true}`, "invalid_json", 400},
-		{"GET", reviewsPath + "?kind=yearly", "", "invalid_kind", 422},
+		{"GET", reviewsPath + "?kind=daily", "", "invalid_kind", 422},
 		{"GET", reviewsPath, "", "invalid_kind", 422},
 		{"GET", reviewsPath + "?kind=weekly&limit=0", "", "invalid_limit", 422},
 		{"GET", reviewsPath + "?kind=weekly&cursor=!", "", "invalid_cursor", 422},

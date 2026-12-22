@@ -50,13 +50,15 @@ const listPreviousFocus = `-- name: ListPreviousFocus :many
 SELECT kind, next_focus FROM reviews
 WHERE user_id = $1 AND next_focus <> ''
   AND ((kind = 'weekly' AND period_start = $2::date)
-    OR (kind = 'monthly' AND period_start = $3::date))
+    OR (kind = 'monthly' AND period_start = $3::date)
+    OR (kind = 'yearly' AND period_start = $4::date))
 `
 
 type ListPreviousFocusParams struct {
 	UserID        pgtype.UUID
 	PreviousWeek  pgtype.Date
 	PreviousMonth pgtype.Date
+	PreviousYear  pgtype.Date
 }
 
 type ListPreviousFocusRow struct {
@@ -65,7 +67,12 @@ type ListPreviousFocusRow struct {
 }
 
 func (q *Queries) ListPreviousFocus(ctx context.Context, arg ListPreviousFocusParams) ([]ListPreviousFocusRow, error) {
-	rows, err := q.db.Query(ctx, listPreviousFocus, arg.UserID, arg.PreviousWeek, arg.PreviousMonth)
+	rows, err := q.db.Query(ctx, listPreviousFocus,
+		arg.UserID,
+		arg.PreviousWeek,
+		arg.PreviousMonth,
+		arg.PreviousYear,
+	)
 	if err != nil {
 		return nil, err
 	}
