@@ -91,3 +91,13 @@ sql:
         out: internal/reviews/reviewsdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: notifications
+    engine: postgresql
+    schema: migrations
+    queries: queries/notifications
+    gen:
+      go:
+        package: notificationsdb
+        out: internal/notifications/notificationsdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
