@@ -12,11 +12,22 @@ import (
 )
 
 const exportAffirmations = `-- name: ExportAffirmations :many
-SELECT id, user_id, content, active_since, created_at, updated_at, archived_at FROM affirmations WHERE user_id = $1 ORDER BY id
+SELECT id, user_id, content, active_since, created_at, updated_at, archived_at FROM affirmations
+WHERE user_id = $1
+  AND id > COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000')
+ORDER BY id
+LIMIT $3
 `
 
-func (q *Queries) ExportAffirmations(ctx context.Context, userID pgtype.UUID) ([]Affirmation, error) {
-	rows, err := q.db.Query(ctx, exportAffirmations, userID)
+type ExportAffirmationsParams struct {
+	UserID  pgtype.UUID
+	AfterID pgtype.UUID
+	MaxRows int32
+}
+
+// One page. The argument is the last ID of the previous page, or null.
+func (q *Queries) ExportAffirmations(ctx context.Context, arg ExportAffirmationsParams) ([]Affirmation, error) {
+	rows, err := q.db.Query(ctx, exportAffirmations, arg.UserID, arg.AfterID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +68,6 @@ type ExportVisionItemsParams struct {
 	MaxRows int32
 }
 
-// One page. The argument is the last ID of the previous page, or null.
 func (q *Queries) ExportVisionItems(ctx context.Context, arg ExportVisionItemsParams) ([]VisionItem, error) {
 	rows, err := q.db.Query(ctx, exportVisionItems, arg.UserID, arg.AfterID, arg.MaxRows)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
 	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
@@ -37,6 +38,7 @@ func Sources(goalService *goals.Service) []Source {
 		areas.Export,
 		goalService.Export,
 		achievements.Export,
+		manifesting.Export,
 		tasks.Export,
 		notes.Export,
 		inbox.Export,

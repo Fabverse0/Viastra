@@ -225,6 +225,17 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 				false, false, NULL, false, ` + at + `, ` + at + `, ` + at + `, NULL),
 			(` + id("54") + `, $1, 'auto', ` + id("b2") + `, NULL, ` + id("a2") + `, 'Old goal', '', '2026-12-20', '[]',
 				false, false, NULL, false, NULL, ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO affirmations (id, user_id, content, active_since, created_at, updated_at, archived_at) VALUES
+			(` + id("41") + `, $1, E'Aku tenang.\n\nAku *cukup*.', ` + at + `, ` + at + `, ` + at + `, NULL),
+			(` + id("42") + `, $1, 'Old affirmation', ` + at + `, ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO vision_items (id, user_id, area_id, title, description, image_url, position, created_at, updated_at, archived_at) VALUES
+			(` + id("43") + `, $1, ` + id("a1") + `, 'Rumah [impian]', 'Dekat *laut*.', 'https://example.com/a.jpg?w=1&copy=2', 1, ` + at + `, ` + at + `, NULL),
+			(` + id("44") + `, $1, NULL, 'Old vision', '', NULL, 1, ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO wishlist_items (id, user_id, title, description, url, estimated_price, reward_goal_id, promoted_goal_id,
+				fulfilled_at, created_at, updated_at, archived_at) VALUES
+			(` + id("45") + `, $1, 'Jam lari', 'Yang *ringan*.', 'https://example.com/jam?a=1&b=2', 999999999999.90, ` + id("b2") + `, ` + id("b1") + `,
+				` + at + `, ` + at + `, ` + at + `, NULL),
+			(` + id("46") + `, $1, 'Old wish', '', NULL, NULL, NULL, NULL, NULL, ` + at + `, ` + at + `, ` + at + `)`,
 		`INSERT INTO tasks (id, user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start,
 				completed_at, created_at, updated_at, archived_at) VALUES
 			(` + id("e1") + `, $1, NULL, ` + id("c1") + `, 'Beli sepatu', 'Ukuran 42', '2027-01-10', NULL, NULL, NULL, ` + at + `, ` + at + `, NULL),
@@ -243,6 +254,8 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 			(` + id("91") + `, $1, 'Beli kopi', 'app', NULL, NULL, NULL, ` + at + `, ` + at + `, NULL),
 			(` + id("92") + `, $1, E'Ide\nbaru', 'telegram', 'note', ` + id("f1") + `, ` + at + `, ` + at + `, ` + at + `, NULL),
 			(` + id("93") + `, $1, 'Old item', 'app', NULL, NULL, NULL, ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO inbox_items (id, user_id, content, source, result_type, result_id, processed_at, created_at, updated_at) VALUES
+			(` + id("94") + `, $1, 'Jam', 'app', 'wishlist_item', ` + id("45") + `, ` + at + `, ` + at + `, ` + at + `)`,
 		`INSERT INTO daily_logs (id, user_id, log_date, mood, mood_tags, note, gratitude, created_at, updated_at) VALUES
 			(` + id("81") + `, $1, '2026-12-20', 4, '{produktif,"a, b"}', 'Hari yang baik', 'Kopi', ` + at + `, ` + at + `)`,
 		`INSERT INTO reviews (id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at) VALUES
