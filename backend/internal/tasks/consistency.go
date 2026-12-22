@@ -1,0 +1,159 @@
+package tasks
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
+)
+
+// ConsistencySummary counts the occurrences of recurring tasks in a period.
+// Percent is nil when nothing was scheduled.
+type ConsistencySummary struct {
+	Done      int  `json:"done"`
+	Scheduled int  `json:"scheduled"`
+	Percent   *int `json:"percent"`
+}
+
+type consistencyResponse struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	ConsistencySummary
+	Days  []consistencyDay  `json:"days"`
+	Tasks []consistencyTask `json:"tasks"`
+}
+
+type consistencyDay struct {
+	Date      string `json:"date"`
+	Done      int    `json:"done"`
+	Scheduled int    `json:"scheduled"`
+}
+
+type consistencyTask struct {
+	ID        pgtype.UUID `json:"id"`
+	Title     string      `json:"title"`
+	Done      int         `json:"done"`
+	Scheduled int         `json:"scheduled"`
+}
+
+// consistency scores a window of the given length that ends on the user's current day.
+func (s *Service) consistency(ctx context.Context, user auth.User, days int) (consistencyResponse, error) {
+	loc, err := userLocation(user)
+	if err != nil {
+		return consistencyResponse{}, err
+	}
+	today := day.Of(s.now(), loc)
+	return s.readConsistency(ctx, user.ID, today.AddDate(0, 0, 1-days), today, today, loc)
+}
+
+// SummarizeConsistency scores a review period, both dates included. The caller
+// passes its own today, so one response never mixes two current days.
+func (s *Service) SummarizeConsistency(ctx context.Context, userID pgtype.UUID, from, to, today time.Time, loc *time.Location) (ConsistencySummary, error) {
+	response, err := s.readConsistency(ctx, userID, from, to, today, loc)
+	return response.ConsistencySummary, err
+}
+
+func (s *Service) readConsistency(ctx context.Context, userID pgtype.UUID, from, to, today time.Time, loc *time.Location) (consistencyResponse, error) {
+	windowStart, _ := day.Range(from, loc)
+	var response consistencyResponse
+	// Both reads need the same snapshot, or a rule and its occurrences could disagree.
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+		q := tasksdb.New(tx)
+		tasks, err := q.ListConsistencyTasks(ctx, tasksdb.ListConsistencyTasksParams{
+			UserID: userID, WindowStart: pgTime(windowStart), FromDate: pgDate(from), ToDate: pgDate(to),
+		})
+		if err != nil {
+			return err
+		}
+		stored, err := q.ListOccurrencesBetween(ctx, tasksdb.ListOccurrencesBetweenParams{
+			UserID: userID, FromDate: pgDate(from), ToDate: pgDate(to),
+		})
+		if err != nil {
+			return err
+		}
+		response, err = scoreConsistency(tasks, stored, from, to, today, loc)
+		return err
+	})
+	return response, err
+}
+
+type occurrenceKey struct {
+	task pgtype.UUID
+	date string
+}
+
+// scoreConsistency counts done and scheduled occurrences between two dates, both
+// included, and stops at today. It has no database access.
+//
+// A stored status decides for its date, even when the current rule no longer
+// produces that date. Other dates of the current rule are open. A done
+// occurrence always counts, a skipped one never does, and an open one counts
+// as missed only before today and before the day its task was archived.
+func scoreConsistency(
+	tasks []tasksdb.ListConsistencyTasksRow, stored []tasksdb.ListOccurrencesBetweenRow,
+	from, to, today time.Time, loc *time.Location,
+) (consistencyResponse, error) {
+	if to.After(today) {
+		to = today
+	}
+	response := consistencyResponse{
+		From: from.Format(time.DateOnly), To: to.Format(time.DateOnly),
+		Days: []consistencyDay{}, Tasks: []consistencyTask{},
+	}
+	for date := from; !date.After(to); date = date.AddDate(0, 0, 1) {
+		response.Days = append(response.Days, consistencyDay{Date: date.Format(time.DateOnly)})
+	}
+	statuses := make(map[occurrenceKey]string, len(stored))
+	for _, row := range stored {
+		statuses[occurrenceKey{row.TaskID, row.OccurrenceDate.Time.Format(time.DateOnly)}] = row.Status
+	}
+	for _, task := range tasks {
+		dates, err := ruleDates(task.RecurrenceRule, task.RecurrenceStart, from, to)
+		if err != nil {
+			return consistencyResponse{}, err
+		}
+		for _, date := range dates {
+			key := occurrenceKey{task.ID, date.String()}
+			if statuses[key] == "" {
+				statuses[key] = "open"
+			}
+		}
+		missedBefore := today
+		if task.ArchivedAt.Valid {
+			if archivedOn := day.Of(task.ArchivedAt.Time, loc); archivedOn.Before(today) {
+				missedBefore = archivedOn
+			}
+		}
+		cutoff := missedBefore.Format(time.DateOnly)
+		score := consistencyTask{ID: task.ID, Title: task.Title}
+		for i := range response.Days {
+			date := &response.Days[i]
+			switch status := statuses[occurrenceKey{task.ID, date.Date}]; {
+			case status == "done":
+				date.Done++
+				score.Done++
+			case status != "open" || date.Date >= cutoff:
+				continue
+			}
+			date.Scheduled++
+			score.Scheduled++
+		}
+		if score.Scheduled == 0 {
+			continue
+		}
+		response.Done += score.Done
+		response.Scheduled += score.Scheduled
+		response.Tasks = append(response.Tasks, score)
+	}
+	if response.Scheduled > 0 {
+		percent := response.Done * 100 / response.Scheduled
+		response.Percent = &percent
+	}
+	return response, nil
+}
