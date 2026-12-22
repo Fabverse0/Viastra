@@ -139,6 +139,47 @@ func (q *Queries) SummarizeMood(ctx context.Context, arg SummarizeMoodParams) (S
 	return i, err
 }
 
+const summarizeMoodByMonth = `-- name: SummarizeMoodByMonth :many
+SELECT EXTRACT(MONTH FROM log_date)::integer AS month,
+       count(*) AS days_recorded, round(avg(mood), 1)::double precision AS average
+FROM daily_logs
+WHERE user_id = $1 AND log_date BETWEEN $2 AND $3
+  AND mood IS NOT NULL
+GROUP BY 1
+`
+
+type SummarizeMoodByMonthParams struct {
+	UserID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+type SummarizeMoodByMonthRow struct {
+	Month        int32
+	DaysRecorded int64
+	Average      float64
+}
+
+func (q *Queries) SummarizeMoodByMonth(ctx context.Context, arg SummarizeMoodByMonthParams) ([]SummarizeMoodByMonthRow, error) {
+	rows, err := q.db.Query(ctx, summarizeMoodByMonth, arg.UserID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SummarizeMoodByMonthRow
+	for rows.Next() {
+		var i SummarizeMoodByMonthRow
+		if err := rows.Scan(&i.Month, &i.DaysRecorded, &i.Average); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertLog = `-- name: UpsertLog :one
 INSERT INTO daily_logs (user_id, log_date, mood, mood_tags, note, gratitude)
 VALUES (

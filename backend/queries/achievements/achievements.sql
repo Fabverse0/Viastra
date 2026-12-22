@@ -76,3 +76,10 @@ WHERE user_id = sqlc.arg(user_id) AND withdrawn_at IS NULL AND archived_at IS NU
   AND achieved_on BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
 ORDER BY achieved_on DESC, id DESC
 LIMIT sqlc.arg(max_rows)::integer;
+
+-- name: CountByMonth :many
+SELECT EXTRACT(MONTH FROM achieved_on)::integer AS month, count(*) AS total
+FROM achievements
+WHERE user_id = sqlc.arg(user_id) AND withdrawn_at IS NULL AND archived_at IS NULL
+  AND achieved_on BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+GROUP BY 1;

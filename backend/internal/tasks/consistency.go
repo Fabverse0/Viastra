@@ -58,6 +58,36 @@ func (s *Service) SummarizeConsistency(ctx context.Context, userID pgtype.UUID, 
 	return response.ConsistencySummary, err
 }
 
+// SummarizeConsistencyByMonth is SummarizeConsistency for a year, with the score
+// of each month, January first. One read serves both, so they always add up.
+func (s *Service) SummarizeConsistencyByMonth(ctx context.Context, userID pgtype.UUID, year int, today time.Time, loc *time.Location) (ConsistencySummary, [12]ConsistencySummary, error) {
+	var months [12]ConsistencySummary
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+	response, err := s.readConsistency(ctx, userID, from, from.AddDate(1, 0, -1), today, loc)
+	if err != nil {
+		return ConsistencySummary{}, months, err
+	}
+	// The days run from 1 January without gaps.
+	for i, date := range response.Days {
+		month := &months[from.AddDate(0, 0, i).Month()-1]
+		month.Done += date.Done
+		month.Scheduled += date.Scheduled
+	}
+	for i := range months {
+		months[i].Percent = percentOf(months[i].Done, months[i].Scheduled)
+	}
+	return response.ConsistencySummary, months, nil
+}
+
+// percentOf rounds down. It is nil when nothing was scheduled.
+func percentOf(done, scheduled int) *int {
+	if scheduled == 0 {
+		return nil
+	}
+	percent := done * 100 / scheduled
+	return &percent
+}
+
 func (s *Service) readConsistency(ctx context.Context, userID pgtype.UUID, from, to, today time.Time, loc *time.Location) (consistencyResponse, error) {
 	windowStart, _ := day.Range(from, loc)
 	var response consistencyResponse
@@ -154,9 +184,6 @@ func scoreConsistency(
 		response.Scheduled += score.Scheduled
 		response.Tasks = append(response.Tasks, score)
 	}
-	if response.Scheduled > 0 {
-		percent := response.Done * 100 / response.Scheduled
-		response.Percent = &percent
-	}
+	response.Percent = percentOf(response.Done, response.Scheduled)
 	return response, nil
 }

@@ -9,6 +9,7 @@ import (
 const (
 	weekly  = "weekly"
 	monthly = "monthly"
+	yearly  = "yearly"
 )
 
 type period struct {
@@ -17,11 +18,15 @@ type period struct {
 }
 
 func validKind(kind string) bool {
-	return kind == weekly || kind == monthly
+	return kind == weekly || kind == monthly || kind == yearly
 }
 
 // date is a calendar date represented as midnight UTC, as in package day.
 func periodFor(kind string, date time.Time) period {
+	if kind == yearly {
+		start := time.Date(date.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
+		return period{start: start, end: start.AddDate(1, 0, -1)}
+	}
 	if kind == monthly {
 		y, m, _ := date.Date()
 		start := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
