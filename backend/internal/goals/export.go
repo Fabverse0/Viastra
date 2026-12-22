@@ -164,7 +164,7 @@ func writeGoal(w io.Writer, out *archive.Archive, row goalsdb.Goal, goal Goal, m
 	b.Write(head)
 	fmt.Fprintf(&b, "\n# %s\n", archive.Inline(row.Title))
 	if row.Description != "" {
-		b.WriteString("\n" + archive.Text(row.Description))
+		b.WriteString("\n" + archive.Quoted(row.Description))
 	}
 	for i, milestone := range milestones {
 		if i == 0 {
