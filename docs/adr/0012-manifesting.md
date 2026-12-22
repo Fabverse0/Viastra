@@ -11,9 +11,9 @@ Manifesting berisi visi, afirmasi harian, vision board, dan wishlist. Item wishl
 
 ### Afirmasi
 
-1. **Afirmasi hari ini dihitung, tidak disimpan.** Afirmasi diurutkan menurut waktu dibuat, lalu nomor hari dibagi jumlahnya, dan sisanya menunjuk satu afirmasi. Hari berganti pukul 03.00 waktu lokal pengguna, jadi semua afirmasi mendapat giliran satu per satu.
-2. **Pilihannya tidak berubah sepanjang hari.** Hanya afirmasi dari sebelum hari ini yang ikut giliran. Yang baru dibuat mulai ikut besok, begitu juga yang baru dipulihkan dari arsip hari lain. Yang diarsipkan hari ini masih dihitung sampai hari berganti. `active_since` ada untuk aturan ini.
-3. **Pengecualiannya dua.** Kalau afirmasi hari ini sendiri yang diarsipkan, giliran pindah ke afirmasi berikutnya, dan memulihkannya mengembalikan pilihan semula. Kalau belum ada afirmasi dari hari sebelumnya, yang tampil adalah yang paling awal dibuat hari ini.
+1. **Afirmasi hari ini adalah yang paling lama tidak tampil.** Waktu tampil terakhir disimpan di `last_shown_at`. Afirmasi baru mulai menunggu sejak dibuat, jadi masuk ke belakang antrean. Dengan cara ini setiap afirmasi mendapat giliran, dan jarak antara dua gilirannya tidak lebih lama daripada jumlah afirmasi, walaupun pengguna terus menambah yang baru.
+2. **Pilihannya tidak berubah sepanjang hari.** Afirmasi yang sudah tampil sejak pukul 03.00 waktu lokal pengguna tetap dipakai sampai hari berganti. Menambah, mengarsipkan, atau memulihkan afirmasi lain tidak mengubahnya.
+3. **Pengecualiannya satu.** Kalau afirmasi hari ini sendiri yang diarsipkan, giliran pindah ke afirmasi berikutnya. Memulihkannya tidak mengubah pilihan lagi.
 4. **Belum punya afirmasi bukan error.** Jawabannya tetap 200 dengan `affirmation: null`.
 
 ### Vision board
@@ -39,15 +39,16 @@ Manifesting berisi visi, afirmasi harian, vision board, dan wishlist. Item wishl
 
 ## Alternatif yang tidak dipilih
 
-- **Menyimpan afirmasi terpilih per hari** menambah tabel dan penulisan saat membaca, hanya untuk nilai yang bisa dihitung.
+- **Menghitung giliran dari nomor hari dibagi jumlah afirmasi** tidak perlu menyimpan apa pun, dan sempat dibuat. Setiap kali jumlahnya berubah, gilirannya melompat jauh. Dalam simulasi setahun, satu afirmasi tidak tampil selama 202 hari.
+- **Tabel berisi afirmasi terpilih per hari** menyimpan riwayat yang tidak dipakai di mana pun.
 - **Mengacak afirmasi dengan tanggal sebagai benih** membuat afirmasi yang sama bisa muncul dua hari berturut-turut, dan yang lain lama tidak muncul.
 - **Menyimpan status terkunci** mengharuskan setiap perubahan goal ikut memperbarui wishlist.
 - **Membuka hadiah saat goal dibatalkan** membuat membatalkan goal menjadi jalan pintas menuju hadiahnya.
 
 ## Konsekuensi
 
-- Saat jumlah afirmasi berubah, urutan gilirannya bergeser mulai besok. Satu afirmasi bisa muncul lagi lebih cepat atau terlewat satu putaran. Pindah zona waktu juga bisa mengganti hari, sehingga afirmasinya ikut berganti.
+- `GET /api/affirmations/today` menulis waktu tampil sekali sehari. Hari saat aplikasi tidak dibuka tidak memakan giliran siapa pun. Pindah zona waktu bisa mengganti hari, sehingga afirmasinya ikut berganti.
 - Gambar dimuat browser dari server lain, yang bisa melihat alamat IP pengguna. Tampilan sebaiknya memakai `referrerpolicy="no-referrer"`.
 - Goal hasil promosi tidak otomatis menandai item terpenuhi saat selesai. Pengguna menandainya sendiri.
 - Review belum menghitung wishlist yang terpenuhi.
-- Membatalkan migration 00015 menghapus semua data manifesting. Item Inbox yang sudah menjadi pencapaian atau wishlist kembali menunggu dipilah, walaupun pencapaiannya masih ada. Peristiwa Timeline tetap ada, karena tabelnya hanya bisa ditambah.
+- Membatalkan migration 00015 menghapus semua data manifesting. Item Inbox yang sudah menjadi pencapaian atau wishlist kembali menunggu dipilah, walaupun pencapaiannya masih ada. Peristiwa Timeline tetap ada, karena tabelnya hanya bisa ditambah. Versi aplikasi yang lama tidak mengenal peristiwa wishlist, jadi menampilkan yang terpenuhi maupun yang dibatalkan.

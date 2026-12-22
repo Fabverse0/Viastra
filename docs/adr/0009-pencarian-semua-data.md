@@ -34,6 +34,6 @@ Angka ini waktu terbaik dari empat kali jalan pada database yang dipakai bersama
 - Selama tabelnya masih kecil, PostgreSQL bisa tetap memilih memindai tabel, karena biaya membuka vektor yang besar tidak ikut ditaksir. Pada data uji batasnya antara 1.000 dan 2.000 log, dan pemindaian 1.000 log memakan 50 sampai 100 ms.
 - Tanpa `fastupdate = off`, entri indeks yang belum dibersihkan vacuum membuat PostgreSQL tetap memindai tabel. Pada dua pengguna dengan 1.000 log masing-masing, itu memakan sekitar 600 ms.
 - Vektor menambah ukuran tabel dan dihitung ulang setiap kali teksnya diubah.
-- Menjalankan semua modul secara paralel tidak dipakai, karena memakai sampai delapan koneksi database untuk satu pencarian.
+- Menjalankan semua modul secara paralel tidak dipakai, karena memakai sampai sebelas koneksi database untuk satu pencarian.
 - Konfigurasi `simple` tidak mengenal kata dasar: "lari" menemukan "larinya", tetapi tidak menemukan "berlari".
 - Alamat email dan tautan disimpan PostgreSQL sebagai satu kata, jadi hanya ditemukan dari bagian depannya.

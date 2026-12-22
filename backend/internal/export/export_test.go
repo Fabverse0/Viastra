@@ -225,7 +225,7 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 				false, false, NULL, false, ` + at + `, ` + at + `, ` + at + `, NULL),
 			(` + id("54") + `, $1, 'auto', ` + id("b2") + `, NULL, ` + id("a2") + `, 'Old goal', '', '2026-12-20', '[]',
 				false, false, NULL, false, NULL, ` + at + `, ` + at + `, ` + at + `)`,
-		`INSERT INTO affirmations (id, user_id, content, active_since, created_at, updated_at, archived_at) VALUES
+		`INSERT INTO affirmations (id, user_id, content, last_shown_at, created_at, updated_at, archived_at) VALUES
 			(` + id("41") + `, $1, E'Aku tenang.\n\nAku *cukup*.', ` + at + `, ` + at + `, ` + at + `, NULL),
 			(` + id("42") + `, $1, 'Old affirmation', ` + at + `, ` + at + `, ` + at + `, ` + at + `)`,
 		`INSERT INTO vision_items (id, user_id, area_id, title, description, image_url, position, created_at, updated_at, archived_at) VALUES

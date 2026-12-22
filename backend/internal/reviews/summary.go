@@ -16,7 +16,7 @@ import (
 
 type areaReader interface {
 	ListActive(context.Context, pgtype.UUID) ([]areas.Area, error)
-	List(ctx context.Context, userID pgtype.UUID, locale string, archived bool) ([]areas.Area, error)
+	Names(context.Context, pgtype.UUID) (map[pgtype.UUID]string, error)
 }
 
 type goalReader interface {

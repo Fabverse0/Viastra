@@ -86,7 +86,7 @@ func (h *Handler) patchAffirmation(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readBody(w, r, &input) {
 		return
 	}
-	affirmation, err := h.service.patchAffirmation(r.Context(), auth.CurrentUser(r.Context()), id, input)
+	affirmation, err := h.service.patchAffirmation(r.Context(), auth.CurrentUser(r.Context()).ID, id, input)
 	h.respond(w, r, http.StatusOK, affirmation, err)
 }
 
