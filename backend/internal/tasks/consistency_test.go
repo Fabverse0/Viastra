@@ -101,19 +101,19 @@ func TestConsistencyRules(t *testing.T) {
 		{name: "a rule only counts on its own days", rule: "FREQ=WEEKLY;BYDAY=MO,WE", start: "2026-12-01", scheduled: 2},
 		{name: "nothing is scheduled before the start", rule: daily, start: "2027-01-05", scheduled: 2},
 		{
-			name: "stored occurrences before the start count", rule: daily, start: "2027-01-05",
-			stored: map[string]string{"2027-01-01": "done", "2027-01-02": "open", "2027-01-03": "skipped"},
-			done:   1, scheduled: 4,
-		},
-		{
-			name: "stored occurrences survive a rule change", rule: "FREQ=WEEKLY;BYDAY=WE", start: "2026-12-01",
+			name: "only a done occurrence before the start counts", rule: daily, start: "2027-01-05",
 			stored: map[string]string{"2027-01-01": "done", "2027-01-02": "open", "2027-01-03": "skipped"},
 			done:   1, scheduled: 3,
 		},
 		{
-			name:   "stored occurrences survive a removed rule",
+			name: "only a done occurrence survives a rule change", rule: "FREQ=WEEKLY;BYDAY=WE", start: "2026-12-01",
 			stored: map[string]string{"2027-01-01": "done", "2027-01-02": "open", "2027-01-03": "skipped"},
 			done:   1, scheduled: 2,
+		},
+		{
+			name:   "only a done occurrence survives a removed rule",
+			stored: map[string]string{"2027-01-01": "done", "2027-01-02": "open", "2027-01-03": "skipped"},
+			done:   1, scheduled: 1,
 		},
 		{
 			name: "COUNT is counted from the start", rule: "FREQ=DAILY;COUNT=4", start: "2026-12-30",
