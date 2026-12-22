@@ -15,7 +15,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
 )
 
-func (in taskFields) applyRecurrence(row tasksdb.Task, today time.Time) (tasksdb.Task, error) {
+func (in taskFields) applyRecurrence(row taskRow, today time.Time) (taskRow, error) {
 	previous := row.RecurrenceRule
 	if err := applyNullable(in.RecurrenceRule, &row.RecurrenceRule, parseNullableRule); err != nil {
 		return row, err
@@ -37,7 +37,7 @@ func (in taskFields) applyRecurrence(row tasksdb.Task, today time.Time) (tasksdb
 	return row, nil
 }
 
-func occursOn(row tasksdb.Task, date time.Time) (bool, error) {
+func occursOn(row taskRow, date time.Time) (bool, error) {
 	dates, err := ruleDates(row.RecurrenceRule, row.RecurrenceStart, date, date)
 	return len(dates) != 0, err
 }

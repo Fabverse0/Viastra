@@ -12,7 +12,8 @@ import (
 )
 
 const getLog = `-- name: GetLog :one
-SELECT id, user_id, log_date, mood, mood_tags, note, gratitude, created_at, updated_at FROM daily_logs WHERE user_id = $1 AND log_date = $2
+SELECT id, log_date, mood, mood_tags, note, gratitude, updated_at
+FROM daily_logs WHERE user_id = $1 AND log_date = $2
 `
 
 type GetLogParams struct {
@@ -20,25 +21,34 @@ type GetLogParams struct {
 	LogDate pgtype.Date
 }
 
-func (q *Queries) GetLog(ctx context.Context, arg GetLogParams) (DailyLog, error) {
+type GetLogRow struct {
+	ID        pgtype.UUID
+	LogDate   pgtype.Date
+	Mood      pgtype.Int2
+	MoodTags  []string
+	Note      string
+	Gratitude string
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetLog(ctx context.Context, arg GetLogParams) (GetLogRow, error) {
 	row := q.db.QueryRow(ctx, getLog, arg.UserID, arg.LogDate)
-	var i DailyLog
+	var i GetLogRow
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
 		&i.LogDate,
 		&i.Mood,
 		&i.MoodTags,
 		&i.Note,
 		&i.Gratitude,
-		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listLogs = `-- name: ListLogs :many
-SELECT id, user_id, log_date, mood, mood_tags, note, gratitude, created_at, updated_at FROM daily_logs
+SELECT id, log_date, mood, mood_tags, note, gratitude, updated_at
+FROM daily_logs
 WHERE user_id = $1 AND log_date BETWEEN $2 AND $3
 ORDER BY log_date
 `
@@ -49,24 +59,32 @@ type ListLogsParams struct {
 	ToDate   pgtype.Date
 }
 
-func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]DailyLog, error) {
+type ListLogsRow struct {
+	ID        pgtype.UUID
+	LogDate   pgtype.Date
+	Mood      pgtype.Int2
+	MoodTags  []string
+	Note      string
+	Gratitude string
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]ListLogsRow, error) {
 	rows, err := q.db.Query(ctx, listLogs, arg.UserID, arg.FromDate, arg.ToDate)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DailyLog
+	var items []ListLogsRow
 	for rows.Next() {
-		var i DailyLog
+		var i ListLogsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.UserID,
 			&i.LogDate,
 			&i.Mood,
 			&i.MoodTags,
 			&i.Note,
 			&i.Gratitude,
-			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -133,7 +151,7 @@ ON CONFLICT (user_id, log_date) DO UPDATE SET
     note = CASE WHEN $9::boolean THEN EXCLUDED.note ELSE daily_logs.note END,
     gratitude = CASE WHEN $10::boolean THEN EXCLUDED.gratitude ELSE daily_logs.gratitude END,
     updated_at = statement_timestamp()
-RETURNING id, user_id, log_date, mood, mood_tags, note, gratitude, created_at, updated_at
+RETURNING id, log_date, mood, mood_tags, note, gratitude, updated_at
 `
 
 type UpsertLogParams struct {
@@ -149,9 +167,19 @@ type UpsertLogParams struct {
 	SetGratitude bool
 }
 
+type UpsertLogRow struct {
+	ID        pgtype.UUID
+	LogDate   pgtype.Date
+	Mood      pgtype.Int2
+	MoodTags  []string
+	Note      string
+	Gratitude string
+	UpdatedAt pgtype.Timestamptz
+}
+
 // One statement, so that concurrent edits of different fields both survive:
 // a conflicting insert waits for the other and then updates its committed row.
-func (q *Queries) UpsertLog(ctx context.Context, arg UpsertLogParams) (DailyLog, error) {
+func (q *Queries) UpsertLog(ctx context.Context, arg UpsertLogParams) (UpsertLogRow, error) {
 	row := q.db.QueryRow(ctx, upsertLog,
 		arg.UserID,
 		arg.LogDate,
@@ -164,16 +192,14 @@ func (q *Queries) UpsertLog(ctx context.Context, arg UpsertLogParams) (DailyLog,
 		arg.SetNote,
 		arg.SetGratitude,
 	)
-	var i DailyLog
+	var i UpsertLogRow
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
 		&i.LogDate,
 		&i.Mood,
 		&i.MoodTags,
 		&i.Note,
 		&i.Gratitude,
-		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
