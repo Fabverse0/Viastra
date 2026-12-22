@@ -15,7 +15,8 @@ LIMIT sqlc.arg(max_rows);
 SELECT kind, next_focus FROM reviews
 WHERE user_id = sqlc.arg(user_id) AND next_focus <> ''
   AND ((kind = 'weekly' AND period_start = sqlc.arg(previous_week)::date)
-    OR (kind = 'monthly' AND period_start = sqlc.arg(previous_month)::date));
+    OR (kind = 'monthly' AND period_start = sqlc.arg(previous_month)::date)
+    OR (kind = 'yearly' AND period_start = sqlc.arg(previous_year)::date));
 
 -- name: UpsertReview :one
 INSERT INTO reviews (user_id, kind, period_start, content, next_focus, completed_at)

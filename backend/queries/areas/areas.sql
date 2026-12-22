@@ -12,6 +12,9 @@ ORDER BY position;
 SELECT * FROM areas WHERE user_id = $1 AND archived_at IS NOT NULL
 ORDER BY archived_at DESC, id DESC;
 
+-- name: ListNames :many
+SELECT id, name FROM areas WHERE user_id = $1;
+
 -- name: GetArea :one
 SELECT * FROM areas WHERE user_id = $1 AND id = $2;
 
