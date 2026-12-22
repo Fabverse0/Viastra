@@ -106,3 +106,33 @@ func TestReviewSummaryActivityBoundsAndLatestState(t *testing.T) {
 		t.Fatalf("activity next period = %+v", next)
 	}
 }
+
+func TestReviewSummaryAchievements(t *testing.T) {
+	a := newTestApp(t)
+	_, other := a.signIn(t, "other")
+	a.exec(t, `INSERT INTO achievements (user_id, source, title, achieved_on, archived_at)
+		VALUES ($1, 'manual', 'Too early', '2026-12-13', NULL), ($1, 'manual', 'First day', '2026-12-14', NULL),
+		       ($1, 'manual', 'Last day', '2026-12-20', NULL), ($1, 'manual', 'Next period', '2026-12-21', NULL),
+		       ($1, 'manual', 'Archived', '2026-12-15', now()), ($2, 'manual', 'Other user', '2026-12-15', NULL)`, a.user, other)
+	a.exec(t, `WITH area AS (
+			INSERT INTO areas (user_id, name, color, icon, position) VALUES ($1, 'Area', 'blue', 'test', 1) RETURNING id
+		), goal AS (
+			INSERT INTO goals (user_id, area_id, title, start_date, end_date, progress_type)
+			SELECT $1, id, 'Withdrawn', '2026-01-01', '2026-12-31', 'manual' FROM area RETURNING id
+		)
+		INSERT INTO achievements (user_id, source, goal_id, title, achieved_on, withdrawn_at)
+		SELECT $1, 'auto', id, 'Withdrawn', '2026-12-15', now() FROM goal`, a.user)
+	path := reviewsPath + "/weekly/2026-12-14"
+	got := a.detail(t, http.MethodGet, path, "").Summary.Achievements
+	if got.Count != 2 || len(got.Items) != 2 || !got.Items[0].ID.Valid ||
+		got.Items[0].Title != "Last day" || got.Items[0].Date != "2026-12-20" ||
+		got.Items[1].Title != "First day" || got.Items[1].Date != "2026-12-14" {
+		t.Fatalf("achievements = %+v", got)
+	}
+	a.exec(t, `INSERT INTO achievements (user_id, source, title, achieved_on)
+		SELECT $1, 'manual', 'Many', '2026-12-16' FROM generate_series(1, 25)`, a.user)
+	got = a.detail(t, http.MethodGet, path, "").Summary.Achievements
+	if got.Count != 27 || len(got.Items) != 20 || got.Items[0].Title != "Last day" {
+		t.Fatalf("count = %d with %d items, first = %+v", got.Count, len(got.Items), got.Items[0])
+	}
+}
