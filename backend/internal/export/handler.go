@@ -2,6 +2,7 @@ package export
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -46,6 +47,12 @@ func (h *Handler) Register(r chi.Router, requireUser func(http.Handler) http.Han
 }
 
 func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
+	// The session cookie comes along when another site links here. Such a site
+	// cannot read the answer, but it could start one export after another.
+	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" {
+		httpserver.WriteError(w, r, http.StatusForbidden, "cross_site_request")
+		return
+	}
 	user := auth.CurrentUser(r.Context())
 	if _, busy := h.running.LoadOrStore(user.ID, true); busy {
 		httpserver.WriteError(w, r, http.StatusConflict, "export_in_progress")
@@ -88,7 +95,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	// A writer without deadlines, as in tests, is fine too.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(sendTimeout))
 	if _, err := io.Copy(w, file); err != nil {
-		h.logger.WarnContext(r.Context(), "send export", "error", err, "request_id", middleware.GetReqID(r.Context()))
+		h.logger.WarnContext(r.Context(), "send export", "error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context()))
 	}
 }
 

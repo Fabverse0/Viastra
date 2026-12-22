@@ -82,15 +82,15 @@ func TestExportOfHostileText(t *testing.T) {
 				t.Errorf("%s: properties = %v", name, properties)
 			}
 		case "markdown/goals":
-			if properties["area"] != "a: [b] # c" || !strings.Contains(body, "\n```\n\n## Milestones\n\n- [ ] ") {
+			if properties["area"] != "a: [b] # c" || !strings.Contains(body, " </script>\n\n## Milestones\n\n- [ ] ") {
 				t.Errorf("%s: properties = %v, body = %q", name, properties, body)
 			}
 		case "markdown/achievements":
-			if !strings.Contains(body, "\n```\n\n## Evidence\n\n- [") {
+			if !strings.Contains(body, " </script>\n\n## Evidence\n\n- [") {
 				t.Errorf("%s: body = %q", name, body)
 			}
 		case "markdown/daily-logs":
-			if !strings.Contains(body, "\n```\n\n## Gratitude\n\nThanks\n") {
+			if !strings.Contains(body, "\n## Gratitude\n\n> Thanks\n\n## Note\n\n---\n") {
 				t.Errorf("%s: body = %q", name, body)
 			}
 		}
@@ -103,6 +103,18 @@ func TestExportOfHostileText(t *testing.T) {
 	want := `- [ ] \[\[link\|alias\]\] · milestone [[goals/--link-alias--|((link-alias))]]`
 	if text := d.files["markdown/tasks/open.md"]; !strings.Contains(text, want) {
 		t.Errorf("open tasks lack %q:\n%s", want, text)
+	}
+}
+
+// Notes accept frontmatter this deep. Indented, it alone would take over 100 MB.
+func TestExportOfDeepFrontmatterStaysSmall(t *testing.T) {
+	a := newTestApp(t)
+	token, user := a.signIn(t, "owner")
+	const depth = 8000
+	a.exec(t, `INSERT INTO notes (user_id, title, frontmatter) VALUES ($1, 'Deep', $2::text::jsonb)`,
+		user, `{"k":`+strings.Repeat("[", depth)+strings.Repeat("]", depth)+"}")
+	if size := len(a.download(t, token).json); size > 3*2*depth {
+		t.Errorf("data.json has %d bytes", size)
 	}
 }
 

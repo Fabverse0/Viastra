@@ -1,7 +1,7 @@
 import { ApiError, request, type ApiOptions } from './client';
 
-/** Matches how long the backend may take to send the archive. */
-const TIMEOUT_MS = 10 * 60_000;
+/** The backend may take 2 minutes to build the archive and 10 to send it. */
+const TIMEOUT_MS = 13 * 60_000;
 
 export type DataExport = { blob: Blob; fileName: string };
 
