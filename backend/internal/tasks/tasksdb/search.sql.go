@@ -13,7 +13,7 @@ import (
 
 const searchTasks = `-- name: SearchTasks :many
 SELECT id, title, due_date, completed, updated_at, title_match, rank,
-       ts_headline('simple', notes, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(notes, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, title, notes, due_date, (completed_at IS NOT NULL)::boolean AS completed, updated_at,
            (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,
