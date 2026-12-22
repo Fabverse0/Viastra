@@ -96,6 +96,31 @@ func (q *Queries) LockMood(ctx context.Context, arg LockMoodParams) error {
 	return err
 }
 
+const summarizeMood = `-- name: SummarizeMood :one
+SELECT count(*) AS days_recorded, COALESCE(round(avg(mood), 1), 0)::double precision AS average
+FROM daily_logs
+WHERE user_id = $1 AND log_date BETWEEN $2 AND $3
+  AND mood IS NOT NULL
+`
+
+type SummarizeMoodParams struct {
+	UserID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+type SummarizeMoodRow struct {
+	DaysRecorded int64
+	Average      float64
+}
+
+func (q *Queries) SummarizeMood(ctx context.Context, arg SummarizeMoodParams) (SummarizeMoodRow, error) {
+	row := q.db.QueryRow(ctx, summarizeMood, arg.UserID, arg.FromDate, arg.ToDate)
+	var i SummarizeMoodRow
+	err := row.Scan(&i.DaysRecorded, &i.Average)
+	return i, err
+}
+
 const upsertLog = `-- name: UpsertLog :one
 INSERT INTO daily_logs (user_id, log_date, mood, mood_tags, note, gratitude)
 VALUES (
