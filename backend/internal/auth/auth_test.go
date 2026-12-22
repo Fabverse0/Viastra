@@ -26,6 +26,7 @@ import (
 const (
 	clientID     = "test-client"
 	allowedEmail = "me@example.com"
+	secondEmail  = "second@example.com"
 )
 
 // fakeGoogle signs ID tokens and checks PKCE the way Google does.
@@ -113,7 +114,7 @@ func newApp(t *testing.T) *app {
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	NewHandler(
-		NewService(db, []string{allowedEmail}),
+		NewService(db, []string{allowedEmail, secondEmail}),
 		newGoogle(google.config, clientID, "secret", server.URL),
 		server.URL,
 		slog.New(slog.DiscardHandler),

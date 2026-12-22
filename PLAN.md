@@ -228,6 +228,8 @@ viastra/
 │   │   ├── dailylog/
 │   │   ├── notes/
 │   │   ├── timeline/
+│   │   ├── reviews/
+│   │   ├── notifications/
 │   │   ├── achievements/        (Fase 3)
 │   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
 │   │   ├── mcp/                 (Fase 4)
@@ -272,6 +274,7 @@ Rancangan ini bisa berubah dan bertambah.
 **Akun**
 - `users`: id Google, email, nama, zona waktu, bahasa pilihan.
 - `sessions`: sesi login (cookie HttpOnly).
+- `notification_settings`: jam tenang, jam check-in, jam rangkuman pagi, saluran Telegram dan Web Push.
 - `integrations`: provider, token terenkripsi, scope yang diizinkan.
 
 **Struktur goal**
@@ -420,3 +423,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-21 | Offline untuk data (halaman Hari ini dari cache, Inbox dan check-in disimpan dulu lalu dikirim saat online) ditunda sampai tampilan Hari ini jadi. Fase 1 cukup kerangka aplikasi yang bisa dibuka tanpa internet. |
 | 2026-12-22 | Goal bertipe `target` memakai jumlah entri aktif dan menyimpan riwayat saat tipe berubah. Impor Markdown membuat goal target langsung. Lihat ADR 0004. |
 | 2026-12-22 | Review mingguan dan bulanan mengikuti batas hari pengguna. Ringkasan dihitung saat dibaca, dan fokus berlaku dari review periode tepat sebelumnya. Lihat ADR 0006. |
+| 2026-12-22 | Pengguna bisa mengubah zona waktu dan bahasa. Pengaturan notifikasi bawaan: jam tenang 22.00 sampai 06.00, check-in 21.00, rangkuman pagi 06.30, Telegram dan Web Push mati. Pengiriman notifikasi belum dibuat. Lihat ADR 0008. |
