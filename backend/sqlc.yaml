@@ -101,3 +101,13 @@ sql:
         out: internal/notifications/notificationsdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: achievements
+    engine: postgresql
+    schema: migrations
+    queries: queries/achievements
+    gen:
+      go:
+        package: achievementsdb
+        out: internal/achievements/achievementsdb
+        sql_package: pgx/v5
+        omit_unused_structs: true

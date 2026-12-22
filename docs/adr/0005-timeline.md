@@ -5,14 +5,14 @@
 
 ## Konteks
 
-Timeline menjawab pertanyaan "kemarin aku ngapain aja?" dengan menyatukan tugas yang selesai, milestone dan goal yang selesai, catatan yang dibuat, serta mood. Integrasi seperti GitHub dan WakaTime nantinya menulis ke tabel yang sama.
+Timeline menjawab pertanyaan "kemarin aku ngapain aja?" dengan menyatukan tugas yang selesai, milestone dan goal yang selesai, catatan dan pencapaian manual yang dibuat, serta mood. Integrasi seperti GitHub dan WakaTime nantinya menulis ke tabel yang sama.
 
 ## Keputusan
 
-1. **Modul pemilik menulis peristiwa bersama perubahan datanya.** Tugas, goal, catatan, dan log harian memanggil `timeline.Append` dengan transaksi yang sama. Kegagalan salah satu penulisan membatalkan keduanya. Catatan hasil pemilahan inbox mengikuti jalur pembuatan catatan yang sama.
-2. **Peristiwa menyimpan ringkasan.** Payload berisi judul atau nilai mood. Isi catatan, detail tugas, tag mood, teks log, dan jurnal syukur tetap berada di modul pemilik. Trigger menjaga baris yang sudah ditulis. Penghapusan akun menghapus peristiwa miliknya lewat foreign key.
-3. **Status yang bisa dibalik mengikuti peristiwa terakhir.** Pencarian memakai tipe entitas, ID, dan tanggal entitas jika ada. Peristiwa pembukaan kembali dan pengosongan mood menyembunyikan status lama meski terjadi di luar rentang tanggal yang sedang dibaca.
-4. **Waktu aksi menentukan hari aktivitas.** Batas hari adalah pukul 03.00 pada zona waktu pengguna saat membaca. Penyelesaian tugas berulang muncul pada hari saat pengguna mencentangnya. Tanggal kemunculan tetap tersedia di `entityDate`.
+1. **Modul pemilik menulis peristiwa bersama perubahan datanya.** Tugas, goal, catatan, log harian, dan pencapaian memanggil `timeline.Append` dengan transaksi yang sama. Kegagalan salah satu penulisan membatalkan keduanya. Catatan hasil pemilahan inbox mengikuti jalur pembuatan catatan yang sama. Pencapaian otomatis tidak menulis peristiwa, karena goal atau milestone asalnya sudah tercatat (ADR 0011).
+2. **Peristiwa menyimpan ringkasan.** Payload berisi judul atau nilai mood. Isi catatan, detail tugas, tag mood, teks log, jurnal syukur, serta deskripsi dan bukti pencapaian tetap berada di modul pemilik. Trigger menjaga baris yang sudah ditulis. Penghapusan akun menghapus peristiwa miliknya lewat foreign key.
+3. **Status yang bisa dibalik mengikuti peristiwa terakhir.** Pencarian memakai tipe entitas, ID, dan tanggal entitas jika ada. Peristiwa pembukaan kembali dan pengosongan mood menyembunyikan status lama meski terjadi di luar rentang tanggal yang sedang dibaca. Peristiwa pembuatan catatan dan pencapaian tidak punya pasangan pembatal, jadi tetap tampil setelah datanya diarsipkan.
+4. **Waktu aksi menentukan hari aktivitas.** Batas hari adalah pukul 03.00 pada zona waktu pengguna saat membaca. Penyelesaian tugas berulang muncul pada hari saat pengguna mencentangnya. Tanggal kemunculan tetap tersedia di `entityDate`. Pencapaian manual muncul pada hari saat dicatat, dan `entityDate` berisi tanggal tercapainya.
 5. **Urutan tulis memecahkan timestamp yang sama.** PostgreSQL mencatat waktu aksi dan nomor urut internal. Nomor urut menentukan peristiwa terakhir untuk entitas yang sama dan memecahkan seri pada pengurutan kronologis. Cursor memakai timestamp dan UUID peristiwa. Query mencari nomor urut hanya di dalam akun pengguna yang meminta halaman.
 
 ## Alternatif yang tidak dipilih
@@ -23,5 +23,5 @@ Timeline menjawab pertanyaan "kemarin aku ngapain aja?" dengan menyatukan tugas 
 ## Konsekuensi
 
 - Penulisan baru mulai tercatat setelah migration dan aplikasi yang memanggil `timeline.Append` dipasang. Data lama dapat dibaca lewat API modul asalnya.
-- Perubahan judul selanjutnya tidak mengubah judul di peristiwa yang sudah tercatat.
+- Perubahan judul selanjutnya, begitu juga perubahan tanggal pencapaian, tidak mengubah peristiwa yang sudah tercatat.
 - Integrasi baru perlu menambahkan nilai sumber yang diterima sebelum dapat mengisi tabel.

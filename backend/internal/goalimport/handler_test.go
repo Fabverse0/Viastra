@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
@@ -64,7 +65,7 @@ func newTestApp(t *testing.T) *testApp {
 	authHandler := auth.NewHandler(authService, nil, baseURL, logger)
 	areaService := areas.NewService(db, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	goals.NewHandler(goals.NewService(db, areaService, nil), logger).Register(router, authHandler.RequireUser)
+	goals.NewHandler(goals.NewService(db, areaService, nil, achievements.Sync), logger).Register(router, authHandler.RequireUser)
 	NewHandler(NewService(areaService), logger).Register(router, authHandler.RequireUser)
 	return &testApp{db: db, auth: authService, router: router, logs: logs}
 }

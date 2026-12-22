@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -53,17 +54,19 @@ func newApp(t *testing.T) *app {
 	}
 	authService := auth.NewService(db, []string{"one@example.com", "two@example.com"})
 	areaService := areas.NewService(db, goals.HasOpenGoals)
-	goalService := goals.NewService(db, areaService, tasks.CountMilestoneTasks)
+	goalService := goals.NewService(db, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	dailyLogService := dailylog.NewService(db, time.Now)
 	taskService := tasks.NewService(db, areaService, time.Now)
+	achievementService := achievements.NewService(db, areaService, time.Now)
 	service := search.NewService(db, map[string]search.Source{
-		search.TypeNote:      notes.NewService(db).Search,
-		search.TypeGoal:      goalService.Search,
-		search.TypeMilestone: goalService.SearchMilestones,
-		search.TypeTask:      taskService.Search,
-		search.TypeInboxItem: inbox.NewService(db, nil, nil, nil).Search,
-		search.TypeDailyLog:  dailyLogService.Search,
-		search.TypeReview:    reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService).Search,
+		search.TypeNote:        notes.NewService(db).Search,
+		search.TypeGoal:        goalService.Search,
+		search.TypeMilestone:   goalService.SearchMilestones,
+		search.TypeTask:        taskService.Search,
+		search.TypeInboxItem:   inbox.NewService(db, nil, nil, nil).Search,
+		search.TypeDailyLog:    dailyLogService.Search,
+		search.TypeReview:      reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService).Search,
+		search.TypeAchievement: achievementService.Search,
 	})
 	search.NewHandler(service, logger).Register(router, auth.NewHandler(authService, nil, baseURL, logger).RequireUser)
 	return &app{db: db, auth: authService, router: router, logs: logs}
@@ -139,6 +142,12 @@ func (p *person) addReview(t *testing.T, kind, start, content, focus string) pgt
 	return p.insert(t, "INSERT INTO reviews (user_id, kind, period_start, content, next_focus) VALUES ($1, $2, $3::text::date, $4, $5) RETURNING id", p.id, kind, start, content, focus)
 }
 
+func (p *person) addAchievement(t *testing.T, title, body string) pgtype.UUID {
+	t.Helper()
+	return p.insert(t, `INSERT INTO achievements (user_id, source, title, description, achieved_on)
+		VALUES ($1, 'manual', $2, $3, '2027-05-06') RETURNING id`, p.id, title, body)
+}
+
 // addAll stores one item of every type that holds the word in its main text.
 func (p *person) addAll(t *testing.T, word string) {
 	t.Helper()
@@ -148,6 +157,7 @@ func (p *person) addAll(t *testing.T, word string) {
 	p.addInboxItem(t, word)
 	p.addLog(t, "2027-01-05", word, "")
 	p.addReview(t, "weekly", "2027-01-04", word, "")
+	p.addAchievement(t, word, "")
 }
 
 type page struct {
@@ -204,7 +214,7 @@ func titles(found page) []string {
 	return names
 }
 
-var allTypes = []string{"daily_log", "goal", "inbox_item", "milestone", "note", "review", "task"}
+var allTypes = []string{"achievement", "daily_log", "goal", "inbox_item", "milestone", "note", "review", "task"}
 
 func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
 	t.Helper()
@@ -230,6 +240,7 @@ func TestEveryType(t *testing.T) {
 		{kind: "inbox_item", id: p.addInboxItem(t, "Cari kelas kebugaran").String(), snippet: "Cari kelas kebugaran"},
 		{kind: "daily_log", id: p.addLog(t, "2027-01-05", "Hari biasa.", "Bersyukur atas kebugaran").String(), snippet: "Hari biasa. Bersyukur atas kebugaran", date: "2027-01-05"},
 		{kind: "review", id: p.addReview(t, "weekly", "2027-01-04", "Minggu tenang.", "Jaga kebugaran").String(), snippet: "Minggu tenang. Jaga kebugaran", date: "2027-01-04", reviewKind: "weekly"},
+		{kind: "achievement", id: p.addAchievement(t, "Juara lomba", "Lomba *kebugaran* kampus").String(), title: "Juara lomba", snippet: "Lomba *kebugaran* kampus", date: "2027-05-06"},
 	} {
 		t.Run(want.kind, func(t *testing.T) {
 			rec := p.get(t, p.token, "q=kebugaran&types="+want.kind)
@@ -279,7 +290,7 @@ func TestArchivedAndCompletedItems(t *testing.T) {
 	// A sorted item is found as the task or note it became.
 	p.exec(t, "UPDATE inbox_items SET processed_at = now(), result_type = 'note', result_id = uuidv7()")
 	// The milestone itself stays unarchived, but its goal does not.
-	for _, table := range []string{"goals", "notes", "tasks"} {
+	for _, table := range []string{"achievements", "goals", "notes", "tasks"} {
 		p.exec(t, "UPDATE "+table+" SET archived_at = now()")
 	}
 	if got := types(p.find(t, "aktif")); !slices.Equal(got, []string{"daily_log", "review"}) {
@@ -290,6 +301,17 @@ func TestArchivedAndCompletedItems(t *testing.T) {
 	p.exec(t, "UPDATE inbox_items SET processed_at = NULL, result_type = NULL, result_id = NULL, archived_at = now()")
 	if got := types(p.find(t, "aktif")); !slices.Equal(got, []string{"daily_log", "goal", "review"}) {
 		t.Fatalf("types after restoring the goal = %q", got)
+	}
+
+	// An achievement is hidden while its goal is open again.
+	p.exec(t, `INSERT INTO achievements (user_id, source, goal_id, title, achieved_on, withdrawn_at)
+		SELECT user_id, 'auto', id, 'Ditarik', '2027-05-06', now() FROM goals WHERE title = 'Aktif'`)
+	if found := p.find(t, "ditarik"); len(found.Results) != 0 {
+		t.Fatalf("withdrawn achievement = %+v", found.Results)
+	}
+	p.exec(t, "UPDATE achievements SET withdrawn_at = NULL")
+	if got := types(p.find(t, "ditarik")); !slices.Equal(got, []string{"achievement"}) {
+		t.Fatalf("types after completing the goal again = %q", got)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
@@ -73,9 +74,11 @@ func run() error {
 	authHandler.Register(router)
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks)
+	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	goals.NewHandler(goalService, logger).Register(router, authHandler.RequireUser)
 	goalimport.NewHandler(goalimport.NewService(areaService), logger).Register(router, authHandler.RequireUser)
+	achievementService := achievements.NewService(pool, areaService, time.Now)
+	achievements.NewHandler(achievementService, logger).Register(router, authHandler.RequireUser)
 	taskService := tasks.NewService(pool, areaService, time.Now)
 	tasks.NewHandler(taskService, logger).Register(router, authHandler.RequireUser)
 	noteService := notes.NewService(pool)
@@ -92,16 +95,17 @@ func run() error {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
-	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService)
+	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService, achievementService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 	searchService := search.NewService(pool, map[string]search.Source{
-		search.TypeNote:      noteService.Search,
-		search.TypeGoal:      goalService.Search,
-		search.TypeMilestone: goalService.SearchMilestones,
-		search.TypeTask:      taskService.Search,
-		search.TypeInboxItem: inboxService.Search,
-		search.TypeDailyLog:  dailyLogService.Search,
-		search.TypeReview:    reviewService.Search,
+		search.TypeNote:        noteService.Search,
+		search.TypeGoal:        goalService.Search,
+		search.TypeMilestone:   goalService.SearchMilestones,
+		search.TypeTask:        taskService.Search,
+		search.TypeInboxItem:   inboxService.Search,
+		search.TypeDailyLog:    dailyLogService.Search,
+		search.TypeReview:      reviewService.Search,
+		search.TypeAchievement: achievementService.Search,
 	})
 	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)

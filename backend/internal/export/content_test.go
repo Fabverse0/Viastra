@@ -27,7 +27,9 @@ func TestExportHoldsBothFormats(t *testing.T) {
 	d := a.download(t, token)
 
 	want := []string{
-		"README.md", "data.json", "markdown/daily-logs/2026-12-20.md",
+		"README.md", "data.json",
+		"markdown/achievements/100 km pertama.md", "markdown/achievements/Juara lomba.md", "markdown/achievements/archived/Old goal.md",
+		"markdown/daily-logs/2026-12-20.md",
 		"markdown/goals/Lari 500 km.md", "markdown/goals/archived/Old goal.md", "markdown/inbox.md",
 		"markdown/notes/Ide.md", "markdown/notes/archived/Old note.md",
 		"markdown/reviews/2026-12.md", "markdown/reviews/2026-W53.md",
@@ -72,6 +74,47 @@ updatedAt: "2026-12-20T22:04:05+07:00"
   Hujan
 - 2027-01-06: 999999999999.99 km · archived 2026-12-20 22:04
 `)
+	wantText(t, "automatic achievement", d.files["markdown/achievements/100 km pertama.md"], `---
+type: "achievement"
+id: "10000000-0000-7000-8000-000000000051"
+title: "100 km pertama"
+date: "2026-12-20"
+area: "Kesehatan"
+source: "auto"
+cv: false
+portfolio: false
+createdAt: "2026-12-20T22:04:05+07:00"
+updatedAt: "2026-12-20T22:04:05+07:00"
+---
+
+# 100 km pertama
+
+Milestone: [[goals/Lari 500 km|First 100 km]]
+`)
+	wantText(t, "manual achievement", d.files["markdown/achievements/Juara lomba.md"], `---
+type: "achievement"
+id: "10000000-0000-7000-8000-000000000052"
+title: "Juara lomba"
+date: "2026-12-19"
+source: "manual"
+cv: true
+portfolio: true
+linkedinPostedOn: "2026-12-20"
+createdAt: "2026-12-20T22:04:05+07:00"
+updatedAt: "2026-12-20T22:04:05+07:00"
+---
+
+# Juara lomba
+
+> Lomba *kota*.
+
+## Evidence
+
+- [Foto \[asli\]](<https://example.com/a?b=%3Cc%3E&amp;copy;=1>)
+`)
+	if text := d.files["markdown/achievements/archived/Old goal.md"]; !strings.Contains(text, "\nGoal: [[goals/archived/Old goal|Old goal]]\n") {
+		t.Errorf("achievement does not link to its goal:\n%s", text)
+	}
 	wantText(t, "open tasks", d.files["markdown/tasks/open.md"], `# Open tasks
 
 - [ ] Beli sepatu · milestone [[goals/Lari 500 km|First 100 km]] · due 2027-01-10
@@ -167,13 +210,15 @@ Lancar
 		`"big": 12345678901234567890`,
 		`"body": "# Ide\r\n\nIsi tanpa baris akhir"`,
 		`"eventType": "task.reopened"`,
+		`"title": "Withdrawn"`,
+		`"withdrawnAt": "2026-12-20T15:04:05.123456Z"`,
 	} {
 		if !strings.Contains(d.json, want) {
 			t.Errorf("data.json lacks %s", want)
 		}
 	}
 	for table, want := range map[string]int{
-		"areas": 2, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 3, "dailyFocus": 1,
+		"areas": 2, "achievements": 4, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 3, "dailyFocus": 1,
 		"notes": 2, "inboxItems": 3, "dailyLogs": 1, "reviews": 2, "timelineEvents": 2,
 	} {
 		if got := len(d.rows(t, table)); got != want {
@@ -289,6 +334,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 			SELECT $1, id, 'Goal ' || n, '2027-01-01', '2027-12-31', 'target', 1 FROM areas, generate_series(1, 3) n`,
 		`INSERT INTO goal_progress_entries (user_id, goal_id, value, entry_date)
 			SELECT $1, id, n, DATE '2027-01-01' + n % 7 FROM goals, generate_series(1, 401) n`,
+		`INSERT INTO achievements (user_id, source, title, achieved_on) SELECT $1, 'manual', 'Achievement', '2026-12-20' FROM generate_series(1, 401) n`,
 		`INSERT INTO tasks (user_id, title) SELECT $1, 'Task ' || n FROM generate_series(1, 401) n`,
 		`INSERT INTO notes (user_id, title) SELECT $1, 'Note' FROM generate_series(1, 401) n`,
 		`INSERT INTO inbox_items (user_id, content) SELECT $1, 'Item ' || n FROM generate_series(1, 401) n`,
@@ -302,7 +348,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 	}
 	d := a.download(t, token)
 	for table, want := range map[string]int{
-		"goalProgressEntries": 3 * count, "tasks": count, "notes": count, "inboxItems": count, "dailyLogs": count,
+		"goalProgressEntries": 3 * count, "achievements": count, "tasks": count, "notes": count, "inboxItems": count, "dailyLogs": count,
 		"reviews": 2 * count, "timelineEvents": count,
 	} {
 		seen := map[any]bool{}

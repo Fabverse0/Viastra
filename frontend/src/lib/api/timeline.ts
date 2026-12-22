@@ -4,11 +4,16 @@ import type { Mood } from './dailylog';
 export type TimelineItem = {
 	id: string;
 	type:
-		'task.completed' | 'milestone.completed' | 'goal.completed' | 'note.created' | 'mood.recorded';
+		| 'task.completed'
+		| 'milestone.completed'
+		| 'goal.completed'
+		| 'note.created'
+		| 'achievement.created'
+		| 'mood.recorded';
 	source: 'app';
 	occurredAt: string;
 	day: string;
-	entityType: 'task' | 'milestone' | 'goal' | 'note' | 'daily_log';
+	entityType: 'task' | 'milestone' | 'goal' | 'note' | 'achievement' | 'daily_log';
 	entityId: string;
 	entityDate: string | null;
 	title?: string;

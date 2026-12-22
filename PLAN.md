@@ -296,7 +296,7 @@ Rancangan ini bisa berubah dan bertambah.
 - `notes`: judul, isi Markdown, frontmatter, sumber (`app`, `obsidian`, `notion`), `external_id`, `content_hash`.
 
 **Refleksi dan karier**
-- `achievements`: judul, deskripsi, tanggal, area, sumber (`auto`, `manual`), bukti, penanda CV, penanda portofolio, tanggal posting LinkedIn.
+- `achievements`: judul, deskripsi, tanggal, area opsional, sumber (`auto`, `manual`), goal dan milestone asal untuk yang otomatis, bukti (paling banyak 10 tautan berlabel), penanda CV, penanda portofolio, tanggal posting LinkedIn, penanda kolom yang sudah diubah pengguna, dan waktu ditarik. Satu pencapaian otomatis per goal atau milestone.
 - `reviews`: pengguna, tipe (`weekly` atau `monthly`), tanggal awal periode, isi Markdown, fokus berikutnya, waktu selesai, waktu dibuat, dan waktu diperbarui. Satu baris per pengguna, tipe, dan tanggal awal periode.
 
 **Manifesting**
@@ -429,3 +429,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-22 | Skor konsistensi adalah kemunculan tugas berulang yang selesai dibagi yang terjadwal, bawaannya 7 hari terakhir. Yang dilewati tidak dihitung, dan hari ini baru dihitung setelah selesai. Skor dihitung saat dibaca dan ikut tampil di review. Lihat ADR 0007. |
 | 2026-12-23 | Pencarian semua data lewat `GET /api/search`. Setiap modul mencari di tabelnya sendiri, kata terakhir cocok sebagai awalan, dan data yang diarsipkan tidak ikut. Vektor pencarian disimpan di log harian, tugas, dan review seperti pada catatan, dengan indeks GIN di log harian. Lihat ADR 0009. |
 | 2026-12-23 | Pengguna bisa mengunduh semua datanya sebagai satu zip berisi data.json (salinan lengkap) dan folder Markdown untuk Obsidian. Setiap modul mengekspor datanya sendiri dalam satu snapshot, dan test menjaga supaya tabel baru tidak terlewat. Dikerjakan lebih awal dari Fase 4. Impor dari data.json belum dibuat. Lihat ADR 0010. |
+| 2026-12-23 | Pencapaian otomatis ditarik saat goal atau milestone dibuka kembali, lalu kembali dengan isian pengguna saat diselesaikan lagi. Judul, area, dan tanggalnya mengikuti goal sampai diubah pengguna. Bukti berupa tautan dulu, berkas menyusul lewat Google Drive. Lihat ADR 0011. |
