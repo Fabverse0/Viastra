@@ -74,6 +74,20 @@ func (s *Service) ListActive(ctx context.Context, userID pgtype.UUID) ([]Area, e
 	return fromRows(rows), nil
 }
 
+// Names covers active and archived areas, read at once so that archiving one
+// meanwhile cannot hide it.
+func (s *Service) Names(ctx context.Context, userID pgtype.UUID) (map[pgtype.UUID]string, error) {
+	rows, err := s.queries.ListNames(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[pgtype.UUID]string, len(rows))
+	for _, row := range rows {
+		names[row.ID] = row.Name
+	}
+	return names, nil
+}
+
 func fromRows(rows []areasdb.Area) []Area {
 	areas := make([]Area, 0, len(rows))
 	for _, row := range rows {

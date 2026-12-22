@@ -185,6 +185,35 @@ func (q *Queries) ListArchived(ctx context.Context, userID pgtype.UUID) ([]Area,
 	return items, nil
 }
 
+const listNames = `-- name: ListNames :many
+SELECT id, name FROM areas WHERE user_id = $1
+`
+
+type ListNamesRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+func (q *Queries) ListNames(ctx context.Context, userID pgtype.UUID) ([]ListNamesRow, error) {
+	rows, err := q.db.Query(ctx, listNames, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNamesRow
+	for rows.Next() {
+		var i ListNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAreas = `-- name: LockAreas :exec
 SELECT pg_advisory_xact_lock(hashtextextended('areas:' || $1::uuid::text, 0))
 `
