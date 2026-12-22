@@ -13,7 +13,7 @@ import (
 
 const searchAchievements = `-- name: SearchAchievements :many
 SELECT id, title, achieved_on, updated_at, title_match, rank,
-       ts_headline('simple', description, $1::text::tsquery, $2::text)::text AS snippet
+       ts_headline('simple', replace(description, '<', E'\x03'), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, title, description, achieved_on, updated_at,
            (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,
