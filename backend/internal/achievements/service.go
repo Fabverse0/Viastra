@@ -17,6 +17,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
@@ -105,6 +106,25 @@ func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (Achievement,
 	return fromRow(row), err
 }
 
+// CreateInTx creates an achievement of today in the caller's transaction. A title
+// or description that the API would refuse returns an error matching ErrInvalidInput.
+func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, user auth.User, title, description string) (pgtype.UUID, error) {
+	today, err := userDay(user, s.now())
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	fields, err := achievementFields{
+		Title:       request.Field[string]{Value: title, Set: true},
+		Description: request.Field[string]{Value: description, Set: true},
+	}.parse(today)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("%w: %w", ErrInvalidInput, err)
+	}
+	fields.AchievedOn = pgDate(today)
+	row, err := insert(ctx, tx, user.ID, fields)
+	return row.ID, err
+}
+
 func (s *Service) create(ctx context.Context, user auth.User, input achievementFields) (Achievement, error) {
 	today, err := userDay(user, s.now())
 	if err != nil {
@@ -128,19 +148,25 @@ func (s *Service) create(ctx context.Context, user auth.User, input achievementF
 			}
 		}
 		var err error
-		row, err = achievementsdb.New(tx).CreateAchievement(ctx, achievementsdb.CreateAchievementParams{
-			UserID: user.ID, AreaID: fields.AreaID, Title: fields.Title.String, Description: fields.Description.String,
-			AchievedOn: fields.AchievedOn, Evidence: fields.Evidence, InCv: fields.InCv.Bool,
-			InPortfolio: fields.InPortfolio.Bool, LinkedinPostedOn: fields.LinkedinPostedOn,
-		})
-		if err != nil {
-			return err
-		}
-		return timeline.Append(ctx, tx, user.ID, timeline.Event{
-			Type: timeline.AchievementCreated, EntityID: row.ID, EntityDate: row.AchievedOn, Title: row.Title,
-		})
+		row, err = insert(ctx, tx, user.ID, fields)
+		return err
 	})
 	return fromRow(row), err
+}
+
+// insert stores an achievement added by hand, and its event.
+func insert(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, fields achievementsdb.UpdateAchievementParams) (achievementsdb.Achievement, error) {
+	row, err := achievementsdb.New(tx).CreateAchievement(ctx, achievementsdb.CreateAchievementParams{
+		UserID: userID, AreaID: fields.AreaID, Title: fields.Title.String, Description: fields.Description.String,
+		AchievedOn: fields.AchievedOn, Evidence: fields.Evidence, InCv: fields.InCv.Bool,
+		InPortfolio: fields.InPortfolio.Bool, LinkedinPostedOn: fields.LinkedinPostedOn,
+	})
+	if err != nil {
+		return row, err
+	}
+	return row, timeline.Append(ctx, tx, userID, timeline.Event{
+		Type: timeline.AchievementCreated, EntityID: row.ID, EntityDate: row.AchievedOn, Title: row.Title,
+	})
 }
 
 func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, input patchInput) (Achievement, error) {

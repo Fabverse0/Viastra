@@ -22,9 +22,12 @@ const (
 	maxLimit        = 100
 )
 
+// What an item can become.
 const (
-	typeTask = "task"
-	typeNote = "note"
+	TypeTask         = "task"
+	TypeNote         = "note"
+	TypeAchievement  = "achievement"
+	TypeWishlistItem = "wishlist_item"
 )
 
 // An inboxError is a refused request. Its text is the code sent to the client.
@@ -63,9 +66,6 @@ type processInput struct {
 // validate trims the title. Content may be empty here: it is the target's
 // content, and leaving it out means the item's own content.
 func (in processInput) validate() (processInput, error) {
-	if in.Type.Value != typeTask && in.Type.Value != typeNote {
-		return in, errInvalidType
-	}
 	title, ok := request.SingleLine(in.Title.Value, maxTitleRunes)
 	if !ok {
 		return in, errInvalidTitle

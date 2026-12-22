@@ -11,7 +11,7 @@ import (
 )
 
 // Search finds unarchived items that are not sorted yet. A sorted item is found
-// as the task or note it became. It is a search.Source.
+// as what it became. It is a search.Source.
 func (s *Service) Search(ctx context.Context, userID pgtype.UUID, query string, limit int32) ([]search.Result, error) {
 	rows, err := s.queries.SearchPendingItems(ctx, inboxdb.SearchPendingItemsParams{
 		UserID: userID, Query: query, HeadlineOptions: fulltext.HeadlineOptions, MaxRows: limit,

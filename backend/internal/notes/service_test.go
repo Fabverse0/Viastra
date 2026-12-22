@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 )
 
 func TestCreateInTx(t *testing.T) {
@@ -22,7 +24,7 @@ func TestCreateInTx(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, err := service.CreateInTx(t.Context(), tx, userID, "  Judul  ", " isi\nbaris dua ")
+		id, err := service.CreateInTx(t.Context(), tx, auth.User{ID: userID}, "  Judul  ", " isi\nbaris dua ")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +62,7 @@ func TestCreateInTxRefusesInvalidInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(t.Context()) }()
-			_, err = service.CreateInTx(t.Context(), tx, pgtype.UUID{Valid: true}, tt.title, tt.content)
+			_, err = service.CreateInTx(t.Context(), tx, auth.User{ID: pgtype.UUID{Valid: true}}, tt.title, tt.content)
 			if !errors.Is(err, ErrInvalidInput) || !errors.Is(err, tt.want) {
 				t.Fatalf("error = %v, want %v", err, tt.want)
 			}

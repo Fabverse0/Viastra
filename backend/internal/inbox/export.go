@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"io"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,8 +25,8 @@ type exportedItem struct {
 	ArchivedAt  pgtype.Timestamptz `json:"archivedAt"`
 }
 
-// Export writes the user's inbox, in Markdown as one list from old to new. Tasks
-// and notes must have been exported before.
+// Export writes the user's inbox, in Markdown as one list from old to new. What
+// its items became must have been exported before.
 func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error {
 	q := inboxdb.New(tx)
 	if err := out.Table("inboxItems"); err != nil {
@@ -64,7 +65,7 @@ func inboxItem(out *archive.Archive, row inboxdb.InboxItem) string {
 	}
 	item += out.ShortTime(row.CreatedAt)
 	if row.ResultType.Valid {
-		item += " · became " + row.ResultType.String + " " + out.Link(row.ResultID)
+		item += " · became " + strings.ReplaceAll(row.ResultType.String, "_", " ") + " " + out.Link(row.ResultID)
 	}
 	if row.ArchivedAt.Valid {
 		item += " · archived " + out.ShortTime(row.ArchivedAt)

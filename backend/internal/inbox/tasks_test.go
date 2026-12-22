@@ -19,7 +19,7 @@ func TestProcessCreatesRealTask(t *testing.T) {
 	a := newTestApp(t)
 	token := a.signIn(t, "one")
 	taskService := tasks.NewService(a.db, areas.NewService(a.db, goals.HasOpenGoals), time.Now)
-	a.service.creators[typeTask] = taskService.CreateInTx
+	a.service.creators[TypeTask] = taskService.CreateInTx
 
 	content := strings.Repeat("😀", maxContentRunes-2) + "\na"
 	title := strings.Repeat("猫", maxTitleRunes)

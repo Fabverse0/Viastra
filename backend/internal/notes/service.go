@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
 	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
@@ -113,8 +114,8 @@ func (s *Service) get(ctx context.Context, userID, id pgtype.UUID) (Note, error)
 
 // CreateInTx creates a note inside the caller's transaction. A title or content
 // that the notes API would refuse returns an error matching ErrInvalidInput.
-func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, title, content string) (pgtype.UUID, error) {
-	note, err := insert(ctx, tx, userID, noteFields{
+func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, user auth.User, title, content string) (pgtype.UUID, error) {
+	note, err := insert(ctx, tx, user.ID, noteFields{
 		Title: request.Field[string]{Value: title, Set: true},
 		Body:  request.Field[string]{Value: content, Set: true},
 	})
