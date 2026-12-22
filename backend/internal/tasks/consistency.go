@@ -91,10 +91,10 @@ type occurrenceKey struct {
 // scoreConsistency counts done and scheduled occurrences between two dates, both
 // included, and stops at today. It has no database access.
 //
-// A stored status decides for its date, even when the current rule no longer
-// produces that date. Other dates of the current rule are open. A done
-// occurrence always counts, a skipped one never does, and an open one counts
-// as missed only before today and before the day its task was archived.
+// A done occurrence always counts, even when the current rule no longer produces
+// its date, and a skipped one never does. The other dates of the current rule
+// are missed, but only before today and before the day the task was archived. A
+// reopened date outside the rule is not a miss, because no day view shows it.
 func scoreConsistency(
 	tasks []tasksdb.ListConsistencyTasksRow, stored []tasksdb.ListOccurrencesBetweenRow,
 	from, to, today time.Time, loc *time.Location,
@@ -111,6 +111,9 @@ func scoreConsistency(
 	}
 	statuses := make(map[occurrenceKey]string, len(stored))
 	for _, row := range stored {
+		if row.Status == "open" {
+			continue // Same as an occurrence nobody touched.
+		}
 		statuses[occurrenceKey{row.TaskID, row.OccurrenceDate.Time.Format(time.DateOnly)}] = row.Status
 	}
 	for _, task := range tasks {
@@ -121,7 +124,7 @@ func scoreConsistency(
 		for _, date := range dates {
 			key := occurrenceKey{task.ID, date.String()}
 			if statuses[key] == "" {
-				statuses[key] = "open"
+				statuses[key] = "missed"
 			}
 		}
 		missedBefore := today
@@ -138,7 +141,7 @@ func scoreConsistency(
 			case status == "done":
 				date.Done++
 				score.Done++
-			case status != "open" || date.Date >= cutoff:
+			case status != "missed" || date.Date >= cutoff:
 				continue
 			}
 			date.Scheduled++

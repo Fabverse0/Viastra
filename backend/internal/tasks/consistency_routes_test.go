@@ -113,11 +113,12 @@ func TestConsistencyAfterRuleChangesAndArchive(t *testing.T) {
 	}
 	score().check(t, "2026-12-30", "2027-01-05", 1, 6)
 
-	// The new rule starts today, so only the two stored occurrences remain.
+	// The new rule starts today, so only the done occurrence remains. The day view
+	// no longer shows the reopened one, so it cannot be a miss either.
 	want(t, a.request(t, token, http.MethodPatch, path, `{"recurrenceRule":"FREQ=WEEKLY;BYDAY=TU,WE"}`), 200, "")
-	score().check(t, "2026-12-30", "2027-01-05", 1, 2)
+	score().check(t, "2026-12-30", "2027-01-05", 1, 1)
 	want(t, a.request(t, token, http.MethodPatch, path, `{"recurrenceRule":null}`), 200, "")
-	score().check(t, "2026-12-30", "2027-01-05", 1, 2)
+	score().check(t, "2026-12-30", "2027-01-05", 1, 1)
 
 	walk := a.create(t, token, tasksPath, `{"title":"Walk","recurrenceRule":"FREQ=DAILY","recurrenceStart":"2027-01-01"}`)
 	// The database clock sets archived_at, so the test overrides it.
@@ -128,13 +129,13 @@ func TestConsistencyAfterRuleChangesAndArchive(t *testing.T) {
 		}
 	}
 	archiveAt(id, "2027-01-04T20:00:00Z")
-	score().check(t, "2026-12-30", "2027-01-05", 1, 6)
-	archiveAt(walk, "2027-01-03T19:59:59Z") // Still January 3.
-	score().check(t, "2026-12-30", "2027-01-05", 1, 4)
-	archiveAt(walk, "2027-01-03T20:00:00Z")
 	score().check(t, "2026-12-30", "2027-01-05", 1, 5)
+	archiveAt(walk, "2027-01-03T19:59:59Z") // Still January 3.
+	score().check(t, "2026-12-30", "2027-01-05", 1, 3)
+	archiveAt(walk, "2027-01-03T20:00:00Z")
+	score().check(t, "2026-12-30", "2027-01-05", 1, 4)
 	archiveAt(walk, "2026-12-20T00:00:00Z")
-	score().check(t, "2026-12-30", "2027-01-05", 1, 2)
+	score().check(t, "2026-12-30", "2027-01-05", 1, 1)
 }
 
 func TestConsistencyWindowAcrossDST(t *testing.T) {

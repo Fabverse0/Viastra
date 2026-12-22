@@ -60,7 +60,7 @@ WHERE user_id = sqlc.arg(user_id)
 GROUP BY milestone_id;
 
 -- name: ListConsistencyTasks :many
--- A task whose rule was removed still counts through its stored occurrences.
+-- A task whose rule was removed still counts through its done occurrences.
 SELECT t.id, t.title, t.recurrence_rule, t.recurrence_start, t.archived_at
 FROM tasks t
 WHERE t.user_id = sqlc.arg(user_id)
@@ -69,7 +69,7 @@ WHERE t.user_id = sqlc.arg(user_id)
     OR EXISTS (
       SELECT 1 FROM task_occurrences o
       WHERE o.user_id = t.user_id AND o.task_id = t.id
-        AND o.occurrence_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
+        AND o.occurrence_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date) AND o.status = 'done'
     )
   )
 ORDER BY t.created_at, t.id;

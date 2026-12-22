@@ -141,7 +141,7 @@ WHERE t.user_id = $1
     OR EXISTS (
       SELECT 1 FROM task_occurrences o
       WHERE o.user_id = t.user_id AND o.task_id = t.id
-        AND o.occurrence_date BETWEEN $3 AND $4
+        AND o.occurrence_date BETWEEN $3 AND $4 AND o.status = 'done'
     )
   )
 ORDER BY t.created_at, t.id
@@ -162,7 +162,7 @@ type ListConsistencyTasksRow struct {
 	ArchivedAt      pgtype.Timestamptz
 }
 
-// A task whose rule was removed still counts through its stored occurrences.
+// A task whose rule was removed still counts through its done occurrences.
 func (q *Queries) ListConsistencyTasks(ctx context.Context, arg ListConsistencyTasksParams) ([]ListConsistencyTasksRow, error) {
 	rows, err := q.db.Query(ctx, listConsistencyTasks,
 		arg.UserID,
