@@ -32,11 +32,11 @@ func TestExportCoversEveryTable(t *testing.T) {
 	}
 
 	// The check itself must notice what a migration can add.
-	a.exec(t, `CREATE TABLE achievements (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users (id))`)
+	a.exec(t, `CREATE TABLE rewards (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users (id))`)
 	a.exec(t, `CREATE TABLE goal_tags (goal_id uuid NOT NULL, tag text NOT NULL)`)
 	a.exec(t, `ALTER TABLE daily_focus ADD COLUMN reason text`)
 	a.exec(t, `ALTER TABLE users ADD COLUMN birthday date`)
-	want := []string{"achievements", "daily_focus.reason", "goal_tags", "users.birthday"}
+	want := []string{"daily_focus.reason", "goal_tags", "rewards", "users.birthday"}
 	d := a.download(t, token)
 	if missing := a.missing(t, d); !slices.Equal(missing, want) {
 		t.Errorf("missing = %q, want %q", missing, want)

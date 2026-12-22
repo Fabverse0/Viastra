@@ -36,12 +36,14 @@ func TestExportOfHostileText(t *testing.T) {
 			SELECT $1, id, $2, $3, '2027-01-01', '2027-12-31', 'auto', left($2, 50) FROM areas`, user, title, hostileText)
 		a.exec(t, `INSERT INTO milestones (user_id, goal_id, title, position) SELECT $1, id, $2, 1 FROM goals WHERE title = $2`, user, title)
 		a.exec(t, `INSERT INTO tasks (user_id, title, notes, milestone_id) SELECT $1, $2, $3, id FROM milestones WHERE title = $2`, user, title, hostileText)
+		a.exec(t, `INSERT INTO achievements (user_id, source, title, description, achieved_on, evidence)
+			VALUES ($1, 'manual', $2, $3, '2026-12-20', jsonb_build_array(jsonb_build_object('label', $2::text, 'url', 'https://example.com')))`, user, title, hostileText)
 	}
 	a.exec(t, `INSERT INTO inbox_items (user_id, content) VALUES ($1, $2)`, user, hostileText)
 	a.exec(t, `INSERT INTO daily_logs (user_id, log_date, note, gratitude, mood_tags) VALUES ($1, '2026-12-20', $2, 'Thanks', '{"a: #b","---"}')`, user, hostileText)
 
 	d := a.download(t, token)
-	for _, table := range []string{"notes", "goals", "milestones", "tasks"} {
+	for _, table := range []string{"notes", "goals", "achievements", "milestones", "tasks"} {
 		rows := d.rows(t, table)
 		titles := map[any]bool{}
 		for _, row := range rows {
@@ -66,7 +68,7 @@ func TestExportOfHostileText(t *testing.T) {
 		seen[strings.ToLower(name)] = name
 		dir := path.Dir(name)
 		files[dir]++
-		if dir != "markdown/notes" && dir != "markdown/goals" && dir != "markdown/daily-logs" {
+		if dir != "markdown/notes" && dir != "markdown/goals" && dir != "markdown/achievements" && dir != "markdown/daily-logs" {
 			continue
 		}
 		properties, body := frontmatterOf(t, name, text)
@@ -83,13 +85,17 @@ func TestExportOfHostileText(t *testing.T) {
 			if properties["area"] != "a: [b] # c" || !strings.Contains(body, "\n```\n\n## Milestones\n\n- [ ] ") {
 				t.Errorf("%s: properties = %v, body = %q", name, properties, body)
 			}
+		case "markdown/achievements":
+			if !strings.Contains(body, "\n```\n\n## Evidence\n\n- [") {
+				t.Errorf("%s: body = %q", name, body)
+			}
 		case "markdown/daily-logs":
 			if !strings.Contains(body, "\n```\n\n## Gratitude\n\nThanks\n") {
 				t.Errorf("%s: body = %q", name, body)
 			}
 		}
 	}
-	for _, dir := range []string{"markdown/notes", "markdown/goals"} {
+	for _, dir := range []string{"markdown/notes", "markdown/goals", "markdown/achievements"} {
 		if files[dir] != len(hostile) {
 			t.Errorf("%s has %d files, want %d", dir, files[dir], len(hostile))
 		}
