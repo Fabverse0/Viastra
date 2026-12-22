@@ -3,6 +3,7 @@ package reviews
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -146,6 +147,78 @@ func TestYearlySummaryMonths(t *testing.T) {
 		summary.Consistency.Done != 1 || summary.Consistency.Scheduled != 39 {
 		t.Fatalf("totals: activity %+v, achievements %d, mood %+v, consistency %+v",
 			summary.Activity, summary.Achievements.Count, summary.Mood, summary.Consistency)
+	}
+}
+
+// A month in the yearly review must show what the monthly review shows, also
+// where the clock changes during the year.
+func TestYearlyMonthsMatchMonthlyReviews(t *testing.T) {
+	for _, zone := range []string{"Asia/Jakarta", "America/New_York"} {
+		t.Run(zone, func(t *testing.T) {
+			a := newTestApp(t)
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.exec(t, "UPDATE users SET time_zone = $2 WHERE id = $1", a.user, zone)
+			a.now = time.Date(2028, 1, 10, 12, 0, 0, 0, loc)
+			event := func(entity, event string, at time.Time) {
+				t.Helper()
+				a.exec(t, `INSERT INTO timeline_events (user_id, entity_type, event_type, occurred_at, entity_id, payload)
+					VALUES ($1, $2, $3, $4, gen_random_uuid(), '{"title": "Test"}')`, a.user, entity, event, at)
+			}
+			// Three tasks a month: at its first moment, in the middle and at its last second.
+			for month := time.January; month <= time.December; month++ {
+				event("task", "task.completed", time.Date(2027, month, 1, 3, 0, 0, 0, loc))
+				event("task", "task.completed", time.Date(2027, month, 15, 12, 0, 0, 0, loc))
+				event("task", "task.completed", time.Date(2027, month+1, 1, 2, 59, 59, 0, loc))
+				event("milestone", "milestone.completed", time.Date(2027, month, 15, 12, 0, 0, 0, loc))
+				event("goal", "goal.completed", time.Date(2027, month, 15, 12, 0, 0, 0, loc))
+				event("note", "note.created", time.Date(2027, month, 15, 12, 0, 0, 0, loc))
+			}
+			event("task", "task.completed", time.Date(2027, 1, 1, 2, 59, 59, 0, loc))
+			event("task", "task.completed", time.Date(2028, 1, 1, 3, 0, 0, 0, loc))
+			a.exec(t, `INSERT INTO daily_logs (user_id, log_date, mood)
+				SELECT $1, date, 1 + EXTRACT(DOY FROM date)::int % 5
+				FROM generate_series('2026-12-20'::date, '2028-01-05', '4 days') AS date`, a.user)
+			a.exec(t, `INSERT INTO tasks (user_id, title, recurrence_rule, recurrence_start)
+				VALUES ($1, 'Daily', 'FREQ=DAILY', '2027-02-10')`, a.user)
+			a.exec(t, `INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status, completed_at)
+				SELECT $1, tasks.id, date, 'done', now()
+				FROM tasks, generate_series('2027-02-10'::date, '2027-12-31', '3 days') AS date`, a.user)
+			// The second goal was reopened, so its achievement is withdrawn.
+			a.exec(t, `WITH area AS (
+					INSERT INTO areas (user_id, name, color, icon, position) VALUES ($1, 'Area', 'blue', 'test', 1) RETURNING id
+				), goal AS (
+					INSERT INTO goals (user_id, area_id, title, start_date, end_date, progress_type)
+					SELECT $1, area.id, title, '2027-01-01', '2027-12-31', 'auto'
+					FROM area, unnest(ARRAY['Done', 'Reopened']) AS title RETURNING id, title
+				)
+				INSERT INTO achievements (user_id, source, goal_id, title, achieved_on, withdrawn_at)
+				SELECT $1, 'auto', id, title, '2027-05-31', CASE title WHEN 'Reopened' THEN now() END FROM goal`, a.user)
+
+			months := a.detail(t, http.MethodGet, reviewsPath+"/yearly/2027-01-01", "").Summary.Year.Months
+			if len(months) != 12 {
+				t.Fatalf("months = %+v", months)
+			}
+			if percent := months[2].Consistency.Percent; percent == nil || *percent == 0 || *percent == 100 {
+				t.Fatalf("March consistency = %+v", months[2].Consistency)
+			}
+			if months[4].AchievementCount != 1 {
+				t.Fatalf("achievements in May = %d, want 1", months[4].AchievementCount)
+			}
+			for i, got := range months {
+				start := time.Date(2027, time.Month(i+1), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+				monthly := a.detail(t, http.MethodGet, reviewsPath+"/monthly/"+start, "").Summary
+				want := MonthSummary{
+					PeriodStart: start, Mood: monthly.Mood, TasksCompleted: monthly.Activity.TasksCompleted,
+					AchievementCount: monthly.Achievements.Count, Consistency: monthly.Consistency,
+				}
+				if got.TasksCompleted != 3 || !reflect.DeepEqual(got, want) {
+					t.Errorf("month %s = %+v, monthly review shows %+v", start, got, want)
+				}
+			}
+		})
 	}
 }
 
