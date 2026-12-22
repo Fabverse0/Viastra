@@ -9,18 +9,21 @@ import (
 )
 
 type Goal struct {
-	ID             pgtype.UUID `json:"id"`
-	AreaID         pgtype.UUID `json:"areaId"`
-	Title          string      `json:"title"`
-	Description    string      `json:"description"`
-	StartDate      string      `json:"startDate"`
-	EndDate        string      `json:"endDate"`
-	Status         string      `json:"status"`
-	ProgressType   string      `json:"progressType"`
-	ManualProgress int16       `json:"manualProgress"`
-	Progress       *int        `json:"progress"`
-	CompletedAt    *time.Time  `json:"completedAt"`
-	ArchivedAt     *time.Time  `json:"archivedAt"`
+	ID             pgtype.UUID    `json:"id"`
+	AreaID         pgtype.UUID    `json:"areaId"`
+	Title          string         `json:"title"`
+	Description    string         `json:"description"`
+	StartDate      string         `json:"startDate"`
+	EndDate        string         `json:"endDate"`
+	Status         string         `json:"status"`
+	ProgressType   string         `json:"progressType"`
+	ManualProgress int16          `json:"manualProgress"`
+	TargetValue    pgtype.Numeric `json:"targetValue"`
+	Unit           string         `json:"unit"`
+	CurrentValue   pgtype.Numeric `json:"currentValue"`
+	Progress       *int           `json:"progress"`
+	CompletedAt    *time.Time     `json:"completedAt"`
+	ArchivedAt     *time.Time     `json:"archivedAt"`
 }
 
 type goalDetail struct {
@@ -39,14 +42,22 @@ type Milestone struct {
 	ArchivedAt  *time.Time  `json:"archivedAt"`
 }
 
-func goalFromRow(row goalsdb.Goal, shares []int) Goal {
-	return Goal{
+func goalFromRow(row goalsdb.Goal, shares []int, target goalsdb.TargetProgressRow) Goal {
+	goal := Goal{
 		ID: row.ID, AreaID: row.AreaID, Title: row.Title, Description: row.Description,
 		StartDate: row.StartDate.Time.Format(time.DateOnly), EndDate: row.EndDate.Time.Format(time.DateOnly),
 		Status: row.Status, ProgressType: row.ProgressType, ManualProgress: row.ManualProgress,
 		Progress:    calculateProgress(row.ProgressType, row.ManualProgress, shares),
 		CompletedAt: timestamp(row.CompletedAt), ArchivedAt: timestamp(row.ArchivedAt),
 	}
+	if row.ProgressType == "target" {
+		progress := int(target.Progress)
+		goal.Progress = &progress
+		goal.TargetValue = row.TargetValue
+		goal.Unit = row.Unit
+		goal.CurrentValue = target.CurrentValue
+	}
+	return goal
 }
 
 func milestoneFromRow(row goalsdb.Milestone) Milestone {

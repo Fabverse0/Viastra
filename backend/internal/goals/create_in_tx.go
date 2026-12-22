@@ -19,6 +19,8 @@ type NewGoal struct {
 	StartDate    string
 	EndDate      string
 	ProgressType string
+	TargetValue  pgtype.Numeric
+	Unit         string
 	Milestones   []NewMilestone
 }
 
@@ -64,14 +66,19 @@ func CreateInTx(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, goal NewGoal
 	fields, err := goalFields{
 		Title: sent(goal.Title), Description: sent(goal.Description),
 		StartDate: sent(goal.StartDate), EndDate: sent(goal.EndDate), ProgressType: sent(goal.ProgressType),
+		Unit: sent(goal.Unit),
 	}.parse()
 	if err != nil {
 		return err
+	}
+	if fields.ProgressType.Value == "target" && !goal.TargetValue.Valid {
+		return errInvalidTarget
 	}
 	q := goalsdb.New(tx)
 	row, err := q.CreateGoal(ctx, goalsdb.CreateGoalParams{
 		UserID: userID, AreaID: goal.AreaID, Title: fields.Title.Value, Description: fields.Description.Value,
 		StartDate: fields.startDate, EndDate: fields.endDate, ProgressType: fields.ProgressType.Value,
+		TargetValue: goal.TargetValue, Unit: fields.Unit.Value,
 	})
 	if err != nil {
 		return err

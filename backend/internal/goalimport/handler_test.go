@@ -175,7 +175,7 @@ func TestDryRunMatchesRealRunAndStoresNothing(t *testing.T) {
 			Milestones: []MilestoneResult{{Title: "Phase 1", DueDate: &due, Celebrate: true}, {Title: "Two READMEs"}},
 		}}},
 		{Name: "Reading", Status: "created", Goals: []GoalResult{{
-			Title: "Run", Status: "created", ProgressType: "manual", Milestones: []MilestoneResult{},
+			Title: "Run", Status: "created", ProgressType: "target", Milestones: []MilestoneResult{},
 		}}},
 	}
 	if !reflect.DeepEqual(real.Areas, want) {
@@ -184,7 +184,7 @@ func TestDryRunMatchesRealRunAndStoresNothing(t *testing.T) {
 	if real.Summary != (Summary{AreasCreated: 1, GoalsCreated: 2, MilestonesCreated: 2}) {
 		t.Errorf("summary = %+v", real.Summary)
 	}
-	if len(real.Warnings) != 1 || real.Warnings[0].Code != "target_imported_as_manual" {
+	if len(real.Warnings) != 0 {
 		t.Errorf("warnings = %+v", real.Warnings)
 	}
 	if got := a.counts(t); got != (counts{Areas: defaultAreas + 1, Goals: 2, Milestones: 2}) {
@@ -202,8 +202,12 @@ func TestDryRunMatchesRealRunAndStoresNothing(t *testing.T) {
 		if goal.StartDate != "2027-01-01" || goal.EndDate != "2027-12-31" || goal.Status != "active" || goal.ManualProgress != 0 {
 			t.Errorf("goal = %+v", goal)
 		}
-		if goal.Title == "Run" && (goal.Description != "Target: 500 km" || goal.ProgressType != "manual") {
-			t.Errorf("goal = %+v", goal)
+		if goal.Title == "Run" {
+			target, err := goal.TargetValue.MarshalJSON()
+			if err != nil || string(target) != "500.00" || goal.Description != "" || goal.ProgressType != "target" ||
+				goal.Unit != "km" || goal.Progress == nil || *goal.Progress != 0 {
+				t.Errorf("goal = %+v, target = %s, err = %v", goal, target, err)
+			}
 		}
 		detail := a.request(t, token, http.MethodGet, "/api/goals/"+goal.ID.String(), "")
 		milestones := decode[struct{ Milestones []goals.Milestone }](t, detail).Milestones

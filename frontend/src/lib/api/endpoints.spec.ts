@@ -6,13 +6,17 @@ import { getDailyLog, getTodayLog, listDailyLogs, patchDailyLog, type DailyLog }
 import { importGoals, type GoalImportResult } from './goal-import';
 import {
 	createGoal,
+	createGoalEntry,
 	createMilestone,
 	getGoal,
 	listGoals,
+	listGoalEntries,
 	patchGoal,
+	patchGoalEntry,
 	patchMilestone,
 	reorderMilestones,
 	type Goal,
+	type GoalEntry,
 	type Milestone
 } from './goals';
 import {
@@ -54,8 +58,22 @@ const goal: Goal = {
 	description: '',
 	status: 'active',
 	manualProgress: 0,
+	targetValue: null,
+	unit: '',
+	currentValue: null,
 	progress: null,
 	completedAt: null,
+	archivedAt: null
+};
+const targetInput = { ...newGoal, progressType: 'target', targetValue: 12.5, unit: 'km' } as const;
+const targetGoal: Goal = { ...goal, ...targetInput, currentValue: 0, progress: 0 };
+const entryInput = { value: 0.25, note: 'Morning walk', date };
+const entry: GoalEntry = {
+	...entryInput,
+	id,
+	goalId: id,
+	createdAt: timestamp,
+	updatedAt: timestamp,
 	archivedAt: null
 };
 const milestone: Milestone = {
@@ -116,7 +134,13 @@ const event: TimelineItem = {
 };
 const importResult: GoalImportResult = {
 	dryRun: true,
-	areas: [],
+	areas: [
+		{
+			name: 'Health',
+			status: 'created',
+			goals: [{ title: 'Walk', status: 'created', progressType: 'target', milestones: [] }]
+		}
+	],
 	warnings: [],
 	summary: { areasCreated: 0, goalsCreated: 0, goalsSkipped: 0, milestonesCreated: 0 }
 };
@@ -163,6 +187,27 @@ const cases: EndpointCase[] = [
 		{ ...goal, milestones: [milestone] }
 	],
 	['POST', '/goals', (fetchFn) => createGoal(newGoal, { fetchFn }), goal, newGoal],
+	['POST', '/goals', (fetchFn) => createGoal(targetInput, { fetchFn }), targetGoal, targetInput],
+	[
+		'GET',
+		'/goals/a%2Fb%3Fc/entries?archived=false&limit=5&cursor=a%2Bb',
+		(fetchFn) => listGoalEntries(pathId, { archived: false, limit: 5, cursor: 'a+b' }, { fetchFn }),
+		{ entries: [entry], nextCursor: 'next' }
+	],
+	[
+		'POST',
+		'/goals/a%2Fb%3Fc/entries',
+		(fetchFn) => createGoalEntry(pathId, entryInput, { fetchFn }),
+		entry,
+		entryInput
+	],
+	[
+		'PATCH',
+		'/goal-entries/a%2Fb%3Fc',
+		(fetchFn) => patchGoalEntry(pathId, { archived: true, value: 1.25 }, { fetchFn }),
+		{ ...entry, archivedAt: timestamp, value: 1.25 },
+		{ archived: true, value: 1.25 }
+	],
 	[
 		'PATCH',
 		'/goals/a%2Fb%3Fc',

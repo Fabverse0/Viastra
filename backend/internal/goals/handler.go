@@ -30,6 +30,9 @@ func (h *Handler) Register(r chi.Router, requireUser func(http.Handler) http.Han
 		r.Post("/api/goals", h.create)
 		r.Get("/api/goals/{id}", h.detail)
 		r.Patch("/api/goals/{id}", h.patch)
+		r.Get("/api/goals/{id}/entries", h.listEntries)
+		r.Post("/api/goals/{id}/entries", h.createEntry)
+		r.Patch("/api/goal-entries/{id}", h.patchEntry)
 		r.Post("/api/goals/{id}/milestones", h.createMilestone)
 		r.Put("/api/goals/{id}/milestones/order", h.reorderMilestones)
 		r.Patch("/api/milestones/{id}", h.patchMilestone)
@@ -86,6 +89,40 @@ func (h *Handler) createMilestone(w http.ResponseWriter, r *http.Request) {
 	}
 	milestone, err := h.service.createMilestone(r.Context(), auth.CurrentUser(r.Context()).ID, id, input)
 	h.respond(w, r, http.StatusCreated, milestone, err)
+}
+
+func (h *Handler) listEntries(w http.ResponseWriter, r *http.Request) {
+	id, ok := readRouteID(w, r)
+	if !ok {
+		return
+	}
+	params, err := entryListParams(auth.CurrentUser(r.Context()).ID, id, r.URL.Query())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	page, err := h.service.listEntries(r.Context(), params)
+	h.respond(w, r, http.StatusOK, page, err)
+}
+
+func (h *Handler) createEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := readRouteID(w, r)
+	var input entryFields
+	if !ok || !readBody(w, r, &input) {
+		return
+	}
+	entry, err := h.service.createEntry(r.Context(), auth.CurrentUser(r.Context()), id, input)
+	h.respond(w, r, http.StatusCreated, entry, err)
+}
+
+func (h *Handler) patchEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := readRouteID(w, r)
+	var input entryPatch
+	if !ok || !readBody(w, r, &input) {
+		return
+	}
+	entry, err := h.service.patchEntry(r.Context(), auth.CurrentUser(r.Context()), id, input)
+	h.respond(w, r, http.StatusOK, entry, err)
 }
 
 func (h *Handler) patchMilestone(w http.ResponseWriter, r *http.Request) {
@@ -158,7 +195,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	case errors.Is(err, errNotFound), errors.Is(err, areas.ErrNotFound):
 		httpserver.WriteError(w, r, http.StatusNotFound, string(errNotFound))
 		return
-	case errors.Is(err, areas.ErrArchived), errors.Is(err, errOrderOutdated):
+	case errors.Is(err, areas.ErrArchived), errors.Is(err, errOrderOutdated), errors.Is(err, errGoalNotLoggable):
 		httpserver.WriteError(w, r, http.StatusConflict, err.Error())
 		return
 	}

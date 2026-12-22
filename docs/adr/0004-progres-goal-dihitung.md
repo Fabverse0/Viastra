@@ -5,7 +5,7 @@
 
 ## Konteks
 
-Fase 1 mendukung goal dengan progres otomatis dan manual. Progres otomatis perlu mengikuti perubahan milestone, termasuk saat milestone diarsipkan atau dipulihkan.
+Fase 1 mendukung goal dengan progres otomatis dan manual. Progres otomatis perlu mengikuti perubahan milestone, termasuk saat milestone diarsipkan atau dipulihkan. Target angka memakai riwayat entri yang dapat dikoreksi dan diarsipkan.
 
 ## Keputusan
 
@@ -13,6 +13,9 @@ Fase 1 mendukung goal dengan progres otomatis dan manual. Progres otomatis perlu
 2. **Progres manual memakai nilai yang diisi pengguna.** Nilai ini disimpan di `manual_progress`. Saat membaca daftar goal, kontribusi milestone dibaca sekaligus untuk goal otomatis yang masuk filter.
 3. **Status selesai ditetapkan pengguna.** `completed_at` diisi saat status menjadi `completed` dan dikosongkan saat status berubah dari `completed`. Progres 100 tidak mengubah status.
 4. **Goal terbuka memerlukan area aktif.** Pengarsipan area dan perubahan goal yang memerlukan area aktif memakai kunci transaksi per pengguna yang sama. Modul pemilik tabel menjalankan pemeriksaan masing-masing di transaksi tersebut.
+5. **Progres target dihitung dari entri aktif.** Jumlahkan nilai entri yang belum diarsipkan, kalikan 100, bagi dengan target, lalu bulatkan ke bawah dan batasi hingga 100. API juga mengembalikan jumlah persis sebelum pembatasan. Jika belum ada entri, jumlah dan progresnya 0. Nilai target dan entri disimpan sebagai `numeric` dan dibatasi pada angka positif hingga `999999999999.99` dengan maksimal dua angka desimal.
+6. **Pergantian tipe menyimpan riwayat.** Nilai target, satuan, dan entri disimpan saat tipe goal berubah. Saat tipe dikembalikan ke `target`, data itu langsung dipakai lagi. Peralihan pertama ke `target` memerlukan nilai target. Pada tipe lain, respons goal mengirimkan nilai target dan jumlah entri sebagai `null`, serta satuan sebagai string kosong.
+7. **Tanggal entri memakai hari pengguna.** Hari mulai pukul 03.00 waktu lokal. Tanggal otomatis mengikuti hari tersebut, dan tanggal setelahnya ditolak. Pengguna bisa menambah entri pada goal target aktif atau dijeda yang belum diarsipkan. Entri lama tetap dapat dilihat, dikoreksi, diarsipkan, atau dipulihkan setelah tipe atau status goal berubah.
 
 ## Alternatif yang tidak dipilih
 
@@ -24,3 +27,5 @@ Fase 1 mendukung goal dengan progres otomatis dan manual. Progres otomatis perlu
 - Mengarsipkan atau memulihkan milestone langsung memengaruhi progres otomatis.
 - Modul tugas menghitung kontribusi tugas untuk semua milestone yang diperlukan dalam satu query. Modul goal memakai hasil itu dalam transaksi yang sama dengan pembacaan milestone.
 - Setelah area diarsipkan, goal lama tetap dapat dibaca. Membuka kembali atau memulihkan goal memerlukan area aktif.
+- Daftar goal mengambil total entri sekaligus untuk goal target yang masuk filter, dalam transaksi pembacaan yang sama. Mutasi entri memakai kunci transaksi goal per pengguna sehingga penambahan entri dan penutupan goal memiliki urutan yang konsisten.
+- Jika migrasi 00009 dikembalikan, goal target menjadi manual dengan persentase terakhir. Kolom target, satuan, dan tabel entri dihapus.

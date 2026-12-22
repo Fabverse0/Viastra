@@ -29,6 +29,7 @@ const (
 type testApp struct {
 	router http.Handler
 	auth   *auth.Service
+	goals  *Service
 }
 
 func newTestApp(t *testing.T) *testApp {
@@ -44,8 +45,9 @@ func newTestApp(t *testing.T) *testApp {
 	authHandler := auth.NewHandler(authService, nil, baseURL, logger)
 	areaService := areas.NewService(pool, HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
-	NewHandler(NewService(pool, areaService, nil), logger).Register(router, authHandler.RequireUser)
-	return &testApp{router: router, auth: authService}
+	goalService := NewService(pool, areaService, nil)
+	NewHandler(goalService, logger).Register(router, authHandler.RequireUser)
+	return &testApp{router: router, auth: authService, goals: goalService}
 }
 
 func (a *testApp) signIn(t *testing.T, name string) string {
@@ -284,7 +286,7 @@ func TestGoalValidation(t *testing.T) {
 		{"POST", goalsPath, strings.ReplaceAll(valid, "  Run  ", strings.Repeat("界", 201)), "invalid_title", 422},
 		{"POST", goalsPath, strings.ReplaceAll(valid, "2027-01-01", "2027-02-29"), "invalid_date", 422},
 		{"POST", goalsPath, strings.ReplaceAll(valid, "2027-12-31", "2026-12-31"), "invalid_date_range", 422},
-		{"POST", goalsPath, goalBody(areaID, "target"), "invalid_progress_type", 422},
+		{"POST", goalsPath, goalBody(areaID, "target"), "invalid_target_value", 422},
 		{"PATCH", path, `{"areaId":"bad"}`, "invalid_area_id", 422},
 		{"PATCH", path, `{"title":" "}`, "invalid_title", 422},
 		{"PATCH", path, fmt.Sprintf(`{"description":%q}`, strings.Repeat("界", 10001)), "invalid_description", 422},
