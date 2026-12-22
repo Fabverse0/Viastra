@@ -15,17 +15,11 @@ const searchReviews = `-- name: SearchReviews :many
 SELECT id, kind, period_start, completed, updated_at, rank,
        ts_headline('simple', body, $1::text::tsquery, $2::text)::text AS snippet
 FROM (
-    SELECT id, kind, period_start, completed, body, updated_at,
+    SELECT id, kind, period_start, (completed_at IS NOT NULL)::boolean AS completed,
+           content || E'\n' || next_focus AS body, updated_at,
            ts_rank(search, $1::text::tsquery)::real AS rank
-    FROM (
-        SELECT id, kind, period_start, (completed_at IS NOT NULL)::boolean AS completed,
-               content || E'\n' || next_focus AS body, updated_at,
-               to_tsvector('simple', content || E'\n' || next_focus) AS search
-        FROM reviews
-        WHERE user_id = $3
-        OFFSET 0
-    ) AS documents
-    WHERE search @@ $1::text::tsquery
+    FROM reviews
+    WHERE user_id = $3 AND search @@ $1::text::tsquery
     ORDER BY rank DESC, updated_at DESC, id DESC
     LIMIT $4::integer
 ) AS matches
@@ -48,8 +42,7 @@ type SearchReviewsRow struct {
 	Snippet     string
 }
 
-// OFFSET 0 keeps the vector from being computed again for the rank. Snippets are
-// made after the limit, so only returned rows need one.
+// Snippets are made after the limit, so only returned rows need one.
 func (q *Queries) SearchReviews(ctx context.Context, arg SearchReviewsParams) ([]SearchReviewsRow, error) {
 	rows, err := q.db.Query(ctx, searchReviews,
 		arg.Query,

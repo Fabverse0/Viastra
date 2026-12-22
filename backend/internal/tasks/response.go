@@ -24,7 +24,19 @@ type taskResponse struct {
 	ArchivedAt      *time.Time  `json:"archivedAt"`
 }
 
-func taskFromRow(row tasksdb.Task) taskResponse {
+// taskRow is a stored task without its search vector. Queries that return the
+// same columns have their own types, which convert to this one.
+type taskRow = tasksdb.GetTaskRow
+
+func taskRows[T tasksdb.ListTasksRow | tasksdb.ListFocusTasksRow](rows []T) []taskRow {
+	tasks := make([]taskRow, 0, len(rows))
+	for _, row := range rows {
+		tasks = append(tasks, taskRow(row))
+	}
+	return tasks
+}
+
+func taskFromRow(row taskRow) taskResponse {
 	task := taskResponse{
 		ID: row.ID, Title: row.Title, Notes: row.Notes, AreaID: row.AreaID, MilestoneID: row.MilestoneID,
 		DueDate: optionalDate(row.DueDate), RecurrenceStart: optionalDate(row.RecurrenceStart),
@@ -37,7 +49,7 @@ func taskFromRow(row tasksdb.Task) taskResponse {
 	return task
 }
 
-func taskList(rows []tasksdb.Task) []taskResponse {
+func taskList(rows []taskRow) []taskResponse {
 	tasks := make([]taskResponse, 0, len(rows))
 	for _, row := range rows {
 		tasks = append(tasks, taskFromRow(row))
@@ -66,7 +78,7 @@ type taskPage struct {
 	NextCursor *string        `json:"nextCursor"`
 }
 
-func cursorFor(row tasksdb.Task) string {
+func cursorFor(row taskRow) string {
 	value := row.UpdatedAt.Time.UTC().Format(time.RFC3339Nano) + " " + row.ID.String()
 	return base64.RawURLEncoding.EncodeToString([]byte(value))
 }

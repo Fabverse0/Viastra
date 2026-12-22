@@ -15,17 +15,12 @@ const searchTasks = `-- name: SearchTasks :many
 SELECT id, title, due_date, completed, updated_at, title_match, rank,
        ts_headline('simple', notes, $1::text::tsquery, $2::text)::text AS snippet
 FROM (
-    SELECT id, title, notes, due_date, completed, updated_at,
+    SELECT id, title, notes, due_date, (completed_at IS NOT NULL)::boolean AS completed, updated_at,
            (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,
            ts_rank(search, $1::text::tsquery)::real AS rank
-    FROM (
-        SELECT id, title, notes, due_date, (completed_at IS NOT NULL)::boolean AS completed, updated_at,
-               to_tsvector('simple', title || ' ' || notes) AS search
-        FROM tasks
-        WHERE user_id = $3 AND archived_at IS NULL
-        OFFSET 0
-    ) AS documents
-    WHERE search @@ $1::text::tsquery
+    FROM tasks
+    WHERE user_id = $3 AND archived_at IS NULL
+      AND search @@ $1::text::tsquery
     ORDER BY title_match DESC, rank DESC, updated_at DESC, id DESC
     LIMIT $4::integer
 ) AS matches
@@ -49,8 +44,7 @@ type SearchTasksRow struct {
 	Snippet    string
 }
 
-// OFFSET 0 keeps the vector from being computed again for the rank. Snippets are
-// made after the limit, so only returned rows need one.
+// Snippets are made after the limit, so only returned rows need one.
 func (q *Queries) SearchTasks(ctx context.Context, arg SearchTasksParams) ([]SearchTasksRow, error) {
 	rows, err := q.db.Query(ctx, searchTasks,
 		arg.Query,
