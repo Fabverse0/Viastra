@@ -38,6 +38,8 @@ export type ReviewSummary = {
 	mood: { average: number | null; daysRecorded: number };
 	/** Covers the period up to today while it is still running. */
 	consistency: ConsistencySummary;
+	/** Counts all of them, but lists at most 20, the latest first. */
+	achievements: { count: number; items: { id: string; title: string; date: string }[] };
 };
 
 export type ReviewDetail = Review & { summary: ReviewSummary };

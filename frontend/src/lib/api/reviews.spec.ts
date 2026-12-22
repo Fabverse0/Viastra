@@ -33,7 +33,8 @@ const detail: ReviewDetail = {
 			completedMilestones: []
 		},
 		mood: { average: null, daysRecorded: 0 },
-		consistency: { done: 5, scheduled: 6, percent: 83 }
+		consistency: { done: 5, scheduled: 6, percent: 83 },
+		achievements: { count: 1, items: [{ id: 'example', title: 'Won', date: '2026-12-20' }] }
 	}
 };
 
