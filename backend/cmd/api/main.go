@@ -23,6 +23,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
@@ -120,6 +121,18 @@ func run() error {
 		search.TypeWishlistItem: manifestingService.SearchWishlist,
 	})
 	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
+	linkService := links.NewService(pool, map[string]links.Lookup{
+		links.TypeNote:         noteService.LookUp,
+		links.TypeGoal:         goalService.LookUp,
+		links.TypeMilestone:    goalService.LookUpMilestones,
+		links.TypeTask:         taskService.LookUp,
+		links.TypeDailyLog:     dailyLogService.LookUp,
+		links.TypeReview:       reviewService.LookUp,
+		links.TypeAchievement:  achievementService.LookUp,
+		links.TypeVisionItem:   manifestingService.LookUpVisionItems,
+		links.TypeWishlistItem: manifestingService.LookUpWishlist,
+	})
+	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
 
