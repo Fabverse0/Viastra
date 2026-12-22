@@ -38,22 +38,33 @@ func (in taskFields) applyRecurrence(row tasksdb.Task, today time.Time) (tasksdb
 }
 
 func occursOn(row tasksdb.Task, date time.Time) (bool, error) {
-	if !row.RecurrenceRule.Valid {
-		return false, nil
+	dates, err := ruleDates(row.RecurrenceRule, row.RecurrenceStart, date, date)
+	return len(dates) != 0, err
+}
+
+// ruleDates returns the dates a stored rule produces between two dates, both
+// included. A task without a rule has none.
+func ruleDates(stored pgtype.Text, storedStart pgtype.Date, from, to time.Time) ([]recurrence.Date, error) {
+	if !stored.Valid {
+		return nil, nil
 	}
-	rule, err := recurrence.Parse(row.RecurrenceRule.String)
+	rule, err := recurrence.Parse(stored.String)
 	if err != nil {
-		return false, fmt.Errorf("parse stored recurrence: %w", err)
+		return nil, fmt.Errorf("parse stored recurrence: %w", err)
 	}
-	start, err := recurrence.NewDate(row.RecurrenceStart.Time.Date())
-	if !row.RecurrenceStart.Valid || row.RecurrenceStart.InfinityModifier != pgtype.Finite || err != nil {
-		return false, errors.New("invalid stored recurrence start")
+	start, err := recurrence.NewDate(storedStart.Time.Date())
+	if !storedStart.Valid || storedStart.InfinityModifier != pgtype.Finite || err != nil {
+		return nil, errors.New("invalid stored recurrence start")
 	}
-	end, err := recurrence.NewDate(date.Date())
+	first, err := recurrence.NewDate(from.Date())
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return rule.Occurs(start, end)
+	last, err := recurrence.NewDate(to.Date())
+	if err != nil {
+		return nil, err
+	}
+	return rule.Between(start, first, last)
 }
 
 func (s *Service) setOccurrence(ctx context.Context, user auth.User, id pgtype.UUID, date time.Time, status string) (occurrenceResponse, error) {
