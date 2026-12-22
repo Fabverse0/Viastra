@@ -8,6 +8,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type DailyFocu struct {
+	UserID    pgtype.UUID
+	FocusDate pgtype.Date
+	Position  int16
+	TaskID    pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
 type Task struct {
 	ID              pgtype.UUID
 	UserID          pgtype.UUID

@@ -1,0 +1,7 @@
+-- name: ExportLogs :many
+-- One page. after_date is the last row of the previous page, or null.
+SELECT * FROM daily_logs
+WHERE user_id = sqlc.arg(user_id)
+  AND log_date > COALESCE(sqlc.narg(after_date)::date, '-infinity')
+ORDER BY log_date
+LIMIT sqlc.arg(max_rows);
