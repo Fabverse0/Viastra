@@ -53,6 +53,7 @@ func (h *Handler) Register(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(h.RequireUser)
 		r.Get("/api/me", h.me)
+		r.Patch("/api/me", h.patchMe)
 		r.Post("/api/auth/logout-all", h.logoutAll)
 	})
 }

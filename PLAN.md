@@ -26,7 +26,7 @@ Dokumen ini adalah sumber rencana utama. Semua agent (Claude Code dan Codex) waj
 
 1. **Ringan dipakai setiap hari.** Mencatat sesuatu harus cepat dan tidak perlu mikir harus ditaruh di mana.
 2. **Semua saling terhubung.** Tugas tersambung ke milestone, milestone ke goal, goal ke area. Catatan, repo, dan pencapaian bisa saling ditautkan.
-3. **Memaafkan, bukan menghukum.** Konsistensi diukur dengan skor (misalnya 5 dari 7 hari), bukan streak yang kembali ke nol.
+3. **Memaafkan, bukan menghukum.** Konsistensi diukur dengan skor (misalnya 5 dari 6 kemunculan tugas), bukan streak yang kembali ke nol.
 4. **Data milik pengguna.** Bisa diekspor kapan saja ke Markdown dan JSON, dan ada backup otomatis.
 5. **AI membantu, pengguna memutuskan.** AI boleh membaca dan mengusulkan, tapi setiap perubahan dari AI perlu konfirmasi.
 
@@ -228,6 +228,8 @@ viastra/
 │   │   ├── dailylog/
 │   │   ├── notes/
 │   │   ├── timeline/
+│   │   ├── reviews/
+│   │   ├── notifications/
 │   │   ├── achievements/        (Fase 3)
 │   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
 │   │   ├── mcp/                 (Fase 4)
@@ -272,6 +274,7 @@ Rancangan ini bisa berubah dan bertambah.
 **Akun**
 - `users`: id Google, email, nama, zona waktu, bahasa pilihan.
 - `sessions`: sesi login (cookie HttpOnly).
+- `notification_settings`: jam tenang, jam check-in, jam rangkuman pagi, saluran Telegram dan Web Push.
 - `integrations`: provider, token terenkripsi, scope yang diizinkan.
 
 **Struktur goal**
@@ -420,3 +423,5 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-21 | Offline untuk data (halaman Hari ini dari cache, Inbox dan check-in disimpan dulu lalu dikirim saat online) ditunda sampai tampilan Hari ini jadi. Fase 1 cukup kerangka aplikasi yang bisa dibuka tanpa internet. |
 | 2026-12-22 | Goal bertipe `target` memakai jumlah entri aktif dan menyimpan riwayat saat tipe berubah. Impor Markdown membuat goal target langsung. Lihat ADR 0004. |
 | 2026-12-22 | Review mingguan dan bulanan mengikuti batas hari pengguna. Ringkasan dihitung saat dibaca, dan fokus berlaku dari review periode tepat sebelumnya. Lihat ADR 0006. |
+| 2026-12-22 | Pengguna bisa mengubah zona waktu dan bahasa. Pengaturan notifikasi bawaan: jam tenang 22.00 sampai 06.00, check-in 21.00, rangkuman pagi 06.30, Telegram dan Web Push mati. Pengiriman notifikasi belum dibuat. Lihat ADR 0008. |
+| 2026-12-22 | Skor konsistensi adalah kemunculan tugas berulang yang selesai dibagi yang terjadwal, bawaannya 7 hari terakhir. Yang dilewati tidak dihitung, dan hari ini baru dihitung setelah selesai. Skor dihitung saat dibaca dan ikut tampil di review. Lihat ADR 0007. |

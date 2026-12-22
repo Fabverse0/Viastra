@@ -29,12 +29,14 @@ import {
 import { createNote, getNote, listNotes, patchNote, type Note } from './notes';
 import {
 	createTask,
+	getConsistency,
 	getTask,
 	getTaskDay,
 	listTasks,
 	patchTask,
 	setFocus,
 	setOccurrenceStatus,
+	type Consistency,
 	type Task
 } from './tasks';
 import { listTimeline, type TimelineItem } from './timeline';
@@ -145,6 +147,15 @@ const importResult: GoalImportResult = {
 	summary: { areasCreated: 0, goalsCreated: 0, goalsSkipped: 0, milestonesCreated: 0 }
 };
 const focus = { date, focus: [task] };
+const consistency: Consistency = {
+	from: date,
+	to: date,
+	done: 0,
+	scheduled: 0,
+	percent: null,
+	days: [{ date, done: 0, scheduled: 0 }],
+	tasks: []
+};
 const occurrence = { task, date, status: 'skipped', completedAt: null };
 const areaInput = { name: area.name, color: area.color, icon: area.icon };
 const noteInput = { title: note.title, body: note.body, frontmatter: note.frontmatter };
@@ -273,6 +284,13 @@ const cases: EndpointCase[] = [
 		'/tasks/day/2027-01-01%2Fextra%3Fdate',
 		(fetchFn) => getTaskDay(pathDate, { fetchFn }),
 		{ ...focus, dueTasks: [], overdueTasks: [], completedTasks: [], occurrences: [occurrence] }
+	],
+	['GET', '/tasks/consistency', (fetchFn) => getConsistency({}, { fetchFn }), consistency],
+	[
+		'GET',
+		'/tasks/consistency?days=30',
+		(fetchFn) => getConsistency({ days: 30 }, { fetchFn }),
+		consistency
 	],
 	[
 		'PUT',

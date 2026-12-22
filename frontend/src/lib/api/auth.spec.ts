@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getCurrentUser, signOut } from './auth';
+import { getCurrentUser, patchCurrentUser, signOut } from './auth';
 
 const respond = (status: number, body: string | null = null) =>
 	vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status })));
@@ -37,6 +37,26 @@ describe('getCurrentUser', () => {
 		['the request fails', () => Promise.reject(new TypeError('network error'))]
 	])('raises 503 when %s', async (_, fetchFn) => {
 		await expect(getCurrentUser(fetchFn)).rejects.toMatchObject({ status: 503 });
+	});
+});
+
+describe('patchCurrentUser', () => {
+	it('sends only the supplied fields and returns the user', async () => {
+		const user = { id: '1', email: 'me@example.com', name: 'Me', timeZone: 'UTC', locale: 'en' };
+		const fetchFn = respond(200, JSON.stringify(user));
+		await expect(patchCurrentUser({ locale: 'en' }, { fetchFn })).resolves.toEqual(user);
+		expect(fetchFn).toHaveBeenCalledWith(
+			'/api/me',
+			expect.objectContaining({ method: 'PATCH', body: '{"locale":"en"}' })
+		);
+	});
+
+	it('reports why the server refused a value', async () => {
+		const fetchFn = respond(422, '{"error":"invalid_time_zone"}');
+		await expect(patchCurrentUser({ timeZone: 'Local' }, { fetchFn })).rejects.toMatchObject({
+			status: 422,
+			code: 'invalid_time_zone'
+		});
 	});
 });
 

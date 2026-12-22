@@ -22,6 +22,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
+	"github.com/Fabverse0/viastra/backend/internal/notifications"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -90,7 +91,7 @@ func run() error {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
-	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService)
+	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 	searchService := search.NewService(pool, map[string]search.Source{
 		search.TypeNote:      noteService.Search,
@@ -102,6 +103,7 @@ func run() error {
 		search.TypeReview:    reviewService.Search,
 	})
 	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
+	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
