@@ -56,7 +56,8 @@ func newTestApp(t *testing.T) *testApp {
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks)
 	now := func() time.Time { return a.now }
-	service := NewService(pool, now, areaService, goalService, timeline.NewService(pool), dailylog.NewService(pool, now))
+	service := NewService(pool, now, areaService, goalService, timeline.NewService(pool), dailylog.NewService(pool, now),
+		tasks.NewService(pool, areaService, now))
 	NewHandler(service, logger).Register(router, authHandler.RequireUser)
 	a.token, a.user = a.signIn(t, "owner")
 	return a
@@ -130,7 +131,8 @@ func TestReviewReadAndCompletion(t *testing.T) {
 			t.Fatalf("unsaved review = %+v", got)
 		}
 		if got.Summary.Areas == nil || got.Summary.Activity.CompletedGoals == nil ||
-			got.Summary.Activity.CompletedMilestones == nil || got.Summary.Mood.Average != nil {
+			got.Summary.Activity.CompletedMilestones == nil || got.Summary.Mood.Average != nil ||
+			got.Summary.Consistency != (tasks.ConsistencySummary{}) {
 			t.Fatalf("empty summary = %+v", got.Summary)
 		}
 	}

@@ -89,7 +89,7 @@ func run() error {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
-	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService)
+	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 
 	server := &http.Server{
