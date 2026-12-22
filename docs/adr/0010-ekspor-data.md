@@ -25,7 +25,7 @@ Data di Viastra milik pengguna, jadi harus bisa dibawa keluar kapan saja. Ekspor
 - **Catatan** mempertahankan frontmatter dan isinya persis. Properti tambahan memakai awalan `viastra_`, dan milik pengguna menang kalau namanya sama.
 - **Teks pengguna tidak bisa merusak bagian lain.** Blok kode atau komentar HTML yang tidak ditutup akan menelan sisa file. Karena itu teks pengguna ditaruh di akhir file, di dalam kutipan (`>`), atau di dalam item daftar.
 - **Yang diarsipkan** masuk ke folder `archived`, atau diberi tanggal arsip kalau berada di dalam daftar.
-- **Log harian dan review** memakai nama bawaan Obsidian: `2026-12-20`, `2026-W53`, dan `2026-12`.
+- **Log harian dan review** memakai nama bawaan Obsidian: `2026-12-20`, `2026-W53`, `2026-12`, dan `2026`.
 - Nama folder dan judul bagian selalu bahasa Inggris, supaya tidak berubah saat pengguna mengganti bahasa.
 
 ## Alternatif yang tidak dipilih
