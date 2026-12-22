@@ -1,0 +1,73 @@
+// Package export lets a user download everything they own. It owns no table:
+// each module writes its own data, and this package puts it in one archive.
+package export
+
+import (
+	"context"
+	_ "embed"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Fabverse0/viastra/backend/internal/areas"
+	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/dailylog"
+	"github.com/Fabverse0/viastra/backend/internal/goals"
+	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/notes"
+	"github.com/Fabverse0/viastra/backend/internal/notifications"
+	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+	"github.com/Fabverse0/viastra/backend/internal/reviews"
+	"github.com/Fabverse0/viastra/backend/internal/tasks"
+	"github.com/Fabverse0/viastra/backend/internal/timeline"
+)
+
+// A Source writes everything one module owns for a user. It reads only through
+// tx, and only rows of that user.
+type Source func(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Archive) error
+
+// Sources lists every module with user data. A new module adds one line, after
+// the modules whose rows its Markdown refers to.
+func Sources(goalService *goals.Service) []Source {
+	return []Source{
+		auth.Export,
+		notifications.Export,
+		areas.Export,
+		goalService.Export,
+		tasks.Export,
+		notes.Export,
+		inbox.Export,
+		dailylog.Export,
+		reviews.Export,
+		timeline.Export,
+	}
+}
+
+//go:embed readme.md
+var readme string
+
+// Service fills archives.
+type Service struct {
+	pool    *pgxpool.Pool
+	sources []Source
+}
+
+// NewService takes the modules to export, normally from Sources.
+func NewService(pool *pgxpool.Pool, sources []Source) *Service {
+	return &Service{pool: pool, sources: sources}
+}
+
+// fill writes the user's data to out. All modules read the same snapshot, so a
+// change made meanwhile is either everywhere in the export or nowhere.
+func (s *Service) fill(ctx context.Context, userID pgtype.UUID, out *archive.Archive) error {
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	return pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+		for _, source := range s.sources {
+			if err := source(ctx, tx, userID, out); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

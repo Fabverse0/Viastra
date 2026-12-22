@@ -12,6 +12,8 @@ type RequestOptions = ApiOptions & {
 	timeoutMs?: number;
 	acceptHttpErrors?: boolean;
 	ignoreBody?: boolean;
+	/** Reads a successful response that is not JSON. */
+	read?: (response: Response) => Promise<unknown>;
 };
 
 export type ApiErrorKind =
@@ -95,7 +97,7 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 			throw new ApiError('http', status);
 		}
 		if (status === 204 || options.ignoreBody) return undefined as T;
-		return (await response.json()) as T;
+		return (await (options.read ? options.read(response) : response.json())) as T;
 	} catch (error) {
 		if (error instanceof ApiError) throw error;
 		if (signal.aborted) {
