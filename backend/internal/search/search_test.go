@@ -64,7 +64,7 @@ func newApp(t *testing.T) *app {
 		search.TypeTask:      taskService.Search,
 		search.TypeInboxItem: inbox.NewService(db, nil, nil, nil).Search,
 		search.TypeDailyLog:  dailyLogService.Search,
-		search.TypeReview:    reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService).Search,
+		search.TypeReview:    reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievements.NewService(db, areaService, time.Now)).Search,
 	})
 	search.NewHandler(service, logger).Register(router, auth.NewHandler(authService, nil, baseURL, logger).RequireUser)
 	return &app{db: db, auth: authService, router: router, logs: logs}

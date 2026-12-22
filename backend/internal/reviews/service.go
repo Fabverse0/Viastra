@@ -48,18 +48,20 @@ type CurrentFocus struct {
 }
 
 type Service struct {
-	queries  *reviewsdb.Queries
-	now      func() time.Time
-	areas    areaReader
-	goals    goalReader
-	timeline activityReader
-	dailylog moodReader
-	tasks    consistencyReader
+	queries      *reviewsdb.Queries
+	now          func() time.Time
+	areas        areaReader
+	goals        goalReader
+	timeline     activityReader
+	dailylog     moodReader
+	tasks        consistencyReader
+	achievements achievementReader
 }
 
-func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader) *Service {
+func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader, achievements achievementReader) *Service {
 	return &Service{
 		queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog, tasks: tasks,
+		achievements: achievements,
 	}
 }
 
