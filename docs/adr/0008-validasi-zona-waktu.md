@@ -13,7 +13,7 @@
 
 1. Namanya sama persis dengan salah satu baris `pg_timezone_names` di PostgreSQL. Perbandingan di SQL selalu membedakan huruf.
 2. `time.LoadLocation` bisa memuatnya, karena batas hari dihitung di Go.
-3. Bukan nama yang bergantung pada pemasangan server: `localtime`, `posixrules`, dan awalan `posix/` atau `right/`.
+3. Bukan nama yang bergantung pada pemasangan server (`localtime`, `posixrules`, dan awalan `posix/` atau `right/`), dan bukan `Factory`, penanda "zona belum diatur" yang ditolak `Intl` di browser.
 
 Binary server sudah menyertakan `time/tzdata`, jadi zona yang tersimpan tetap bisa dimuat di container tanpa zoneinfo.
 
