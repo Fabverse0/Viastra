@@ -8,7 +8,12 @@ export type PatchDailyLogInput = {
 	gratitude?: string;
 };
 
-export type DailyLog = Required<PatchDailyLogInput> & { date: string; updatedAt: string | null };
+export type DailyLog = Required<PatchDailyLogInput> & {
+	/** Null while nothing is stored for the day. */
+	id: string | null;
+	date: string;
+	updatedAt: string | null;
+};
 export type DailyLogList = { dailyLogs: DailyLog[] };
 export type DailyLogRange = { from: string; to: string };
 

@@ -11,6 +11,7 @@ import {
 } from './reviews';
 
 const saved: Review = {
+	id: 'review',
 	kind: 'monthly',
 	periodStart: '2026-12-01',
 	periodEnd: '2026-12-31',
