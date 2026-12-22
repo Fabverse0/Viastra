@@ -74,7 +74,8 @@ func TestPatchProfile(t *testing.T) {
 	}
 	a.wantProfile(client, "Asia/Jayapura", "en")
 
-	for _, name := range []string{"UTC", "Etc/GMT-7", "America/Argentina/Buenos_Aires", "America/Port-au-Prince"} {
+	// Asia/Calcutta is a former name that some browsers still report.
+	for _, name := range []string{"UTC", "Etc/GMT-7", "Asia/Calcutta", "America/Argentina/Buenos_Aires", "America/Port-au-Prince"} {
 		if code, body := a.patchMe(client, `{"timeZone":"`+name+`"}`); code != http.StatusOK || body["timeZone"] != name {
 			t.Errorf("time zone %s = %d %v", name, code, body)
 		}
