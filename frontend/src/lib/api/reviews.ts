@@ -2,7 +2,7 @@ import { pathSegment, request, type ApiOptions } from './client';
 import type { GoalStatus, ProgressType } from './goals';
 import type { ConsistencySummary } from './tasks';
 
-export type ReviewKind = 'weekly' | 'monthly';
+export type ReviewKind = 'weekly' | 'monthly' | 'yearly';
 
 export type Review = {
 	kind: ReviewKind;
@@ -40,6 +40,43 @@ export type ReviewSummary = {
 	consistency: ConsistencySummary;
 	/** Counts all of them, but lists at most 20, the latest first. */
 	achievements: { count: number; items: { id: string; title: string; date: string }[] };
+	/** Only on yearly reviews. */
+	year?: ReviewYearSummary;
+};
+
+export type ReviewYearGoal = Omit<ReviewGoalSummary, 'status'> & {
+	status: GoalStatus;
+	areaId: string;
+	areaName: string;
+	startDate: string;
+	endDate: string;
+	completedAt: string | null;
+};
+
+export type ReviewYearGoals = {
+	/** All unarchived goals. Items lists at most 200 of them, the earliest to start first. */
+	count: number;
+	statuses: Record<GoalStatus, number>;
+	/** Archived goals are in neither count nor items. */
+	archivedCount: number;
+	items: ReviewYearGoal[];
+};
+
+export type ReviewMonthSummary = {
+	periodStart: string;
+	mood: ReviewSummary['mood'];
+	tasksCompleted: number;
+	achievementCount: number;
+	consistency: ConsistencySummary;
+};
+
+export type ReviewYearSummary = {
+	/** Goals whose period touches the year, with any status. */
+	goals: ReviewYearGoals;
+	/** Goals that start in the year after. */
+	nextGoals: ReviewYearGoals;
+	/** Only the months that have started. */
+	months: ReviewMonthSummary[];
 };
 
 export type ReviewDetail = Review & { summary: ReviewSummary };
@@ -48,7 +85,11 @@ export type ReviewFilters = { kind: ReviewKind; limit?: number; cursor?: string 
 export type ReviewPage = { items: Review[]; nextCursor: string | null };
 // periodStart is the current period, not the review the focus was written in.
 export type ReviewFocus = { focus: string; periodStart: string };
-export type CurrentReviewFocus = { week: ReviewFocus | null; month: ReviewFocus | null };
+export type CurrentReviewFocus = {
+	week: ReviewFocus | null;
+	month: ReviewFocus | null;
+	year: ReviewFocus | null;
+};
 
 export function listReviews(query: ReviewFilters, options?: ApiOptions) {
 	return request<ReviewPage>('/reviews', { ...options, query });
