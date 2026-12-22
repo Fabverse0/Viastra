@@ -71,9 +71,6 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 	return nil
 }
 
-// linkTarget escapes what would end or change a link target between < and >.
-var linkTarget = strings.NewReplacer("<", "%3C", ">", "%3E", `\`, "%5C")
-
 func markdown(out *archive.Archive, row achievementsdb.Achievement) ([]byte, error) {
 	var links []evidenceLink
 	if err := json.Unmarshal(row.Evidence, &links); err != nil {
@@ -116,7 +113,7 @@ func markdown(out *archive.Archive, row achievementsdb.Achievement) ([]byte, err
 		if i == 0 {
 			b.WriteString("\n## Evidence\n\n")
 		}
-		fmt.Fprintf(&b, "- [%s](<%s>)\n", archive.Inline(link.Label), linkTarget.Replace(link.URL))
+		b.WriteString("- " + archive.WebLink(link.Label, link.URL) + "\n")
 	}
 	return []byte(b.String()), nil
 }
