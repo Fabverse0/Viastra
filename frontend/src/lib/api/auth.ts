@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { ApiError, request } from './client';
+import { ApiError, request, type ApiOptions } from './client';
 
 export type User = {
 	id: string;
@@ -7,6 +7,12 @@ export type User = {
 	name: string;
 	timeZone: string;
 	locale: string;
+};
+
+export type PatchProfileInput = {
+	/** An exact IANA name, such as Asia/Jakarta. */
+	timeZone?: string;
+	locale?: 'id' | 'en';
 };
 
 export const googleLoginPath = '/api/auth/google/login';
@@ -20,6 +26,10 @@ export async function getCurrentUser(fetchFn: typeof fetch = fetch): Promise<Use
 		if (err instanceof ApiError && err.isUnauthenticated) return null;
 	}
 	error(503, 'backend unavailable');
+}
+
+export function patchCurrentUser(body: PatchProfileInput, options?: ApiOptions) {
+	return request<User>('/me', { ...options, method: 'PATCH', body });
 }
 
 /** Rejects when the session may still be active on the server. */

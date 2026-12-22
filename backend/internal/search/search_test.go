@@ -55,14 +55,15 @@ func newApp(t *testing.T) *app {
 	areaService := areas.NewService(db, goals.HasOpenGoals)
 	goalService := goals.NewService(db, areaService, tasks.CountMilestoneTasks)
 	dailyLogService := dailylog.NewService(db, time.Now)
+	taskService := tasks.NewService(db, areaService, time.Now)
 	service := search.NewService(db, map[string]search.Source{
 		search.TypeNote:      notes.NewService(db).Search,
 		search.TypeGoal:      goalService.Search,
 		search.TypeMilestone: goalService.SearchMilestones,
-		search.TypeTask:      tasks.NewService(db, areaService, time.Now).Search,
+		search.TypeTask:      taskService.Search,
 		search.TypeInboxItem: inbox.NewService(db, nil, nil, nil).Search,
 		search.TypeDailyLog:  dailyLogService.Search,
-		search.TypeReview:    reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService).Search,
+		search.TypeReview:    reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService).Search,
 	})
 	search.NewHandler(service, logger).Register(router, auth.NewHandler(authService, nil, baseURL, logger).RequireUser)
 	return &app{db: db, auth: authService, router: router, logs: logs}

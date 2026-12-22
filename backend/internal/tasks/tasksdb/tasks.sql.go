@@ -132,6 +132,68 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 	return i, err
 }
 
+const listConsistencyTasks = `-- name: ListConsistencyTasks :many
+SELECT t.id, t.title, t.recurrence_rule, t.recurrence_start, t.archived_at
+FROM tasks t
+WHERE t.user_id = $1
+  AND (
+    (t.recurrence_rule IS NOT NULL AND (t.archived_at IS NULL OR t.archived_at >= $2::timestamptz))
+    OR EXISTS (
+      SELECT 1 FROM task_occurrences o
+      WHERE o.user_id = t.user_id AND o.task_id = t.id
+        AND o.occurrence_date BETWEEN $3 AND $4 AND o.status = 'done'
+    )
+  )
+ORDER BY t.created_at, t.id
+`
+
+type ListConsistencyTasksParams struct {
+	UserID      pgtype.UUID
+	WindowStart pgtype.Timestamptz
+	FromDate    pgtype.Date
+	ToDate      pgtype.Date
+}
+
+type ListConsistencyTasksRow struct {
+	ID              pgtype.UUID
+	Title           string
+	RecurrenceRule  pgtype.Text
+	RecurrenceStart pgtype.Date
+	ArchivedAt      pgtype.Timestamptz
+}
+
+// A task whose rule was removed still counts through its done occurrences.
+func (q *Queries) ListConsistencyTasks(ctx context.Context, arg ListConsistencyTasksParams) ([]ListConsistencyTasksRow, error) {
+	rows, err := q.db.Query(ctx, listConsistencyTasks,
+		arg.UserID,
+		arg.WindowStart,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConsistencyTasksRow
+	for rows.Next() {
+		var i ListConsistencyTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.RecurrenceRule,
+			&i.RecurrenceStart,
+			&i.ArchivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDayTasks = `-- name: ListDayTasks :many
 SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date, t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
 FROM tasks t

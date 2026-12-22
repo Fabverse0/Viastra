@@ -73,6 +73,45 @@ func (q *Queries) ListDayOccurrences(ctx context.Context, arg ListDayOccurrences
 	return items, nil
 }
 
+const listOccurrencesBetween = `-- name: ListOccurrencesBetween :many
+SELECT task_id, occurrence_date, status
+FROM task_occurrences
+WHERE user_id = $1
+  AND occurrence_date BETWEEN $2 AND $3
+`
+
+type ListOccurrencesBetweenParams struct {
+	UserID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+type ListOccurrencesBetweenRow struct {
+	TaskID         pgtype.UUID
+	OccurrenceDate pgtype.Date
+	Status         string
+}
+
+func (q *Queries) ListOccurrencesBetween(ctx context.Context, arg ListOccurrencesBetweenParams) ([]ListOccurrencesBetweenRow, error) {
+	rows, err := q.db.Query(ctx, listOccurrencesBetween, arg.UserID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOccurrencesBetweenRow
+	for rows.Next() {
+		var i ListOccurrencesBetweenRow
+		if err := rows.Scan(&i.TaskID, &i.OccurrenceDate, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertOccurrence = `-- name: UpsertOccurrence :one
 INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status, completed_at)
 VALUES ($1, $2, $3, $4, $5)
