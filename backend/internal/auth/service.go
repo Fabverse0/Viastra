@@ -134,6 +134,22 @@ func (s *Service) SignOutEverywhere(ctx context.Context, userID pgtype.UUID) err
 	return nil
 }
 
+const expiredSessionBatch = 1000
+
+// DeleteExpiredSessions removes sessions that can no longer be used, revoked
+// ones included once their lifetime is over. It is meant to run as a job.
+func (s *Service) DeleteExpiredSessions(ctx context.Context) error {
+	for {
+		deleted, err := s.queries.DeleteExpiredSessions(ctx, expiredSessionBatch)
+		if err != nil {
+			return fmt.Errorf("delete expired sessions: %w", err)
+		}
+		if deleted < expiredSessionBatch {
+			return nil
+		}
+	}
+}
+
 func (s *Service) allowed(email string) bool {
 	// ToLower turns some non-ASCII letters into ASCII ones, so a different address could match.
 	if strings.ContainsFunc(email, func(r rune) bool { return r > unicode.MaxASCII }) {

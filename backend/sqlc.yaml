@@ -131,3 +131,13 @@ sql:
         out: internal/links/linksdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: integrations
+    engine: postgresql
+    schema: migrations
+    queries: queries/integrations
+    gen:
+      go:
+        package: integrationsdb
+        out: internal/integrations/integrationsdb
+        sql_package: pgx/v5
+        omit_unused_structs: true

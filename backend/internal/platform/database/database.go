@@ -4,6 +4,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -16,4 +17,20 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("create database pool: %w", err)
 	}
 	return pool, nil
+}
+
+// Close closes the pool and reports whether that finished in time. The pool waits
+// for every connection to come back, and a stuck job may never return its own.
+func Close(pool *pgxpool.Pool, timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		pool.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
 }
