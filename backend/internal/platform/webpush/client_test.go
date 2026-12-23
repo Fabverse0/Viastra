@@ -219,7 +219,7 @@ func TestSendHidesWhatAnAnswerQuotes(t *testing.T) {
 	wantNoEndpoint(t, err)
 }
 
-// Only a request that was written completely may have arrived.
+// A request may have arrived once its content is on the way, unless writing it failed.
 func TestSendTellsWhetherAMessageMayHaveArrived(t *testing.T) {
 	for name, tt := range map[string]struct {
 		transport   transport
@@ -229,7 +229,12 @@ func TestSendTellsWhetherAMessageMayHaveArrived(t *testing.T) {
 		"no answer":     {func(r *http.Request) (*http.Response, error) { sent(r); return nil, context.DeadlineExceeded }, true},
 		"overloaded":    {func(r *http.Request) (*http.Response, error) { sent(r); return answer(503, nil, ""), nil }, false},
 		"too many":      {func(r *http.Request) (*http.Response, error) { sent(r); return answer(429, nil, ""), nil }, false},
+		"given up before the end was reported": {func(r *http.Request) (*http.Response, error) {
+			httptrace.ContextClientTrace(r.Context()).WroteHeaders()
+			return nil, context.Canceled
+		}, true},
 		"failed to finish": {func(r *http.Request) (*http.Response, error) {
+			httptrace.ContextClientTrace(r.Context()).WroteHeaders()
 			httptrace.ContextClientTrace(r.Context()).WroteRequest(httptrace.WroteRequestInfo{Err: io.ErrClosedPipe})
 			return nil, io.ErrClosedPipe
 		}, false},
@@ -249,6 +254,8 @@ func TestSendOverARealConnection(t *testing.T) {
 			_, _ = io.Copy(io.Discard, r.Body)
 			close(received)
 			<-r.Context().Done()
+			// Returning would send an empty answer, and that can still arrive.
+			panic(http.ErrAbortHandler)
 		}))
 		silent.EnableHTTP2 = http2
 		silent.StartTLS()

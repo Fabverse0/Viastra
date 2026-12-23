@@ -26,7 +26,7 @@ const (
 var (
 	// ErrGone means that the subscription no longer exists. It never comes back.
 	ErrGone = errors.New("push subscription is gone")
-	// ErrUnconfirmed means that the message was handed over but no answer came, so it
+	// ErrUnconfirmed means that the message was on its way but no answer came, so it
 	// may have arrived.
 	ErrUnconfirmed = errors.New("push service did not answer")
 )
@@ -122,9 +122,12 @@ func (c *Client) Send(ctx context.Context, to Subscription, message Message) err
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	var written atomic.Bool
+	// The content follows the headers. Waiting for WroteRequest would be too late, because
+	// the request can be given up after its last byte left and before that call.
+	var leaving atomic.Bool
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		WroteRequest: func(info httptrace.WroteRequestInfo) { written.Store(info.Err == nil) },
+		WroteHeaders: func() { leaving.Store(true) },
+		WroteRequest: func(info httptrace.WroteRequestInfo) { leaving.Store(info.Err == nil) },
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+endpoint.Host, bytes.NewReader(body))
 	if err != nil {
@@ -143,7 +146,7 @@ func (c *Client) Send(ctx context.Context, to Subscription, message Message) err
 		if strings.Contains(err.Error(), endpoint.EscapedPath()) {
 			err = errors.New("unreadable answer")
 		}
-		if written.Load() {
+		if leaving.Load() {
 			return fmt.Errorf("call %s: %w: %w", endpoint.Host, ErrUnconfirmed, err)
 		}
 		return fmt.Errorf("call %s: %w", endpoint.Host, err)
