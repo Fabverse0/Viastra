@@ -376,6 +376,20 @@ func TestSessionActive(t *testing.T) {
 	}
 }
 
+// Routes that are registered before the middleware would silently go without it.
+func TestUseSignedInHasToComeFirst(t *testing.T) {
+	pass := func(next http.Handler) http.Handler { return next }
+	handler := NewHandler(nil, nil, "http://localhost:5173", slog.New(slog.DiscardHandler))
+	handler.UseSignedIn(pass)
+	handler.Register(chi.NewRouter())
+	defer func() {
+		if recover() == nil {
+			t.Error("UseSignedIn() after a route was registered did not panic")
+		}
+	}()
+	handler.UseSignedIn(pass)
+}
+
 func TestRejectedSignIn(t *testing.T) {
 	tests := []struct {
 		name  string

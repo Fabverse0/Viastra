@@ -35,6 +35,8 @@ type Handler struct {
 	logger  *slog.Logger
 	// signedIn runs between RequireUser and the route. It may be nil.
 	signedIn func(http.Handler) http.Handler
+	// guarding is set once a route is behind RequireUser.
+	guarding bool
 }
 
 func NewHandler(service *Service, google *Google, baseURL string, logger *slog.Logger) *Handler {
@@ -61,8 +63,12 @@ func (h *Handler) Register(r chi.Router) {
 }
 
 // UseSignedIn adds middleware to every route behind RequireUser, where the current
-// user is known. Call it before any route is registered.
+// user is known. It panics once a route is registered, because that route would go
+// without the middleware.
 func (h *Handler) UseSignedIn(middleware func(http.Handler) http.Handler) {
+	if h.guarding {
+		panic("auth: UseSignedIn called after a route was registered")
+	}
 	h.signedIn = middleware
 }
 
@@ -70,6 +76,7 @@ type userKey struct{}
 
 // RequireUser rejects requests without an active session.
 func (h *Handler) RequireUser(next http.Handler) http.Handler {
+	h.guarding = true
 	if h.signedIn != nil {
 		next = h.signedIn(next)
 	}
