@@ -381,6 +381,29 @@ func TestMorningOccurrenceStates(t *testing.T) {
 	}
 }
 
+// A focused task is listed once, whichever list it would otherwise be in.
+func TestMorningFocusedTasksAreListedOnce(t *testing.T) {
+	a := newApp(t)
+	user, _ := a.signIn(t, "owner")
+	late := a.dueTask(t, user, "Terlambat", "2026-12-20")
+	daily := a.dailyTask(t, user, "Harian", "2026-12-01")
+	done := a.dueTask(t, user, "Sudah selesai", "2026-12-23")
+	a.exec(t, "UPDATE tasks SET completed_at = $2 WHERE id = $1", done, morning.Add(-time.Hour))
+	a.focus(t, user, "2026-12-23", late, daily, done)
+
+	got := a.morning(t, user, morning)
+	if len(got.Data.Tasks) != 0 || len(got.Data.Overdue) != 0 {
+		t.Errorf("tasks = %v, overdue = %v", titles(got.Data.Tasks), titles(got.Data.Overdue))
+	}
+	var statuses []string
+	for _, task := range got.Data.Focus {
+		statuses = append(statuses, task.Status)
+	}
+	if !slices.Equal(statuses, []string{"open", "open", "done"}) {
+		t.Errorf("statuses = %v", statuses)
+	}
+}
+
 func TestMorningEmptyIgnoresArchivedAndOtherUsers(t *testing.T) {
 	a := newApp(t)
 	user, _ := a.signIn(t, "owner")
