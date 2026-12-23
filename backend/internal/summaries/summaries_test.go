@@ -736,6 +736,33 @@ func TestWeeklyWithOnlyMood(t *testing.T) {
 	}
 }
 
+// Notes, daily logs and reviews may hold links and are private writing. If a
+// summary ever shows their text, links have to appear as their labels and the
+// U+0004 that strip_link_markers adds must not leave the database.
+func TestSummariesLeaveOutWriting(t *testing.T) {
+	a := newApp(t)
+	user, token := a.signIn(t, "owner")
+	written := "rahasia [[goal:01900000-0000-7000-8000-000000000001|rahasia]] \x04"
+	a.dueTask(t, user, "Bayar kos", "2026-12-23")
+	a.exec(t, "INSERT INTO notes (user_id, title, body) VALUES ($1, 'Catatan', $2)", user.ID, written)
+	a.exec(t, `INSERT INTO daily_logs (user_id, log_date, mood, note, gratitude)
+		VALUES ($1, '2026-12-15', 3, $2, $2), ($1, '2026-12-23', 3, $2, $2)`, user.ID, written)
+	a.exec(t, `INSERT INTO reviews (user_id, kind, period_start, content, next_focus)
+		VALUES ($1, 'weekly', '2026-12-14', $2, $2), ($1, 'weekly', '2026-12-21', $2, $2)`, user.ID, written)
+
+	for _, path := range []string{"/api/summaries/morning", "/api/summaries/weekly"} {
+		rec := a.get(t, token, path)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, body = %s", path, rec.Code, rec.Body)
+		}
+		for _, leaked := range []string{"rahasia", "[[", `\u0004`} {
+			if strings.Contains(rec.Body.String(), leaked) {
+				t.Errorf("GET %s holds %q: %s", path, leaked, rec.Body)
+			}
+		}
+	}
+}
+
 func TestEndpoints(t *testing.T) {
 	a := newApp(t)
 	user, token := a.signIn(t, "owner")

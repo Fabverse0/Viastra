@@ -39,10 +39,11 @@ PLAN menyebut rangkuman pagi dan rangkuman mingguan yang nanti dikirim lewat Tel
 14. **Teks polos**, tanpa Markdown dan HTML. Daftar memakai nomor dan tanda `•`.
 15. **Tulisan pengguna dirapikan menjadi satu baris.** Baris baru, tab, dan karakter kontrol menjadi spasi, dan karakter pengatur arah teks dibuang. `data` tetap berisi aslinya.
 16. **Panjang dihitung dalam satuan UTF-16,** seperti Telegram. Judul, baris kosong, dan isi paling banyak 4096. `short` paling banyak 180 untuk notifikasi. Satu judul dipotong di 100 dan afirmasi di 500, tanpa memotong emoji atau huruf beraksen di tengah. Satu daftar memuat paling banyak 5, lalu "dan N lagi".
+17. **Isi catatan, log harian, dan review tidak ikut.** Teks pengguna di rangkuman hanya judul dan afirmasi, yang bukan asal tautan (ADR 0013). Kalau nanti ada yang perlu ikut, tautannya harus tampil sebagai teksnya, dan pemisah U+0004 dari `strip_link_markers` harus dibuang. Test menjaga keadaan sekarang.
 
 ### Afirmasi
 
-17. **Rangkuman mengintip, tidak mengambil giliran.** Ia memakai query pemilih yang sama dengan `GET /api/affirmations/today` (ADR 0012) tanpa mencatat waktu tampilnya. Karena pilihannya hanya bergantung pada isi database, aplikasi akan memilih afirmasi yang sama di hari itu. Afirmasi yang ditambahkan sesudahnya masuk ke belakang antrean.
+18. **Rangkuman mengintip, tidak mengambil giliran.** Ia memakai query pemilih yang sama dengan `GET /api/affirmations/today` (ADR 0012) tanpa mencatat waktu tampilnya. Karena pilihannya hanya bergantung pada isi database, aplikasi akan memilih afirmasi yang sama di hari itu. Afirmasi yang ditambahkan sesudahnya masuk ke belakang antrean.
 
 ## Alternatif yang tidak dipilih
 
