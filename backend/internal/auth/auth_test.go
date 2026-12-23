@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -331,6 +332,47 @@ func TestSessionIsExtendedAtMostDaily(t *testing.T) {
 	a.wantStatus(client, http.StatusOK)
 	if a.count(nearlyFull) != 1 {
 		t.Error("session was not extended")
+	}
+}
+
+func TestSessionActive(t *testing.T) {
+	db := dbtest.New(t)
+	service := NewService(db, []string{allowedEmail})
+	handler := NewHandler(service, nil, "http://localhost:5173", slog.New(slog.DiscardHandler))
+	token, err := service.SignIn(t.Context(), Identity{GoogleID: "google-1", Email: allowedEmail})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	r.Header.Set("Cookie", sessionCookie+"="+token)
+	want := func(want bool) {
+		t.Helper()
+		if active, err := handler.SessionActive(r); err != nil || active != want {
+			t.Errorf("SessionActive() = %t, %v, want %t", active, err, want)
+		}
+	}
+
+	if _, err := db.Exec(t.Context(), "UPDATE sessions SET expires_at = now() + interval '1 day'"); err != nil {
+		t.Fatal(err)
+	}
+	want(true)
+	// The next request has to extend it, because only a response can renew the cookie.
+	if _, extended, err := service.Authenticate(t.Context(), token); err != nil || !extended {
+		t.Errorf("extended = %t, %v, want the check to leave that to a request", extended, err)
+	}
+
+	service.allowedEmails = nil
+	want(false)
+	service.allowedEmails = []string{allowedEmail}
+	if err := service.SignOut(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	want(false)
+
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if active, err := handler.SessionActive(r.WithContext(cancelled)); err == nil || active {
+		t.Errorf("SessionActive() that cannot ask the database = %t, %v, want an error", active, err)
 	}
 }
 

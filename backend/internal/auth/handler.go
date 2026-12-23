@@ -33,6 +33,8 @@ type Handler struct {
 	google  *Google
 	cookies cookieJar
 	logger  *slog.Logger
+	// signedIn runs between RequireUser and the route. It may be nil.
+	signedIn func(http.Handler) http.Handler
 }
 
 func NewHandler(service *Service, google *Google, baseURL string, logger *slog.Logger) *Handler {
@@ -58,10 +60,19 @@ func (h *Handler) Register(r chi.Router) {
 	})
 }
 
+// UseSignedIn adds middleware to every route behind RequireUser, where the current
+// user is known. Call it before any route is registered.
+func (h *Handler) UseSignedIn(middleware func(http.Handler) http.Handler) {
+	h.signedIn = middleware
+}
+
 type userKey struct{}
 
 // RequireUser rejects requests without an active session.
 func (h *Handler) RequireUser(next http.Handler) http.Handler {
+	if h.signedIn != nil {
+		next = h.signedIn(next)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := h.cookies.get(r, sessionCookie)
 		if token == "" {
@@ -83,6 +94,13 @@ func (h *Handler) RequireUser(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
 	})
+}
+
+// SessionActive reports whether the session of a request still exists. It is for a
+// request that outlives the check in RequireUser. It does not extend the session,
+// because by then the cookie cannot be extended with it.
+func (h *Handler) SessionActive(r *http.Request) (bool, error) {
+	return h.service.sessionActive(r.Context(), h.cookies.get(r, sessionCookie))
 }
 
 // CurrentUser returns the signed-in user. It panics outside RequireUser, because
