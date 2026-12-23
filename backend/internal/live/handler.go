@@ -81,7 +81,9 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "live_unavailable")
 		return
 	}
-	sub, err := h.hub.subscribe(h.currentUser(r.Context()), clientID)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	sub, err := h.hub.subscribe(h.currentUser(r.Context()), clientID, cancel)
 	if errors.Is(err, errTooManyForUser) {
 		httpserver.WriteError(w, r, http.StatusTooManyRequests, "too_many_streams")
 		return
@@ -93,8 +95,6 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.hub.unsubscribe(sub)
 
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
 	defer context.AfterFunc(h.stopping, cancel)()
 
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -104,7 +104,8 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 	h.stream(w, r.WithContext(ctx), sub)
 }
 
-// stream runs until the client leaves, the session ends or the server stops.
+// stream runs until the client leaves, the session ends, the server stops or the hub
+// gives its place to a newer stream.
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request, sub *subscription) {
 	out := http.NewResponseController(w)
 	// The end of the response is written after this returns.

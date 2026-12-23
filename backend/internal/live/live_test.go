@@ -462,6 +462,57 @@ func TestStreamLimits(t *testing.T) {
 	})
 }
 
+func TestPageAtTheLimitReplacesItsOldestStream(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(t)
+		stranger := a.open("other", phone)
+		oldest, newer := a.open("owner", phone), a.open("owner", phone)
+		others := []*client{a.open("owner", laptop)}
+		for range maxStreamsPerUser - 3 {
+			others = append(others, a.open("owner", ""))
+		}
+		// Below the limit nobody is replaced, or two streams of one page would
+		// keep ending each other.
+		for _, c := range append(others, stranger, oldest, newer) {
+			c.want(t, "stream below the limit", changedEvent, false)
+		}
+
+		for _, query := range []string{"", "?client=tablet-0123456789"} {
+			if status, code := a.refused("owner", query, nil); status != 429 || code != "too_many_streams" {
+				t.Errorf("page %q without a stream = %d %s", query, status, code)
+			}
+		}
+		a.open("owner", phone).want(t, "replacement", changedEvent, false)
+		oldest.want(t, "oldest stream of the page", "", true)
+		for _, c := range append(others, stranger, newer) {
+			c.want(t, "other stream", "", false)
+		}
+		if got := a.openStreams(); got != maxStreamsPerUser+1 {
+			t.Errorf("open streams = %d, want %d", got, maxStreamsPerUser+1)
+		}
+		a.open("owner", phone)
+		newer.want(t, "next oldest stream of the page", "", true)
+	})
+}
+
+func TestReplacingKeepsTheServerLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(t)
+		for i := range maxStreams {
+			a.open(fmt.Sprintf("user%d", i/maxStreamsPerUser), phone)
+		}
+		for range 3 {
+			a.open("user0", phone)
+			if got := a.openStreams(); got != maxStreams {
+				t.Fatalf("open streams = %d, want %d", got, maxStreams)
+			}
+		}
+		if status, code := a.refused("last", "?client="+phone, nil); status != 503 || code != "live_unavailable" {
+			t.Errorf("server full = %d %s", status, code)
+		}
+	})
+}
+
 func TestStreamRefusesBadRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newApp(t)
