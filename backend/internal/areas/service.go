@@ -105,16 +105,17 @@ func ensureDefaults(ctx context.Context, q *areasdb.Queries, userID pgtype.UUID,
 	return createDefaults(ctx, q, userID, locale)
 }
 
+var defaults = [...]struct{ id, en, color, icon string }{
+	{"Kuliah", "Study", "blue", "graduation-cap"},
+	{"Karier", "Career", "purple", "briefcase"},
+	{"Kesehatan", "Health", "green", "heart-pulse"},
+	{"Keuangan", "Finance", "teal", "wallet"},
+	{"Organisasi", "Organization", "orange", "users"},
+	{"Hobi", "Hobbies", "pink", "palette"},
+	{"Relasi", "Relationships", "yellow", "handshake"},
+}
+
 func createDefaults(ctx context.Context, q *areasdb.Queries, userID pgtype.UUID, locale string) error {
-	defaults := [...]struct{ id, en, color, icon string }{
-		{"Kuliah", "Study", "blue", "graduation-cap"},
-		{"Karier", "Career", "purple", "briefcase"},
-		{"Kesehatan", "Health", "green", "heart-pulse"},
-		{"Keuangan", "Finance", "teal", "wallet"},
-		{"Organisasi", "Organization", "orange", "users"},
-		{"Hobi", "Hobbies", "pink", "palette"},
-		{"Relasi", "Relationships", "yellow", "handshake"},
-	}
 	position := int32(1)
 	for _, area := range defaults {
 		name := area.id

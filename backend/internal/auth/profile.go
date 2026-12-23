@@ -58,11 +58,11 @@ func (s *Service) updateProfile(ctx context.Context, user User, input profileInp
 	if !input.TimeZone.Set && !input.Locale.Set {
 		return user, nil
 	}
-	if input.Locale.Set && input.Locale.Value != "id" && input.Locale.Value != "en" {
+	if input.Locale.Set && !validLocale(input.Locale.Value) {
 		return User{}, errInvalidLocale
 	}
 	if input.TimeZone.Set {
-		valid, err := s.validTimeZone(ctx, input.TimeZone.Value)
+		valid, err := validTimeZone(ctx, s.queries, input.TimeZone.Value)
 		if err != nil {
 			return User{}, fmt.Errorf("check time zone: %w", err)
 		}
@@ -84,9 +84,11 @@ func (s *Service) updateProfile(ctx context.Context, user User, input profileInp
 	return toUser(row), nil
 }
 
+func validLocale(locale string) bool { return locale == "id" || locale == "en" }
+
 // validTimeZone reports whether name is an IANA zone that both the application
 // and the database know, spelled exactly. See ADR 0008.
-func (s *Service) validTimeZone(ctx context.Context, name string) (bool, error) {
+func validTimeZone(ctx context.Context, q *authdb.Queries, name string) (bool, error) {
 	if reservedTimeZone(name) {
 		return false, nil
 	}
@@ -94,7 +96,7 @@ func (s *Service) validTimeZone(ctx context.Context, name string) (bool, error) 
 	if _, err := time.LoadLocation(name); err != nil {
 		return false, nil
 	}
-	return s.queries.TimeZoneExists(ctx, name)
+	return q.TimeZoneExists(ctx, name)
 }
 
 // reservedTimeZone reports whether a zone file name depends on how a server is
