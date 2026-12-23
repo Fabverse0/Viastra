@@ -125,6 +125,9 @@ func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, inp
 func (s *Service) upsert(ctx context.Context, params dailylogdb.UpsertLogParams) (dailylogdb.UpsertLogRow, error) {
 	var row dailylogdb.UpsertLogRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if err := auth.HoldOffImport(ctx, tx, params.UserID); err != nil {
+			return err
+		}
 		q := s.queries.WithTx(tx)
 		var current dailylogdb.GetLogRow
 		if params.SetMood {

@@ -10,7 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/notifications/notificationsdb"
 )
 
@@ -43,11 +45,12 @@ func defaults() notificationsdb.NotificationSetting {
 }
 
 type Service struct {
+	pool    *pgxpool.Pool
 	queries *notificationsdb.Queries
 }
 
-func NewService(db notificationsdb.DBTX) *Service {
-	return &Service{queries: notificationsdb.New(db)}
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, queries: notificationsdb.New(pool)}
 }
 
 // Get returns the stored settings, or the defaults. It never creates a row.
@@ -72,7 +75,14 @@ func (s *Service) patch(ctx context.Context, userID pgtype.UUID, input patchInpu
 		return Settings{}, err
 	}
 	params.UserID = userID
-	row, err := s.queries.UpsertSettings(ctx, params)
+	var row notificationsdb.NotificationSetting
+	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if err := auth.HoldOffImport(ctx, tx, userID); err != nil {
+			return err
+		}
+		row, err = s.queries.WithTx(tx).UpsertSettings(ctx, params)
+		return err
+	})
 	if err != nil {
 		return Settings{}, fmt.Errorf("save notification settings: %w", err)
 	}
