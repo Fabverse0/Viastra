@@ -249,6 +249,9 @@ func docsPlanning(t *testing.T, p docsPerson, days docsDays) {
 	p.add(t, "/api/goals", `{"areaId":%q,"title":"Next year",%s,"progressType":"auto"}`, area, next)
 	archived := p.add(t, "/api/goals", `{"areaId":%q,"title":"Climb",%s,"progressType":"auto"}`, area, period)
 	p.ok(t, "PATCH", "/api/goals/"+archived, `{"archived":true}`)
+	soon := fmt.Sprintf(`"startDate":%q,"endDate":%q`, days.at(-30), days.at(5))
+	p.add(t, "/api/goals", `{"areaId":%q,"title":"Sign up",%s,"progressType":"auto"}`, area, soon)
+	p.add(t, "/api/goals", `{"areaId":%q,"title":"Rest",%s,"progressType":"manual","manualProgress":50}`, area, soon)
 	p.ok(t, "GET", "/api/goals?archived=true", "")
 	p.ok(t, "GET", "/api/goals?status=active&areaId="+area, "")
 	p.refused(t, 422, "invalid_area_id", "GET", "/api/goals?areaId=x", "")
@@ -410,6 +413,7 @@ func docsTasks(t *testing.T, p docsPerson, days docsDays, area, oldArea, goal st
 	p.add(t, tasks, `{"title":"Late","milestoneId":%q,"areaId":null,"dueDate":%q}`, milestone, days.at(-2))
 	daily := p.add(t, tasks, `{"title":"Stretch","dueDate":null,"recurrenceRule":"FREQ=DAILY","recurrenceStart":%q}`, days.at(-5))
 	finished := p.add(t, tasks, `{"title":"Finished","completed":true}`)
+	p.add(t, tasks, `{"title":"Buy socks","dueDate":%q}`, days.at(0))
 	hidden := p.add(t, tasks, `{"title":"Hidden","recurrenceRule":"FREQ=DAILY","recurrenceStart":%q}`, days.at(1))
 	p.ok(t, "PATCH", tasks+"/"+hidden, `{"archived":true}`)
 	p.ok(t, "GET", "/api/tasks/consistency?days=1", "")
@@ -579,12 +583,14 @@ func docsWriting(t *testing.T, p docsPerson, days docsDays) {
 
 	const affirmations = "/api/affirmations"
 	p.ok(t, "GET", affirmations+"/today", "")
+	docsMorning(t, p, days, false)
 	affirmation := p.add(t, affirmations, `{"content":"I finish what I start."}`)
 	p.ok(t, "GET", affirmations+"/today", "")
 	p.ok(t, "GET", affirmations+"/"+affirmation, "")
 	p.refused(t, 422, "invalid_content", "POST", affirmations, `{"content":""}`)
 	p.refused(t, 422, "invalid_content", "PATCH", affirmations+"/"+affirmation, `{"content":""}`)
 	p.add(t, affirmations, `{"content":"I have time."}`)
+	docsMorning(t, p, days, true)
 	p.ok(t, "PATCH", affirmations+"/"+affirmation, `{"content":"I finish things.","archived":true}`)
 	p.ok(t, "PATCH", affirmations+"/"+affirmation, `{}`)
 	p.ok(t, "GET", affirmations+"?archived=true", "")
@@ -592,7 +598,23 @@ func docsWriting(t *testing.T, p docsPerson, days docsDays) {
 	p.refused(t, 422, "invalid_archived", "GET", affirmations+"?archived=x", "")
 }
 
-// docsLookingBack covers reviews, the timeline, search and links, which read what the
+// docsMorning checks that no list of the morning summary is empty, because the file says
+// what is in each of them.
+func docsMorning(t *testing.T, p docsPerson, days docsDays, affirmation bool) {
+	t.Helper()
+	got := p.ok(t, "GET", "/api/summaries/morning", "")
+	data := got["data"].(map[string]any)
+	for _, list := range []string{"focus", "tasks", "overdue", "goals"} {
+		if len(data[list].([]any)) == 0 {
+			t.Errorf("the morning summary has no %s", list)
+		}
+	}
+	if got["empty"] != false || data["date"] != days.at(0) || (data["affirmation"] != nil) != affirmation {
+		t.Errorf("morning summary = %v", got)
+	}
+}
+
+// docsLookingBack covers reviews, the weekly summary, the timeline, search and links, which read what the
 // other parts have made.
 func docsLookingBack(t *testing.T, p docsPerson, days docsDays) {
 	p.ok(t, "GET", "/api/reviews/focus", "")
@@ -603,6 +625,10 @@ func docsLookingBack(t *testing.T, p docsPerson, days docsDays) {
 		p.ok(t, "PATCH", "/api/reviews/"+path, `{"nextFocus":"Sleep before eleven"}`)
 	}
 	p.ok(t, "GET", "/api/reviews/focus", "")
+	monday := docsDays{today: days.today.AddDate(0, 0, -7-(int(days.today.Weekday())+6)%7)}
+	if week := p.ok(t, "GET", "/api/summaries/weekly", "")["data"].(map[string]any); week["periodStart"] != monday.at(0) || week["periodEnd"] != monday.at(6) {
+		t.Errorf("weekly summary from %v to %v, want the week of %s", week["periodStart"], week["periodEnd"], monday.at(0))
+	}
 	goals := p.ok(t, "GET", "/api/goals", "")["goals"].([]any)
 	var goal, milestone string
 	for _, item := range goals {

@@ -101,6 +101,8 @@ tags:
     description: What happened, in order.
   - name: Reviews
     description: Weekly, monthly and yearly reviews.
+  - name: Summaries
+    description: The morning and weekly summaries.
   - name: Achievements
     description: Achievements, added by hand or from completed goals and milestones.
   - name: Manifesting
@@ -1693,6 +1695,37 @@ paths:
                 properties: {error: {enum: [date_in_future, invalid_content, invalid_next_focus]}}
         "500": {$ref: "#/components/responses/Internal"}
 
+  /api/summaries/morning:
+    get:
+      tags: [Summaries]
+      operationId: getMorningSummary
+      summary: Preview the morning summary
+      description: |
+        What a message about today would say now: the focus, tasks, goals that end soon, the inbox and
+        the affirmation. Nothing is sent, and reading it changes nothing: the affirmation is the one
+        that `GET /api/affirmations/today` shows, but it does not count as shown.
+      responses:
+        "200":
+          description: The summary of today.
+          content: {application/json: {schema: {$ref: "#/components/schemas/MorningSummary"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/summaries/weekly:
+    get:
+      tags: [Summaries]
+      operationId: getWeeklySummary
+      summary: Preview the weekly summary
+      description: |
+        What a message about the last finished week would say now. Weeks start on Monday, so the week
+        before is finished on Monday at 03:00. Nothing is sent or stored.
+      responses:
+        "200":
+          description: The summary of the last finished week.
+          content: {application/json: {schema: {$ref: "#/components/schemas/WeeklySummary"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/achievements:
     get:
       tags: [Achievements]
@@ -3410,6 +3443,88 @@ components:
               startDate: {type: string, format: date}
               endDate: {type: string, format: date}
               completedAt: {type: [string, "null"], format: date-time}
+
+    SummaryFields:
+      type: object
+      required: [empty, title, body, short]
+      properties:
+        empty: {type: boolean, description: "There is nothing to report, so a sender may skip it. The texts are still filled."}
+        title:
+          type: string
+          description: |
+            Plain text in the user's language, like `body` and `short`. All three can quote what the
+            user wrote, so they must not be read as Markdown or HTML.
+        body:
+          type: string
+          description: With line breaks. A list names at most 5 items. With the title and a blank line it is at most 4096 UTF-16 units, the limit of Telegram.
+        short: {type: string, maxLength: 180, description: "One or two sentences, for a notification."}
+    MorningSummary:
+      allOf: [{$ref: "#/components/schemas/SummaryFields"}]
+      unevaluatedProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [date, focus, tasks, overdue, goals, inboxPending, affirmation]
+          additionalProperties: false
+          properties:
+            date: {type: string, format: date}
+            focus:
+              type: array
+              description: The focus of today with any status. These tasks are not in the other lists.
+              items: {$ref: "#/components/schemas/SummaryTask"}
+            tasks:
+              type: array
+              description: Tasks that are due or recur today and are still open.
+              items: {$ref: "#/components/schemas/SummaryTask"}
+            overdue:
+              type: array
+              description: Open tasks with an earlier due date.
+              items: {$ref: "#/components/schemas/SummaryTask"}
+            goals:
+              type: array
+              description: Active goals that end today or within 14 days, the closest first.
+              items:
+                type: object
+                required: [id, title, endDate, progress]
+                additionalProperties: false
+                properties:
+                  id: {type: string, format: uuid}
+                  title: {type: string}
+                  endDate: {type: string, format: date}
+                  progress: {type: [integer, "null"], minimum: 0, maximum: 100, description: Null for an `auto` goal without milestones.}
+            inboxPending: {type: integer, description: Inbox items that are not processed or archived.}
+            affirmation:
+              description: Null while there is none.
+              oneOf:
+                - {$ref: "#/components/schemas/Affirmation"}
+                - {type: "null"}
+    SummaryTask:
+      type: object
+      required: [id, title, status, dueDate]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        status: {$ref: "#/components/schemas/OccurrenceStatus"}
+        dueDate: {type: [string, "null"], format: date, description: Null for a recurring task or one without a date.}
+    WeeklySummary:
+      allOf: [{$ref: "#/components/schemas/SummaryFields"}]
+      unevaluatedProperties: false
+      required: [data]
+      description: "`empty` means that nothing was recorded in the week. What was only planned does not count."
+      properties:
+        data:
+          type: object
+          required: [periodStart, periodEnd, reviewCompleted, summary]
+          additionalProperties: false
+          properties:
+            periodStart: {type: string, format: date, description: A Monday.}
+            periodEnd: {type: string, format: date, description: The Sunday after it.}
+            reviewCompleted: {type: boolean, description: Whether the review of this week is completed.}
+            summary:
+              description: The same as in the review of this week.
+              allOf: [{$ref: "#/components/schemas/ReviewSummary"}]
 
     EvidenceLink:
       type: object
