@@ -1,6 +1,8 @@
 package config
 
 import (
+	"encoding/base64"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -18,6 +20,9 @@ func setEnv(t *testing.T, overrides map[string]string) {
 		"GOOGLE_CLIENT_ID":     "client-id",
 		"GOOGLE_CLIENT_SECRET": "client-secret",
 		"ALLOWED_EMAILS":       "me@example.com",
+
+		"INTEGRATION_ENCRYPTION_KEYS": "",
+		"JOBS_TOKEN":                  "",
 	}
 	for key, value := range values {
 		if override, ok := overrides[key]; ok {
@@ -88,6 +93,46 @@ func TestLoadChecksBaseURL(t *testing.T) {
 		setEnv(t, map[string]string{"APP_ENV": tt.env, "APP_BASE_URL": tt.url})
 		if _, err := Load(); (err == nil) != tt.valid {
 			t.Errorf("%s in %s: error = %v, want valid = %t", tt.url, tt.env, err, tt.valid)
+		}
+	}
+}
+
+func TestLoadWithoutOptionalSecrets(t *testing.T) {
+	setEnv(t, nil)
+	cfg, err := Load()
+	if err != nil || cfg.IntegrationKeys != nil || !cfg.JobsToken.IsEmpty() {
+		t.Errorf("Load() = %+v, %v, want no keys and no token", cfg, err)
+	}
+}
+
+func TestLoadReadsOptionalSecrets(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	token := strings.Repeat("aZ9+/=-", 5)
+	setEnv(t, map[string]string{"INTEGRATION_ENCRYPTION_KEYS": key, "JOBS_TOKEN": token})
+	cfg, err := Load()
+	if err != nil || cfg.IntegrationKeys == nil || cfg.JobsToken.Reveal() != token {
+		t.Fatalf("Load() = %+v, %v", cfg, err)
+	}
+	for _, output := range []string{fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg)} {
+		if strings.Contains(output, key) || strings.Contains(output, token) {
+			t.Errorf("printing the config shows a secret: %s", output)
+		}
+	}
+}
+
+func TestLoadRefusesBadOptionalSecrets(t *testing.T) {
+	for key, values := range map[string][]string{
+		"INTEGRATION_ENCRYPTION_KEYS": {" ", "my-secret-passphrase", base64.StdEncoding.EncodeToString([]byte("my-short-key"))},
+		"JOBS_TOKEN":                  {"my-short-token", strings.Repeat("a", 31), "my secret token with spaces in it, long enough"},
+	} {
+		for _, value := range values {
+			setEnv(t, map[string]string{key: value})
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), key) {
+				t.Errorf("%s=%q: error = %v", key, value, err)
+			} else if trimmed := strings.TrimSpace(value); trimmed != "" && strings.Contains(err.Error(), trimmed) {
+				t.Errorf("the error quotes the value: %v", err)
+			}
 		}
 	}
 }
