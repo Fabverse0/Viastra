@@ -317,6 +317,7 @@ func TestTimelineQueryErrorsAndSession(t *testing.T) {
 	a := newApp(t)
 	for query, code := range map[string]string{
 		"?from=2026-02-29": "invalid_range", "?to=2026-5-1": "invalid_range",
+		"?from=0000-01-01": "invalid_range", "?to=0000-12-31": "invalid_range",
 		"?from=2026-05-02&to=2026-05-01": "invalid_range",
 		"?limit=0":                       "invalid_limit", "?limit=101": "invalid_limit", "?cursor=%21": "invalid_cursor",
 	} {
