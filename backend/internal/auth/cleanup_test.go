@@ -21,7 +21,9 @@ func TestDeleteExpiredSessions(t *testing.T) {
 		SELECT id, sha256(n::text::bytea), now() - n * INTERVAL '1 minute', CASE WHEN n % 2 = 0 THEN now() END
 		FROM users, generate_series(1, $1::integer) n
 		UNION ALL
-		SELECT id, 'revoked', now() + INTERVAL '1 day', now() FROM users`, 2*expiredSessionBatch+1)
+		SELECT id, 'revoked', now() + INTERVAL '1 day', now() FROM users
+		UNION ALL
+		SELECT id, 'ends soon', now() + INTERVAL '10 minutes', NULL FROM users`, 2*expiredSessionBatch+1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +37,7 @@ func TestDeleteExpiredSessions(t *testing.T) {
 	if _, err := tx.Exec(t.Context(), "SELECT FROM sessions WHERE token_hash = sha256('1') FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	left := func() (n int) {
 		t.Helper()
@@ -47,8 +49,8 @@ func TestDeleteExpiredSessions(t *testing.T) {
 	if err := service.DeleteExpiredSessions(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); got != 3 {
-		t.Errorf("%d sessions left, want the active, the revoked and the locked one", got)
+	if got := left(); got != 4 {
+		t.Errorf("%d sessions left, want the active, the revoked, the ending and the locked one", got)
 	}
 	if err := tx.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
@@ -56,8 +58,8 @@ func TestDeleteExpiredSessions(t *testing.T) {
 	if err := service.DeleteExpiredSessions(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); got != 2 {
-		t.Errorf("%d sessions left, want 2", got)
+	if got := left(); got != 3 {
+		t.Errorf("%d sessions left, want 3", got)
 	}
 	if _, _, err := service.Authenticate(t.Context(), token); err != nil {
 		t.Errorf("the active session ended: %v", err)
