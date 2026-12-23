@@ -15,12 +15,17 @@ const summaryLimit = 20
 type PeriodSummary struct {
 	Count int64         `json:"count"`
 	Items []SummaryItem `json:"items"`
+	// Without those of completed goals and milestones, for a reader that already
+	// names these.
+	ManualCount int64 `json:"-"`
 }
 
 type SummaryItem struct {
 	ID    pgtype.UUID `json:"id"`
 	Title string      `json:"title"`
 	Date  string      `json:"date"`
+	// False when it comes from a completed goal or milestone.
+	Manual bool `json:"-"`
 }
 
 // SummarizePeriod covers the unarchived achievements of a period, both dates included.
@@ -30,9 +35,9 @@ func (s *Service) SummarizePeriod(ctx context.Context, userID pgtype.UUID, from,
 	})
 	summary := PeriodSummary{Items: make([]SummaryItem, 0, len(rows))}
 	for _, row := range rows {
-		summary.Count = row.Total
+		summary.Count, summary.ManualCount = row.Total, row.ManualTotal
 		summary.Items = append(summary.Items, SummaryItem{
-			ID: row.ID, Title: row.Title, Date: row.AchievedOn.Time.Format(time.DateOnly),
+			ID: row.ID, Title: row.Title, Date: row.AchievedOn.Time.Format(time.DateOnly), Manual: row.Manual,
 		})
 	}
 	return summary, err

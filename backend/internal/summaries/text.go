@@ -27,7 +27,7 @@ func clean(text string) string {
 		case unicode.IsControl(r):
 			return ' '
 		// Direction controls would also reorder the text around them.
-		case r == '\ufeff', r >= '\u202a' && r <= '\u202e', r >= '\u2066' && r <= '\u2069':
+		case r == '\ufeff', unicode.Is(unicode.Bidi_Control, r):
 			return -1
 		}
 		return r
@@ -114,4 +114,9 @@ func dot(int) string { return "• " }
 func number(i int) string { return strconv.Itoa(i+1) + ". " }
 
 // item is a title from the user as one line of bounded length.
-func item(title string) string { return truncate(clean(title), maxItemUnits) }
+func item(locale, title string) string {
+	if title = clean(title); title == "" {
+		return messages.Untitled.In(locale)
+	}
+	return truncate(title, maxItemUnits)
+}

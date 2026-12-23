@@ -90,13 +90,13 @@ func morningMessage(locale string, date time.Time, data MorningData) Message {
 	}
 	list := make([]string, 0, len(data.Tasks))
 	for _, task := range data.Tasks {
-		list = append(list, item(task.Title))
+		list = append(list, item(locale, task.Title))
 	}
 	add(header.In(locale, len(list)), list, dot)
 
 	overdue := make([]string, 0, len(data.Overdue))
 	for _, task := range data.Overdue {
-		line := item(task.Title)
+		line := item(locale, task.Title)
 		if task.DueDate != nil {
 			line += " " + messages.SinceMark.In(locale, shortDate(locale, *task.DueDate))
 		}
@@ -106,7 +106,7 @@ func morningMessage(locale string, date time.Time, data MorningData) Message {
 
 	goalLines := make([]string, 0, len(data.Goals))
 	for _, goal := range data.Goals {
-		line := item(goal.Title) + ": " + shortDate(locale, goal.EndDate)
+		line := item(locale, goal.Title) + ": " + shortDate(locale, goal.EndDate)
 		if goal.Progress != nil {
 			line += fmt.Sprintf(", %d%%", *goal.Progress)
 		}
@@ -117,8 +117,8 @@ func morningMessage(locale string, date time.Time, data MorningData) Message {
 	if data.InboxPending > 0 {
 		sections = append(sections, messages.InboxPending.In(locale, data.InboxPending))
 	}
-	if data.Affirmation != nil {
-		sections = append(sections, messages.AffirmationHeader.In(locale)+"\n"+affirmationLine(data))
+	if affirmation := affirmationLine(data); affirmation != "" {
+		sections = append(sections, messages.AffirmationHeader.In(locale)+"\n"+affirmation)
 	}
 
 	title := messages.MorningTitle.In(locale, i18n.Date(locale, date))
@@ -128,7 +128,7 @@ func morningMessage(locale string, date time.Time, data MorningData) Message {
 func focusLines(locale string, focus []tasks.PlanTask) []string {
 	lines := make([]string, 0, len(focus))
 	for _, task := range focus {
-		line := item(task.Title)
+		line := item(locale, task.Title)
 		switch task.Status {
 		case "done":
 			line += " " + messages.DoneMark.In(locale)
@@ -140,7 +140,11 @@ func focusLines(locale string, focus []tasks.PlanTask) []string {
 	return lines
 }
 
+// affirmationLine is empty when there is nothing to show.
 func affirmationLine(data MorningData) string {
+	if data.Affirmation == nil {
+		return ""
+	}
 	return truncate(clean(data.Affirmation.Content), maxAffirmationUnits)
 }
 
@@ -163,16 +167,20 @@ func morningShort(locale string, data MorningData) string {
 		short := messages.Today.In(locale, strings.Join(counts, ", "))
 		for _, task := range data.Focus {
 			if task.Status == "open" {
-				return short + " " + messages.FirstFocus.In(locale, item(task.Title))
+				return short + " " + messages.FirstFocus.In(locale, item(locale, task.Title))
 			}
 		}
 		return short
 	}
+	affirmation := affirmationLine(data)
 	switch {
+	case len(data.Goals) > 0:
+		goal := data.Goals[0]
+		return messages.NoTasks.In(locale) + " " + messages.NextGoal.In(locale, item(locale, goal.Title), shortDate(locale, goal.EndDate))
 	case data.InboxPending > 0:
 		return messages.NoTasks.In(locale) + " " + messages.InboxPending.In(locale, data.InboxPending)
-	case data.Affirmation != nil:
-		return affirmationLine(data)
+	case affirmation != "":
+		return affirmation
 	}
 	return messages.NoTasks.In(locale)
 }

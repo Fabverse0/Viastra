@@ -18,7 +18,7 @@ export type SummaryTask = {
 	id: string;
 	title: string;
 	status: OccurrenceStatus;
-	/** Null for a recurring task. */
+	/** Null for a recurring task or one without a date. */
 	dueDate: string | null;
 };
 

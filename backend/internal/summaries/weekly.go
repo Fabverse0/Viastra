@@ -31,19 +31,12 @@ func (s *Service) Weekly(ctx context.Context, user auth.User, at time.Time) (Wee
 		PeriodStart: review.PeriodStart, PeriodEnd: review.PeriodEnd,
 		ReviewCompleted: review.CompletedAt != nil, Summary: review.Summary,
 	}
-	empty := nothingRecorded(data.Summary)
-	return Weekly{Empty: empty, Message: weeklyMessage(user.Locale, data, empty), Data: data}, nil
+	done := weeklyCounts(user.Locale, data.Summary)
+	return Weekly{Empty: len(done) == 0, Message: weeklyMessage(user.Locale, data, done), Data: data}, nil
 }
 
-// nothingRecorded ignores what was only scheduled and the goals that are open.
-func nothingRecorded(summary reviews.Summary) bool {
-	activity := summary.Activity
-	return activity.TasksCompleted+activity.MilestonesCompleted+activity.GoalsCompleted+activity.NotesCreated == 0 &&
-		summary.Consistency.Done == 0 && summary.Mood.DaysRecorded == 0 &&
-		summary.Achievements.Count == 0 && summary.FulfilledWishes.Count == 0
-}
-
-func weeklyMessage(locale string, data WeeklyData, empty bool) Message {
+// weeklyMessage takes what weeklyCounts returned.
+func weeklyMessage(locale string, data WeeklyData, done []string) Message {
 	summary := data.Summary
 	activity := summary.Activity
 	var sections []string
@@ -53,7 +46,7 @@ func weeklyMessage(locale string, data WeeklyData, empty bool) Message {
 		}
 	}
 
-	if empty {
+	if len(done) == 0 {
 		sections = append(sections, messages.NoActivity.In(locale))
 	} else {
 		var numbers []string
@@ -76,28 +69,30 @@ func weeklyMessage(locale string, data WeeklyData, empty bool) Message {
 
 	var goalsDone, milestonesDone, achieved, wishes, progress []string
 	for _, goal := range activity.CompletedGoals {
-		goalsDone = append(goalsDone, item(goal.Title))
+		goalsDone = append(goalsDone, item(locale, goal.Title))
 	}
 	for _, milestone := range activity.CompletedMilestones {
-		milestonesDone = append(milestonesDone, item(milestone.Title))
+		milestonesDone = append(milestonesDone, item(locale, milestone.Title))
 	}
 	for _, achievement := range summary.Achievements.Items {
-		achieved = append(achieved, item(achievement.Title))
+		if achievement.Manual {
+			achieved = append(achieved, item(locale, achievement.Title))
+		}
 	}
 	for _, wish := range summary.FulfilledWishes.Items {
-		wishes = append(wishes, item(wish.Title))
+		wishes = append(wishes, item(locale, wish.Title))
 	}
 	// Past progress is not stored, so this is where the goals stand now.
 	for _, area := range summary.Areas {
 		for _, goal := range area.Goals {
 			if goal.Status == "active" && goal.Progress != nil {
-				progress = append(progress, fmt.Sprintf("%s: %d%%", item(goal.Title), *goal.Progress))
+				progress = append(progress, fmt.Sprintf("%s: %d%%", item(locale, goal.Title), *goal.Progress))
 			}
 		}
 	}
 	add(messages.GoalsDone, goalsDone, activity.GoalsCompleted)
 	add(messages.MilestonesDone, milestonesDone, activity.MilestonesCompleted)
-	add(messages.Achievements, achieved, summary.Achievements.Count)
+	add(messages.Achievements, achieved, summary.Achievements.ManualCount)
 	add(messages.Wishes, wishes, summary.FulfilledWishes.Count)
 	if len(progress) > 0 {
 		sections = append(sections, section(locale, messages.GoalProgress.In(locale), progress, int64(len(progress)), dot))
@@ -110,31 +105,40 @@ func weeklyMessage(locale string, data WeeklyData, empty bool) Message {
 	sections = append(sections, review.In(locale))
 
 	title := messages.WeeklyTitle.In(locale, shortDate(locale, data.PeriodStart), shortDate(locale, data.PeriodEnd))
-	return compose(title, sections, weeklyShort(locale, data, empty))
+	return compose(title, sections, weeklyShort(locale, data, done))
 }
 
-func weeklyShort(locale string, data WeeklyData, empty bool) string {
-	summary := data.Summary
+// weeklyCounts lists what was recorded, the most telling first. It is empty for a
+// week with nothing to report. What was only scheduled and the goals that are open
+// do not count. The achievement of a completed goal or milestone is left out,
+// because that goal or milestone is already in the list.
+func weeklyCounts(locale string, summary reviews.Summary) []string {
 	activity := summary.Activity
 	var counts []string
 	count := func(n int64, one, other i18n.Text) {
-		if n > 0 && len(counts) < maxShortCounts {
+		if n > 0 {
 			counts = append(counts, i18n.Count(locale, int(n), one, other))
 		}
 	}
 	count(activity.TasksCompleted, messages.TasksDoneOne, messages.TasksDoneOther)
 	count(activity.MilestonesCompleted, messages.MilestonesDoneOne, messages.MilestonesDoneOther)
 	count(activity.GoalsCompleted, messages.GoalsDoneOne, messages.GoalsDoneOther)
-	count(summary.Achievements.Count, messages.AchievementOne, messages.AchievementOther)
+	count(summary.Achievements.ManualCount, messages.AchievementOne, messages.AchievementOther)
 	count(summary.FulfilledWishes.Count, messages.WishOne, messages.WishOther)
 	count(summary.Mood.DaysRecorded, messages.MoodDayOne, messages.MoodDayOther)
 	count(activity.NotesCreated, messages.NoteOne, messages.NoteOther)
+	// Usually part of the completed tasks. A day that was checked off in a later
+	// week is not.
+	if score := summary.Consistency; len(counts) == 0 && score.Done > 0 {
+		counts = append(counts, messages.RecurringDone.In(locale, score.Done, score.Scheduled))
+	}
+	return counts
+}
 
-	var sentences []string
-	if empty {
-		sentences = append(sentences, messages.NoActivity.In(locale))
-	} else if len(counts) > 0 {
-		sentences = append(sentences, messages.LastWeek.In(locale, strings.Join(counts, ", ")))
+func weeklyShort(locale string, data WeeklyData, done []string) string {
+	sentences := []string{messages.NoActivity.In(locale)}
+	if len(done) > 0 {
+		sentences[0] = messages.LastWeek.In(locale, strings.Join(done[:min(len(done), maxShortCounts)], ", "))
 	}
 	if !data.ReviewCompleted {
 		sentences = append(sentences, messages.ReviewWaiting.In(locale))

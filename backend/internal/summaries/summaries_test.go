@@ -1,7 +1,9 @@
 package summaries_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -74,6 +76,7 @@ func newApp(t *testing.T) *testApp {
 		taskService, achievements.NewService(pool, areaService, now), manifestingService)
 	a.service = summaries.NewService(taskService, goalService, inbox.NewService(pool, nil, nil), manifestingService, reviewService)
 	summaries.NewHandler(a.service, now, logger).Register(router, authHandler.RequireUser)
+	goals.NewHandler(goalService, logger).Register(router, authHandler.RequireUser)
 	manifesting.NewHandler(manifestingService, logger).Register(router, authHandler.RequireUser)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 	return a
@@ -420,7 +423,7 @@ func TestMorningEmptyIgnoresArchivedAndOtherUsers(t *testing.T) {
 		t.Errorf("not empty: %+v", got.Data)
 	}
 	wantMessage(t, got.Message, "Rangkuman pagi: Rabu, 23 Desember",
-		"Belum ada tugas untuk hari ini.", "Belum ada tugas untuk hari ini.")
+		"Tidak ada tugas yang masih terbuka hari ini.", "Tidak ada tugas yang masih terbuka hari ini.")
 	encoded, err := json.Marshal(got.Data)
 	if err != nil {
 		t.Fatal(err)
@@ -442,8 +445,78 @@ func TestMorningWithOnlyInboxOrAffirmation(t *testing.T) {
 	}
 	a.exec(t, "INSERT INTO inbox_items (user_id, content) VALUES ($1, 'a')", user.ID)
 	got = a.morning(t, user, morning)
-	if got.Short != "Belum ada tugas untuk hari ini. Inbox belum dipilah: 1" {
+	if got.Short != "Tidak ada tugas yang masih terbuka hari ini. Inbox belum dipilah: 1" {
 		t.Errorf("short = %q", got.Short)
+	}
+}
+
+// Saying that there are no tasks would be wrong once all of them are done.
+func TestMorningWhenEverythingIsDone(t *testing.T) {
+	a := newApp(t)
+	user, _ := a.signIn(t, "owner")
+	done := a.dueTask(t, user, "Bayar kos", "2026-12-23")
+	a.exec(t, "UPDATE tasks SET completed_at = $2 WHERE id = $1", done, morning.Add(-time.Hour))
+	for locale, want := range map[string]string{
+		"id": "Tidak ada tugas yang masih terbuka hari ini.", "en": "No open tasks today.",
+	} {
+		user.Locale = locale
+		if got := a.morning(t, user, morning); !got.Empty || got.Body != want || got.Short != want {
+			t.Errorf("empty = %v, body = %q, short = %q", got.Empty, got.Body, got.Short)
+		}
+	}
+}
+
+func TestMorningWithOnlyAGoal(t *testing.T) {
+	a := newApp(t)
+	user, _ := a.signIn(t, "owner")
+	area := a.area(t, user, "Kesehatan")
+	a.goal(t, user, area, "Besok", "2026-12-24", "active", 10)
+	a.goal(t, user, area, "Hari terakhir", "2026-12-23", "active", 60)
+	a.exec(t, "INSERT INTO inbox_items (user_id, content) VALUES ($1, 'a')", user.ID)
+
+	got := a.morning(t, user, morning)
+	if got.Empty || len(got.Data.Goals) != 2 || got.Data.Goals[0].Title != "Hari terakhir" {
+		t.Errorf("empty = %v, goals = %+v", got.Empty, got.Data.Goals)
+	}
+	if want := "Tidak ada tugas yang masih terbuka hari ini. Tenggat goal terdekat: Hari terakhir (23 Des)"; got.Short != want {
+		t.Errorf("short = %q, want %q", got.Short, want)
+	}
+	user.Locale = "en"
+	if short := a.morning(t, user, morning).Short; short != "No open tasks today. Next goal deadline: Hari terakhir (23 Dec)" {
+		t.Errorf("short = %q", short)
+	}
+}
+
+func TestMorningAffirmationLength(t *testing.T) {
+	a := newApp(t)
+	user, _ := a.signIn(t, "owner")
+	id := a.insert(t, "INSERT INTO affirmations (user_id, content) VALUES ($1, $2)", user.ID, strings.Repeat("a", 500))
+	got := a.morning(t, user, morning)
+	if body := lines(t, got.Message); body[len(body)-1] != strings.Repeat("a", 500) {
+		t.Errorf("an affirmation that fits was changed: %q", body[len(body)-1])
+	}
+	if want := strings.Repeat("a", 179) + "…"; got.Short != want {
+		t.Errorf("short = %q", got.Short)
+	}
+	a.exec(t, "UPDATE affirmations SET content = $2 WHERE id = $1", id, strings.Repeat("a", 501))
+	if body := lines(t, a.morning(t, user, morning).Message); body[len(body)-1] != strings.Repeat("a", 499)+"…" {
+		t.Errorf("affirmation = %q", body[len(body)-1])
+	}
+}
+
+// Text of only characters that are taken out must not leave a blank line or an
+// empty notification.
+func TestMorningInvisibleText(t *testing.T) {
+	a := newApp(t)
+	user, _ := a.signIn(t, "owner")
+	a.exec(t, "INSERT INTO affirmations (user_id, content) VALUES ($1, $2)", user.ID, "\ufeff\u202e")
+	const nothing = "Tidak ada tugas yang masih terbuka hari ini."
+	if got := a.morning(t, user, morning); got.Body != nothing || got.Short != nothing {
+		t.Errorf("body = %q, short = %q", got.Body, got.Short)
+	}
+	a.dueTask(t, user, "\u202e", "2026-12-23")
+	if got := a.morning(t, user, morning); !strings.HasSuffix(got.Body, "\n• (tanpa judul)") {
+		t.Errorf("body = %q", got.Body)
 	}
 }
 
@@ -720,19 +793,89 @@ func TestWeeklyEmpty(t *testing.T) {
 	if !got.Empty {
 		t.Errorf("not empty: %+v", got.Data.Summary)
 	}
-	wantMessage(t, got.Message, "Rangkuman mingguan: 14 Des sampai 20 Des", `Belum ada kegiatan yang tercatat minggu lalu.
+	wantMessage(t, got.Message, "Rangkuman mingguan: 14 Des sampai 20 Des", `Tidak ada yang bisa dirangkum dari minggu lalu.
 
 Review mingguan belum selesai. Kalau sempat, tulis di Viastra.`,
-		"Belum ada kegiatan yang tercatat minggu lalu. Review mingguan menunggu diisi.")
+		"Tidak ada yang bisa dirangkum dari minggu lalu. Review mingguan menunggu diisi.")
 }
 
-func TestWeeklyWithOnlyMood(t *testing.T) {
+// Each of these alone is worth a message, and the notification has to say it even
+// when the review is done and there is nothing else to mention.
+func TestWeeklyWithOnlyOneThing(t *testing.T) {
+	tests := []struct {
+		name   string
+		record func(*testing.T, *testApp, auth.User)
+		id, en string
+	}{
+		{"mood", func(t *testing.T, a *testApp, user auth.User) {
+			a.exec(t, "INSERT INTO daily_logs (user_id, log_date, mood) VALUES ($1, '2026-12-14', 3)", user.ID)
+		}, "mood tercatat 1 hari", "mood logged on 1 day"},
+		// Checked off in a later week, so that week has the event and this one has the day.
+		{"recurring task", func(t *testing.T, a *testApp, user auth.User) {
+			run := a.dailyTask(t, user, "Lari", "2026-12-16")
+			a.occurrence(t, user, run, "2026-12-16", "done")
+			a.event(t, user, "task", "task.completed", "2026-12-21T05:00:00Z", "Lari")
+		}, "1 dari 5 tugas berulang selesai", "1 of 5 recurring tasks completed"},
+		{"achievement", func(t *testing.T, a *testApp, user auth.User) {
+			a.exec(t, `INSERT INTO achievements (user_id, source, title, achieved_on) VALUES ($1, 'manual', 'Juara', '2026-12-18')`, user.ID)
+		}, "1 pencapaian", "1 achievement"},
+		{"wish", func(t *testing.T, a *testApp, user auth.User) {
+			a.exec(t, `INSERT INTO wishlist_items (user_id, title, fulfilled_at) VALUES ($1, 'Keyboard', '2026-12-19T05:00:00Z')`, user.ID)
+		}, "1 wishlist terwujud", "1 wish fulfilled"},
+		{"note", func(t *testing.T, a *testApp, user auth.User) {
+			a.event(t, user, "note", "note.created", "2026-12-17T05:00:00Z", "Catatan")
+		}, "1 catatan baru", "1 new note"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			a := newApp(t)
+			user, _ := a.signIn(t, "owner")
+			test.record(t, a, user)
+			got := a.weekly(t, user, morning)
+			if got.Empty || got.Short != "Minggu lalu: "+test.id+". Review mingguan menunggu diisi." {
+				t.Errorf("empty = %v, short = %q", got.Empty, got.Short)
+			}
+			a.exec(t, `INSERT INTO reviews (user_id, kind, period_start, completed_at) VALUES ($1, 'weekly', '2026-12-14', now())`, user.ID)
+			user.Locale = "en"
+			if short := a.weekly(t, user, morning).Short; short != "Last week: "+test.en+"." {
+				t.Errorf("short = %q", short)
+			}
+		})
+	}
+}
+
+// Completing a goal also makes an achievement of it. The message names it once.
+func TestWeeklyNamesACompletedGoalOnce(t *testing.T) {
 	a := newApp(t)
-	user, _ := a.signIn(t, "owner")
-	a.exec(t, "INSERT INTO daily_logs (user_id, log_date, mood) VALUES ($1, '2026-12-14', 3)", user.ID)
-	got := a.weekly(t, user, morning)
-	if got.Empty || got.Short != "Minggu lalu: mood tercatat 1 hari. Review mingguan menunggu diisi." {
-		t.Errorf("empty = %v, short = %q", got.Empty, got.Short)
+	user, token := a.signIn(t, "owner")
+	goal := a.goal(t, user, a.area(t, user, "Karier"), "Rilis Viastra", "2027-12-31", "active", 100)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/goals/"+goal.String(), strings.NewReader(`{"status":"completed"}`))
+	req.Header.Set("Cookie", "viastra_session="+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	a.http.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d, body = %s", rec.Code, rec.Body)
+	}
+
+	// The goal is completed at the real time, so its week is over a week later.
+	nextWeek := time.Now().AddDate(0, 0, 7)
+	got := a.weekly(t, user, nextWeek)
+	if got.Data.Summary.Achievements.Count != 1 {
+		t.Fatalf("achievements = %+v, want the automatic one", got.Data.Summary.Achievements)
+	}
+	if strings.Count(got.Body, "Rilis Viastra") != 1 || !strings.Contains(got.Body, "Goal selesai (1)\n• Rilis Viastra") {
+		t.Errorf("body = %s", got.Body)
+	}
+	if got.Short != "Minggu lalu: 1 goal selesai. Review mingguan menunggu diisi." {
+		t.Errorf("short = %q", got.Short)
+	}
+
+	a.exec(t, `INSERT INTO achievements (user_id, source, title, achieved_on)
+		SELECT user_id, 'manual', 'Juara lomba', achieved_on FROM achievements`)
+	got = a.weekly(t, user, nextWeek)
+	if !strings.Contains(got.Body, "Pencapaian (1)\n• Juara lomba") || got.Short != "Minggu lalu: 1 goal selesai, 1 pencapaian. Review mingguan menunggu diisi." {
+		t.Errorf("short = %q, body = %s", got.Short, got.Body)
 	}
 }
 
@@ -831,4 +974,56 @@ func (a *testApp) snapshot(t *testing.T) map[string]string {
 		tables[name] = content
 	}
 	return tables
+}
+
+// failing stands in for every module. The one named by at returns an error.
+type failing struct{ at string }
+
+var errModule = errors.New("module failed")
+
+func (f failing) err(module string) error {
+	if f.at == module {
+		return errModule
+	}
+	return nil
+}
+
+func (f failing) PlanDay(context.Context, auth.User, time.Time) (tasks.DayPlan, error) {
+	return tasks.DayPlan{}, f.err("tasks")
+}
+
+func (f failing) ListOverlapping(context.Context, pgtype.UUID, time.Time, time.Time) (goals.PeriodGoals, error) {
+	return goals.PeriodGoals{}, f.err("goals")
+}
+
+func (f failing) CountPending(context.Context, pgtype.UUID) (int64, error) {
+	return 0, f.err("inbox")
+}
+
+func (f failing) PeekAffirmation(context.Context, auth.User, time.Time) (*manifesting.Affirmation, error) {
+	return nil, f.err("manifesting")
+}
+
+func (f failing) ReadWeek(context.Context, auth.User, time.Time, time.Time) (reviews.Detail, error) {
+	return reviews.Detail{}, f.err("reviews")
+}
+
+// A summary that silently lacks a part would be taken for the truth.
+func TestModuleErrorsAreReported(t *testing.T) {
+	user := auth.User{TimeZone: "Asia/Jakarta"}
+	service := func(at string) *summaries.Service {
+		f := failing{at}
+		return summaries.NewService(f, f, f, f, f)
+	}
+	for _, module := range []string{"tasks", "goals", "inbox", "manifesting"} {
+		if _, err := service(module).Morning(t.Context(), user, morning); !errors.Is(err, errModule) {
+			t.Errorf("Morning() with a failing %s module: error = %v", module, err)
+		}
+	}
+	if _, err := service("reviews").Weekly(t.Context(), user, morning); !errors.Is(err, errModule) {
+		t.Errorf("Weekly() error = %v", err)
+	}
+	if _, err := service("").Morning(t.Context(), user, morning); err != nil {
+		t.Errorf("Morning() error = %v", err)
+	}
 }

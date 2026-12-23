@@ -21,6 +21,7 @@ func TestClean(t *testing.T) {
 		"a\u0085b\u009fc\u2028d":     "a b c d",
 		"a\u2029b\u00a0c":            "a b c",
 		"\ufeffa\u202eb\u2066c":      "abc",
+		"\u200fa\u200eb\u061cc":      "abc",
 		"\U0001F468\u200d\U0001F469": "\U0001F468\u200d\U0001F469", // A joiner is part of an emoji.
 		"a\xffb":                     "a\ufffdb",
 		"\n\t":                       "",

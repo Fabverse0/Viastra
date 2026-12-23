@@ -15,7 +15,7 @@ type PlanTask struct {
 	ID      pgtype.UUID `json:"id"`
 	Title   string      `json:"title"`
 	Status  string      `json:"status"`  // open, done or skipped.
-	DueDate *string     `json:"dueDate"` // Null for a recurring task.
+	DueDate *string     `json:"dueDate"` // Null for a recurring task or one without a date.
 }
 
 // A DayPlan lists each task once: a focused task is only in Focus.
