@@ -30,8 +30,8 @@ const (
 	// Longer than Neon stays awake, so that an idle page does not keep it running.
 	sessionCheckInterval = 30 * time.Minute
 	sessionCheckTimeout  = 5 * time.Second
-	// Well below the time the server has to shut down.
-	writeTimeout = 3 * time.Second
+	// WriteTimeout is how long a stuck stream can hold up the shutdown of the server.
+	WriteTimeout = 3 * time.Second
 )
 
 var clientIDFormat = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
@@ -109,7 +109,7 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request, sub *subscription) {
 	out := http.NewResponseController(w)
 	// The end of the response is written after this returns.
-	defer func() { _ = out.SetWriteDeadline(time.Now().Add(writeTimeout)) }()
+	defer func() { _ = out.SetWriteDeadline(time.Now().Add(WriteTimeout)) }()
 	// The first event stands for everything the client missed before this moment.
 	if send(w, out, changedEvent) != nil {
 		return
@@ -162,7 +162,7 @@ func (h *Handler) stillSignedIn(r *http.Request) bool {
 // send gives up on a client that does not read, because the server has no write
 // timeout of its own.
 func send(w io.Writer, out *http.ResponseController, message string) error {
-	if err := out.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
+	if err := out.SetWriteDeadline(time.Now().Add(WriteTimeout)); err != nil {
 		return err
 	}
 	if _, err := io.WriteString(w, message); err != nil {

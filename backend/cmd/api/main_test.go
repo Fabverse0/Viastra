@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/live"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
@@ -282,6 +283,13 @@ func TestSignOutEverywhereEndsAllStreams(t *testing.T) {
 	a.send(http.MethodPost, "/api/auth/logout-all", laptop, "")
 	for _, page := range pages {
 		page.wantEnd()
+	}
+}
+
+// A stream that is stuck in a write holds the shutdown up until the write times out.
+func TestShutdownOutlastsAStuckStream(t *testing.T) {
+	if live.WriteTimeout < time.Second || live.WriteTimeout > shutdownTimeout/2 {
+		t.Errorf("live.WriteTimeout = %v, want 1s to %v", live.WriteTimeout, shutdownTimeout/2)
 	}
 }
 

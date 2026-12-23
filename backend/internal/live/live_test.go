@@ -378,6 +378,24 @@ func TestChangeRightAfterConnectingWaitsForTheGap(t *testing.T) {
 	})
 }
 
+// The other tests use the constants themselves, so they accept any value.
+func TestTimesFitTheWorldOutside(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		value, min, max time.Duration
+	}{
+		// Cloudflare closes a connection after 100 silent seconds.
+		{"heartbeatInterval", heartbeatInterval, 10 * time.Second, 50 * time.Second},
+		// Each check wakes Neon, but an ended session must not stay connected for long.
+		{"sessionCheckInterval", sessionCheckInterval, 30 * time.Minute, time.Hour},
+		{"minEventGap", minEventGap, 500 * time.Millisecond, 5 * time.Second},
+	} {
+		if tt.value < tt.min || tt.value > tt.max {
+			t.Errorf("%s = %v, want %v to %v", tt.name, tt.value, tt.min, tt.max)
+		}
+	}
+}
+
 func TestSilentStreamGetsHeartbeats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newApp(t)
@@ -627,8 +645,8 @@ func TestStuckClientHoldsUpNobody(t *testing.T) {
 			t.Errorf("publishing waited %v for the stuck client", took)
 		}
 		<-done
-		if took := time.Since(start); took != writeTimeout {
-			t.Errorf("gave up after %v, want %v", took, writeTimeout)
+		if took := time.Since(start); took != WriteTimeout {
+			t.Errorf("gave up after %v, want %v", took, WriteTimeout)
 		}
 		if got := a.openStreams(); got != 1 {
 			t.Errorf("open streams = %d, want only the healthy one", got)
@@ -651,8 +669,8 @@ func TestEndOfStreamHasADeadline(t *testing.T) {
 		time.Sleep(time.Second)
 		a.stop()
 		<-done
-		if got := time.Until(w.deadline); got != writeTimeout {
-			t.Errorf("deadline is %v away, want %v", got, writeTimeout)
+		if got := time.Until(w.deadline); got != WriteTimeout {
+			t.Errorf("deadline is %v away, want %v", got, WriteTimeout)
 		}
 	})
 }
