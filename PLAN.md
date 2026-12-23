@@ -229,6 +229,7 @@ viastra/
 │   │   ├── notes/
 │   │   ├── timeline/
 │   │   ├── reviews/
+│   │   ├── summaries/
 │   │   ├── notifications/
 │   │   ├── search/
 │   │   ├── export/
@@ -440,3 +441,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-23 | Review mingguan, bulanan, dan tahunan memuat wishlist yang terwujud di periodenya. Yang diarsipkan atau dibatalkan terwujudnya tidak dihitung. Lihat ADR 0006 dan 0012. |
 | 2026-12-23 | Pencarian dan cuplikan hanya membaca teks tautan, bukan tipe dan ID-nya, dan teks itu selalu dicari sebagai kata tersendiri. Fungsi database `strip_link_markers` dipakai untuk vektor, cuplikan, dan ringkasan catatan. Lihat ADR 0013. |
 | 2026-12-23 | Hasil ekspor bisa dipulihkan ke akun yang masih kosong lewat `POST /api/import`, dengan pratinjau sebagai bawaan. Semua ID diganti dan rujukannya ikut disesuaikan. Setiap modul memeriksa dan menulis tabelnya sendiri dalam satu transaksi, dan test menjaga supaya tabel yang diekspor selalu bisa diimpor. Dibatasi 100.000 tautan per file, karena tabel tautan memakan disk beberapa kali ukuran teksnya, juga saat pratinjau. Lihat ADR 0015. |
+| 2026-12-23 | Isi rangkuman pagi dan mingguan disusun modul `summaries` sebagai teks polos dua bahasa, dengan pratinjau di `GET /api/summaries/morning` dan `/api/summaries/weekly`. Membacanya tidak mengubah data, dan pengirimannya belum dibuat. Rangkuman mingguan untuk minggu yang sudah selesai, jadi baru bisa dikirim Senin mulai pukul 03.00. Lihat ADR 0017. |
