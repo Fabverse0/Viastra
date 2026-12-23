@@ -70,13 +70,22 @@ func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goal
 	}
 }
 
+// ReadWeek is the review of the week holding date, with its summary, as of the
+// instant at. It writes nothing.
+func (s *Service) ReadWeek(ctx context.Context, user auth.User, date, at time.Time) (Detail, error) {
+	return s.reviewAt(ctx, user, weekly, date, at, patchInput{})
+}
+
 // review reads or patches a started period. An empty input only reads.
 func (s *Service) review(ctx context.Context, user auth.User, kind string, date time.Time, input patchInput) (Detail, error) {
+	return s.reviewAt(ctx, user, kind, date, s.now(), input)
+}
+
+func (s *Service) reviewAt(ctx context.Context, user auth.User, kind string, date, now time.Time, input patchInput) (Detail, error) {
 	loc, err := loadLocation(user)
 	if err != nil {
 		return Detail{}, err
 	}
-	now := s.now()
 	p, err := startedPeriod(kind, date, now, loc)
 	if err != nil {
 		return Detail{}, err
