@@ -1,0 +1,265 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/platform/config"
+	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
+	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
+)
+
+const eventLine = "event: changed"
+
+type app struct {
+	t      *testing.T
+	pool   *pgxpool.Pool
+	router chi.Router
+	server *httptest.Server
+	auth   *auth.Service
+	stop   context.CancelFunc
+}
+
+// newApp serves the same routes as the real program.
+func newApp(t *testing.T) *app {
+	t.Helper()
+	emails := []string{"owner@example.com", "other@example.com"}
+	cfg := config.Config{
+		BaseURL: "http://localhost:5173", AllowedEmails: emails,
+		JobsToken: secret.New(strings.Repeat("x", 32)),
+	}
+	pool := dbtest.New(t)
+	stopping, stop := context.WithCancel(t.Context())
+	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &app{
+		t: t, pool: pool, router: router, stop: stop,
+		server: httptest.NewTestServer(t, router), auth: auth.NewService(pool, emails),
+	}
+}
+
+func (a *app) signIn(name string) string {
+	a.t.Helper()
+	token, err := a.auth.SignIn(a.t.Context(), auth.Identity{GoogleID: name, Email: name + "@example.com", Name: name})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return token
+}
+
+func (a *app) send(method, path, token, body string) *http.Response {
+	a.t.Helper()
+	// Only a stream that fails to do what a test expects reaches this limit.
+	ctx, cancel := context.WithTimeout(a.t.Context(), 20*time.Second)
+	a.t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, method, "http://viastra.example"+path, strings.NewReader(body))
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	req.Header.Set("Cookie", "viastra_session="+token)
+	res, err := a.server.Client().Do(req)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	a.t.Cleanup(func() { _ = res.Body.Close() })
+	return res
+}
+
+type stream struct {
+	t     *testing.T
+	lines *bufio.Scanner
+	leave func() error
+}
+
+// open connects a page and reads the event that every stream starts with.
+func (a *app) open(token string) stream {
+	a.t.Helper()
+	res := a.send(http.MethodGet, "/api/events", token, "")
+	if res.StatusCode != http.StatusOK {
+		a.t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	s := stream{t: a.t, lines: bufio.NewScanner(res.Body), leave: res.Body.Close}
+	s.wantChanged()
+	return s
+}
+
+func (s stream) wantChanged() {
+	s.t.Helper()
+	if !s.next() {
+		s.t.Fatalf("the stream ended without an event: %v", s.lines.Err())
+	}
+}
+
+func (s stream) wantEnd() {
+	s.t.Helper()
+	if s.next() {
+		s.t.Fatal("received an event, want the end of the stream")
+	}
+	if err := s.lines.Err(); err != nil {
+		s.t.Fatalf("the stream did not end by itself: %v", err)
+	}
+}
+
+// next reports whether another event arrives before the stream ends.
+func (s stream) next() bool {
+	for s.lines.Scan() {
+		if s.lines.Text() == eventLine {
+			return true
+		}
+	}
+	return false
+}
+
+// Writes that no open page is told about. Both run without a known user.
+var unannounced = []string{
+	"POST /api/auth/logout",       // Its streams end with the session.
+	"POST /api/internal/jobs/run", // A job that changes what a user sees has to publish it itself.
+}
+
+// Every route that can change data has to reach the other devices, including the
+// routes that do not exist yet. Each is called with its own middleware and an
+// endpoint that always succeeds.
+func TestEveryWriteIsAnnounced(t *testing.T) {
+	a := newApp(t)
+	token := a.signIn("owner")
+	var open []string
+	writes := 0
+	err := chi.Walk(a.router, func(method, route string, _ http.Handler, middlewares ...func(http.Handler) http.Handler) error {
+		if slices.Contains([]string{http.MethodGet, http.MethodHead, http.MethodOptions}, method) {
+			return nil
+		}
+		writes++
+		name := method + " " + route
+		handler := chi.Chain(middlewares...).HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+		call := func(cookie string) int {
+			rec := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(t.Context(), method, "/api/any", nil)
+			r.Header.Set("Cookie", cookie)
+			handler.ServeHTTP(rec, r)
+			return rec.Code
+		}
+		if call("") != http.StatusUnauthorized {
+			open = append(open, name)
+			return nil
+		}
+		page := a.open(token)
+		defer func() { _ = page.leave() }()
+		if status := call("viastra_session=" + token); status != http.StatusNoContent {
+			t.Errorf("%s: status = %d, want 204", name, status)
+			return nil
+		}
+		if !page.next() {
+			t.Errorf("%s changes data without telling the other devices", name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(open)
+	if !slices.Equal(open, unannounced) {
+		t.Errorf("writes outside RequireUser = %q, want %q", open, unannounced)
+	}
+	if writes < 20 {
+		t.Errorf("checked %d writes, which cannot be all of them", writes)
+	}
+}
+
+func TestChangeReachesTheOtherDevice(t *testing.T) {
+	a := newApp(t)
+	owner, other := a.open(a.signIn("owner")), a.open(a.signIn("other"))
+	res := a.send(http.MethodPost, "/api/notes", a.signIn("owner"), `{"title":"Secret title"}`)
+	if res.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("status = %d, %s", res.StatusCode, body)
+	}
+	owner.wantChanged()
+	// Had the change reached the other user, it would come before the end.
+	a.stop()
+	other.wantEnd()
+}
+
+func TestStreamEndsWithItsSession(t *testing.T) {
+	a := newApp(t)
+	end := func(sql string) func(string) {
+		return func(string) {
+			if _, err := a.pool.Exec(t.Context(), sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, tt := range []struct {
+		name string
+		end  func(token string)
+	}{
+		{"signed out", func(token string) { a.send(http.MethodPost, "/api/auth/logout", token, "") }},
+		{"revoked", end("UPDATE sessions SET revoked_at = now()")},
+		{"expired", end("UPDATE sessions SET expires_at = now()")},
+		{"deleted", end("DELETE FROM sessions")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			token := a.signIn("owner")
+			page := a.open(token)
+			tt.end(token)
+			a.send(http.MethodPost, "/api/notes", a.signIn("owner"), `{"title":"After"}`)
+			page.wantEnd()
+			if res := a.send(http.MethodGet, "/api/events", token, ""); res.StatusCode != http.StatusUnauthorized {
+				t.Errorf("connecting again = %d, want 401", res.StatusCode)
+			}
+		})
+	}
+}
+
+func TestSignOutEverywhereEndsAllStreams(t *testing.T) {
+	a := newApp(t)
+	laptop, phone := a.signIn("owner"), a.signIn("owner")
+	pages := []stream{a.open(laptop), a.open(phone)}
+	a.send(http.MethodPost, "/api/auth/logout-all", laptop, "")
+	for _, page := range pages {
+		page.wantEnd()
+	}
+}
+
+func TestShutdownEndsStreams(t *testing.T) {
+	a := newApp(t)
+	page := a.open(a.signIn("owner"))
+	start := time.Now()
+	a.stop()
+	ctx, cancel := context.WithTimeout(t.Context(), shutdownTimeout)
+	defer cancel()
+	if err := a.server.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown() error = %v", err)
+	}
+	if took := time.Since(start); took > shutdownTimeout/3 {
+		t.Errorf("shutdown took %v", took)
+	}
+	page.wantEnd()
+}
+
+// An open stream must leave the connections of the pool to other requests.
+func TestStreamHoldsNoDatabaseConnection(t *testing.T) {
+	a := newApp(t)
+	token := a.signIn("owner")
+	for range 5 {
+		a.open(token)
+	}
+	if got := a.pool.Stat().AcquiredConns(); got != 0 {
+		t.Errorf("connections in use = %d, want 0", got)
+	}
+}
