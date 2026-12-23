@@ -38,7 +38,9 @@ export function safePath(target: unknown, origin: string): string {
 	if (typeof target !== 'string') return '/';
 	try {
 		const url = new URL(target, origin);
-		if (url.origin !== origin || isApiPath(url.pathname)) return '/';
+		// Two slashes at the start would name another site once the origin is gone.
+		if (url.origin !== origin || url.pathname.startsWith('//')) return '/';
+		if (isApiPath(decodeURIComponent(url.pathname))) return '/';
 		return url.pathname + url.search + url.hash;
 	} catch {
 		return '/';
@@ -48,4 +50,31 @@ export function safePath(target: unknown, origin: string): string {
 export function isOpenPathMessage(data: unknown): data is OpenPathMessage {
 	const message = Object(data) as Partial<Record<keyof OpenPathMessage, unknown>>;
 	return message.type === 'open-path' && typeof message.path === 'string';
+}
+
+/** The part of the worker's `clients` used here. The app compiles this file without worker types. */
+type Windows = {
+	matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<
+		ReadonlyArray<{
+			focused: boolean;
+			focus(): Promise<unknown>;
+			postMessage(message: unknown): void;
+		}>
+	>;
+	openWindow(url: string): Promise<unknown>;
+};
+
+/** Shows a page in the open window that was used last, or in a new one. */
+export async function openPath(clients: Windows, path: string): Promise<void> {
+	// A window that was opened or reloaded without this worker is not controlled by it.
+	const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+	const open = windows.find((client) => client.focused) ?? windows[0];
+	if (!open) {
+		await clients.openWindow(path);
+		return;
+	}
+	await open.focus();
+	// The page goes there by itself, so that the app does not have to load again.
+	const message: OpenPathMessage = { type: 'open-path', path };
+	open.postMessage(message);
 }

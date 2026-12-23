@@ -1,7 +1,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
-import { readPush, safePath, type OpenPathMessage } from './notifications.js';
+import { openPath, readPush, safePath } from './notifications.js';
 import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
 
 const CACHE_PREFIX = 'viastra-';
@@ -87,20 +87,7 @@ self.addEventListener('push', (event) => {
 	);
 });
 
-async function openPath(path: string) {
-	const windows = await self.clients.matchAll({ type: 'window' });
-	const open = windows.find((client) => client.focused) ?? windows[0];
-	if (!open) {
-		await self.clients.openWindow(path);
-		return;
-	}
-	await open.focus();
-	// The page goes there by itself, so that the app does not have to load again.
-	const message: OpenPathMessage = { type: 'open-path', path };
-	open.postMessage(message);
-}
-
 self.addEventListener('notificationclick', (event) => {
 	event.notification.close();
-	event.waitUntil(openPath(safePath(event.notification.data, self.location.origin)));
+	event.waitUntil(openPath(self.clients, safePath(event.notification.data, self.location.origin)));
 });
