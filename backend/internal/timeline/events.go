@@ -36,25 +36,32 @@ type Event struct {
 	Mood       pgtype.Int2
 }
 
+// entityTypeOf returns what an event is about. It is empty for an unknown event.
+func entityTypeOf(event EventType) string {
+	switch event {
+	case TaskCompleted, TaskReopened:
+		return "task"
+	case MilestoneCompleted, MilestoneReopened:
+		return "milestone"
+	case GoalCompleted, GoalReopened:
+		return "goal"
+	case NoteCreated:
+		return "note"
+	case AchievementCreated:
+		return "achievement"
+	case WishlistFulfilled, WishlistUnfulfilled:
+		return "wishlist_item"
+	case MoodRecorded, MoodCleared:
+		return "daily_log"
+	default:
+		return ""
+	}
+}
+
 // Append writes an event in the same transaction as the action it describes.
 func Append(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, event Event) error {
-	var entityType string
-	switch event.Type {
-	case TaskCompleted, TaskReopened:
-		entityType = "task"
-	case MilestoneCompleted, MilestoneReopened:
-		entityType = "milestone"
-	case GoalCompleted, GoalReopened:
-		entityType = "goal"
-	case NoteCreated:
-		entityType = "note"
-	case AchievementCreated:
-		entityType = "achievement"
-	case WishlistFulfilled, WishlistUnfulfilled:
-		entityType = "wishlist_item"
-	case MoodRecorded, MoodCleared:
-		entityType = "daily_log"
-	default:
+	entityType := entityTypeOf(event.Type)
+	if entityType == "" {
 		return errors.New("invalid timeline event type")
 	}
 	return timelinedb.New(tx).AppendEvent(ctx, timelinedb.AppendEventParams{

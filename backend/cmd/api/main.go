@@ -19,6 +19,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
+	"github.com/Fabverse0/viastra/backend/internal/dataimport"
 	"github.com/Fabverse0/viastra/backend/internal/export"
 	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
@@ -145,6 +146,7 @@ func run() error {
 	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
+	dataimport.NewHandler(dataimport.NewService(areaService, dataimport.Targets(), time.Now), logger).Register(router, authHandler.RequireUser)
 	integrationService := integrations.NewService(pool, cfg.IntegrationKeys)
 	integrations.NewHandler(integrationService, logger).Register(router, authHandler.RequireUser)
 	jobRunner := jobs.NewRunner(pool, logger,

@@ -30,6 +30,9 @@ func (f *Field[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Sent is a field with a value, for code that checks input of its own.
+func Sent[T any](value T) Field[T] { return Field[T]{Value: value, Set: true} }
+
 // Or returns the sent value, or current when the field was omitted.
 func (f Field[T]) Or(current T) T {
 	if f.Set {
@@ -48,6 +51,9 @@ func (f *Nullable[T]) UnmarshalJSON(data []byte) error {
 	f.Set = true
 	return json.Unmarshal(data, &f.Value)
 }
+
+// SentOrNull is Sent for a field that can be null.
+func SentOrNull[T any](value *T) Nullable[T] { return Nullable[T]{Value: value, Set: true} }
 
 // ParseID accepts only the canonical UUID form with dashes.
 func ParseID(raw string) (pgtype.UUID, bool) {
