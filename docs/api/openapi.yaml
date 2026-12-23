@@ -32,8 +32,11 @@ info:
     | 422 | A value breaks a rule |
     | 500 | A fault in the server. The log entry has the `X-Request-Id` of the response |
 
-    Four answers are plain text instead of JSON: a refused cross-origin request (403), an
-    unknown path (404), a method that the path does not have (405), and a crash (500).
+    Three answers are plain text instead of JSON: a refused cross-origin request (403), an
+    unknown path (404), and a crash (500). A method that the path does not have answers 405
+    without a body, and the `Allow` header names the ones it has.
+
+    Every answer has an `X-Request-Id`, and JSON is sent with `Cache-Control: no-store`.
 
     ## Requests from other sites
     A request that is not `GET`, `HEAD` or `OPTIONS` is refused with 403 when the browser says
@@ -42,8 +45,14 @@ info:
 
     ## Request bodies
     A body is one JSON object of at most 64 KiB, unless the operation states another limit.
-    An unknown or repeated field, a value of the wrong type, and `null` where it is not allowed
-    all answer `400 invalid_json`.
+    A larger one, an unknown or repeated field, a value of the wrong type, and `null` where it
+    is not allowed all answer `400 invalid_json`. Only `POST /api/import`, which takes a file,
+    answers 413 when it is too large.
+
+    A few fields are read as they were sent, so a wrong type in them breaks a rule instead and
+    answers 422 with the code of that field: `targetValue`, `estimatedPrice`, the `value` of a
+    progress entry, `frontmatter`, and `evidence`, also for an unknown field inside it. For
+    example, `"targetValue": "5"` answers `422 invalid_target_value`.
 
     `PATCH` changes only the fields that are sent. In a field that allows `null`, `null` clears
     the stored value, and leaving the field out keeps it.
@@ -505,8 +514,9 @@ paths:
       description: |
         Reads goals and milestones from one Markdown document in the format of `docs/goals-2027.md`.
         It only shows what would happen, unless `dryRun` is `false`. All of it is saved or none.
-        Missing areas are created, and a goal whose title the area already has is skipped, so the
-        same document can be imported again. The body may be 1.2 MiB, and the document 200 KiB.
+        Missing areas are created. A goal is skipped when its area already has one with the same
+        title, ignoring case, that starts in the year of `period`, even if that one is archived. So
+        the same document can be imported again. The body may be 1.2 MiB, and the document 200 KiB.
       requestBody:
         required: true
         content:
@@ -671,8 +681,8 @@ paths:
       operationId: createGoalEntry
       summary: Add a progress entry
       description: |
-        Only for an active goal of type `target` that is not archived. Otherwise it answers
-        `409 goal_not_loggable`. The date is today when it is left out.
+        Only for an active or paused goal of type `target` that is not archived. Otherwise it
+        answers `409 goal_not_loggable`. The date is today when it is left out.
       requestBody:
         required: true
         content:
@@ -1004,7 +1014,10 @@ paths:
       description: |
         The body may be 1 MiB. `404` can mean the area or milestone. `invalid_task_link` means that both
         were given, and `invalid_recurrence` that the rule does not go with the other fields.
-        A new rule starts today, unless `recurrenceStart` is sent too.
+
+        A task that does not recur yet needs `recurrenceStart` together with its rule. When the rule
+        of a recurring task changes after it has started, the new rule starts today, unless
+        `recurrenceStart` is sent too. `"recurrenceRule": null` also clears `recurrenceStart`.
       requestBody:
         required: true
         content:
@@ -2239,8 +2252,9 @@ paths:
       operationId: patchWish
       summary: Change, fulfil or archive a wish
       description: |
-        A locked wish cannot be fulfilled: `409 reward_locked`. `404` can also mean the new reward goal.
-        The body may be 128 KiB.
+        `409 reward_locked` means that the reward goal is not completed: a wish cannot be fulfilled
+        then, and a fulfilled wish cannot be linked to such a goal. `404` can also mean the new
+        reward goal. The body may be 128 KiB.
       requestBody:
         required: true
         content:
@@ -2290,8 +2304,9 @@ paths:
       operationId: promoteWish
       summary: Turn a wish into a goal
       description: |
-        Works once per wish. The title and description come from the wish when they are left out, and
-        `targetValue` from its estimated price. `404` can also mean the area. The body may be 128 KiB.
+        Works once per wish. The title and description come from the wish when they are left out. With
+        `progressType` `target`, `targetValue` does too, from the estimated price. `404` can also mean
+        the area. The body may be 128 KiB.
       requestBody:
         required: true
         content:
@@ -2819,8 +2834,12 @@ components:
         status: {$ref: "#/components/schemas/GoalStatus"}
         progressType: {$ref: "#/components/schemas/ProgressType"}
         manualProgress: {type: integer, minimum: 0, maximum: 100}
-        targetValue: {type: [number, "null"], description: Null if it was never set.}
-        unit: {type: string}
+        targetValue:
+          type: [number, "null"]
+          description: |
+            Null unless `progressType` is `target`. The stored value is kept, and comes back when the
+            goal gets that type again.
+        unit: {type: string, description: "Like `targetValue`, but empty instead of null."}
         currentValue:
           type: [number, "null"]
           description: The sum of the entries that are not archived. Null unless `progressType` is `target`.
@@ -2950,7 +2969,7 @@ components:
                     status:
                       type: string
                       enum: [created, skipped]
-                      description: Skipped when the area already has a goal with this title.
+                      description: Skipped when the area already has a goal with this title in the year of `period`.
                     progressType: {$ref: "#/components/schemas/ProgressType"}
                     milestones:
                       type: array
@@ -2992,9 +3011,14 @@ components:
         recurrenceRule:
           type: [string, "null"]
           description: |
-            An RFC 5545 RRULE without a time, with `FREQ` from `DAILY` to `YEARLY`. The week
-            starts on Monday. A recurring task needs `recurrenceStart` too and has no `dueDate`
-            and no completion of its own.
+            An RFC 5545 RRULE of at most 1024 bytes. The supported parts are `FREQ` (`DAILY`,
+            `WEEKLY`, `MONTHLY` or `YEARLY`), `INTERVAL`, `COUNT` or `UNTIL` (a date as `YYYYMMDD`),
+            `BYDAY`, `BYMONTHDAY` and `BYMONTH`. Any other part, such as `BYSETPOS` or `WKST`, is
+            refused. The week starts on Monday. The rule is stored in a short, uniform form, so it
+            can come back written differently: `INTERVAL=1` is left out, for example.
+
+            A recurring task needs `recurrenceStart` too and has no `dueDate` and no completion of
+            its own.
           examples: ["FREQ=WEEKLY;BYDAY=MO,TH"]
         recurrenceStart: {type: [string, "null"], format: date}
         completed: {type: boolean}
