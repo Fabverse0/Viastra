@@ -32,7 +32,9 @@ class FakeSource extends EventTarget {
 }
 
 class FakePage extends EventTarget {
-	visibilityState: DocumentVisibilityState = 'visible';
+	constructor(public visibilityState: DocumentVisibilityState = 'visible') {
+		super();
+	}
 
 	show(visibilityState: DocumentVisibilityState) {
 		this.visibilityState = visibilityState;
@@ -40,11 +42,12 @@ class FakePage extends EventTarget {
 	}
 }
 
-function start(status = 200) {
-	const page = new FakePage();
+const answer = (status: number) => () => Promise.resolve(new Response('{}', { status }));
+
+function start(me: () => Promise<Response> = answer(200), page = new FakePage()) {
 	const onChange = vi.fn();
 	const onSignedOut = vi.fn();
-	const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response('{}', { status })));
+	const fetchFn = vi.fn<typeof fetch>(me);
 	const stop = connectLive({
 		onChange,
 		onSignedOut,
@@ -84,7 +87,7 @@ describe('connectLive', () => {
 	});
 
 	it('stops for good when the session has ended', async () => {
-		const { page, onSignedOut, fetchFn } = start(401);
+		const { page, onSignedOut, fetchFn } = start(answer(401));
 		latest().fail(CLOSED);
 		await settle();
 		expect(fetchFn).toHaveBeenCalledWith('/api/me', expect.anything());
@@ -95,7 +98,7 @@ describe('connectLive', () => {
 	});
 
 	it.each([200, 503])('tries again ever more slowly when /me answers %i', async (status) => {
-		const { onSignedOut } = start(status);
+		const { onSignedOut } = start(answer(status));
 		for (const wait of [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000]) {
 			const before = FakeSource.all.length;
 			latest().fail(CLOSED);
@@ -110,6 +113,31 @@ describe('connectLive', () => {
 		await vi.advanceTimersByTimeAsync(5_000);
 		expect(FakeSource.all).toHaveLength(before + 1);
 		expect(onSignedOut).not.toHaveBeenCalled();
+	});
+
+	it('does not take a missing answer of /me for the end of the session', async () => {
+		const timeoutFn = vi.spyOn(AbortSignal, 'timeout');
+		const { onSignedOut } = start(() => Promise.reject(new TypeError('network error')));
+		latest().fail(CLOSED);
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(FakeSource.all).toHaveLength(2);
+
+		timeoutFn.mockReturnValue(AbortSignal.abort(new DOMException('Timed out', 'TimeoutError')));
+		try {
+			latest().fail(CLOSED);
+			await vi.advanceTimersByTimeAsync(10_000);
+		} finally {
+			timeoutFn.mockRestore();
+		}
+		expect(FakeSource.all).toHaveLength(3);
+		expect(onSignedOut).not.toHaveBeenCalled();
+	});
+
+	it('waits for a page that starts out hidden', () => {
+		const { page } = start(answer(200), new FakePage('hidden'));
+		expect(FakeSource.all).toHaveLength(0);
+		page.show('visible');
+		expect(FakeSource.all).toHaveLength(1);
 	});
 
 	it('is only connected while the page is visible', () => {
@@ -135,7 +163,7 @@ describe('connectLive', () => {
 	);
 
 	it('closes when asked and does not come back', async () => {
-		const { page, stop, onSignedOut } = start(401);
+		const { page, stop, onSignedOut } = start(answer(401));
 		latest().fail(CLOSED);
 		stop();
 		page.show('visible');
