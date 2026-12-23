@@ -78,7 +78,7 @@ func run() error {
 		}
 	}()
 
-	router, err := newRouter(ctx, cfg, logger, pool)
+	router, err := newRouter(ctx, cfg, logger, pool, nil)
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func run() error {
 }
 
 // newRouter puts all modules together. ctx ends when the server stops.
-func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) (chi.Router, error) {
+func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, pushTransport http.RoundTripper) (chi.Router, error) {
 	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
 	if err != nil {
 		return nil, err
@@ -164,7 +164,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	})
 	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
-	pushClient := webpush.NewClient(cfg.PushKey, cfg.PushSubject, nil)
+	pushClient := webpush.NewClient(cfg.PushKey, cfg.PushSubject, pushTransport)
 	push := notifications.NewPush(pool, pushClient, authService, summaryService, dailyLogService, manifestingService, time.Now, logger)
 	notifications.NewPushHandler(push, authHandler.SessionID, logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)

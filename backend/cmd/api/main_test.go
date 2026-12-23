@@ -47,7 +47,7 @@ func newApp(t *testing.T) *app {
 	}
 	pool := dbtest.New(t)
 	stopping, stop := context.WithCancel(t.Context())
-	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool)
+	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
