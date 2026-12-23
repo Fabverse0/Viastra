@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -130,6 +132,25 @@ func TestAllIsLinear(t *testing.T) {
 				t.Errorf("10 passes took %v", took)
 			}
 		})
+	}
+}
+
+func TestMapIDs(t *testing.T) {
+	swap := func(id pgtype.UUID) pgtype.UUID {
+		if id.String() == one {
+			_ = id.Scan(two)
+		}
+		return id
+	}
+	text := func(id string) string {
+		return "a [[goal:" + id + "|Lari]] [[Judul]] [[task:" + id + "]]\r\n| [[note:" + id + `\|x]] |` + "\n"
+	}
+	rest := "`[[goal:" + one + "]]` https://example.com/" + one
+	if got, want := MapIDs(text(one)+rest, swap), text(two)+rest; got != want {
+		t.Errorf("text = %q, want %q", got, want)
+	}
+	if got := MapIDs(rest, swap); got != rest {
+		t.Errorf("text = %q, want %q", got, rest)
 	}
 }
 

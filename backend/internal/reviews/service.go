@@ -60,12 +60,13 @@ type Service struct {
 	dailylog     moodReader
 	tasks        consistencyReader
 	achievements achievementReader
+	wishes       wishReader
 }
 
-func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader, achievements achievementReader) *Service {
+func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader, achievements achievementReader, wishes wishReader) *Service {
 	return &Service{
 		pool: pool, queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog, tasks: tasks,
-		achievements: achievements,
+		achievements: achievements, wishes: wishes,
 	}
 }
 
@@ -119,7 +120,10 @@ func (s *Service) review(ctx context.Context, user auth.User, kind string, date 
 func (s *Service) save(ctx context.Context, params reviewsdb.UpsertReviewParams) (reviewsdb.UpsertReviewRow, error) {
 	var row reviewsdb.UpsertReviewRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		var err error
+		err := auth.HoldOffImport(ctx, tx, params.UserID)
+		if err != nil {
+			return err
+		}
 		row, err = s.queries.WithTx(tx).UpsertReview(ctx, params)
 		if err != nil || !params.SetContent {
 			return err

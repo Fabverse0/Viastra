@@ -13,18 +13,17 @@ import (
 
 const searchLogs = `-- name: SearchLogs :many
 SELECT id, log_date, updated_at, rank,
-       ts_headline('simple', regexp_replace(replace(content, '<', E'\x03'), $1::text, '\1', 'g'), $2::text::tsquery, $3::text)::text AS snippet
+       ts_headline('simple', strip_link_markers(replace(content, '<', E'\x03')), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
-    SELECT id, log_date, note || E'\n' || gratitude AS content, updated_at, ts_rank(search, $2::text::tsquery)::real AS rank
+    SELECT id, log_date, note || E'\n' || gratitude AS content, updated_at, ts_rank(search, $1::text::tsquery)::real AS rank
     FROM daily_logs
-    WHERE user_id = $4 AND search @@ $2::text::tsquery
+    WHERE user_id = $3 AND search @@ $1::text::tsquery
     ORDER BY rank DESC, updated_at DESC, id DESC
-    LIMIT $5::integer
+    LIMIT $4::integer
 ) AS matches
 `
 
 type SearchLogsParams struct {
-	LinkPattern     string
 	Query           string
 	HeadlineOptions string
 	UserID          pgtype.UUID
@@ -42,7 +41,6 @@ type SearchLogsRow struct {
 // Snippets are made after the limit, so only returned rows need one.
 func (q *Queries) SearchLogs(ctx context.Context, arg SearchLogsParams) ([]SearchLogsRow, error) {
 	rows, err := q.db.Query(ctx, searchLogs,
-		arg.LinkPattern,
 		arg.Query,
 		arg.HeadlineOptions,
 		arg.UserID,

@@ -5,7 +5,8 @@
 //
 // Like Obsidian it skips code, though not code that is only indented, which looks
 // the same as text inside a list. A code span ends with its line. Reading takes one
-// pass, whatever the text.
+// pass, whatever the text. The database function strip_link_markers reads links
+// for search and previews, so a change of the syntax has to reach it too.
 package wikilink
 
 import (
@@ -18,11 +19,10 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
-const maxTypeBytes = 32
-
-// Pattern matches a link in a PostgreSQL regular expression, with the label as its
-// first group. It tidies short previews and does not know about code.
-const Pattern = `\[\[[a-z_]+:[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?:\\?\|([^][\r\n]*))?\]\]`
+const (
+	maxTypeBytes = 32
+	idBytes      = 36
+)
 
 // A Link is one link as written. Whether its type and ID exist is not known here.
 type Link struct {
@@ -58,6 +58,19 @@ func Replace(text string, target func(Link) (path, title string, ok bool)) strin
 		}
 		b.WriteString(text[done:m.start] + "[[" + path + bar + label + "]]")
 		done = m.end
+		return true
+	})
+	return b.String() + text[done:]
+}
+
+// MapIDs gives every link the ID that id returns for its own. Nothing else changes.
+func MapIDs(text string, id func(pgtype.UUID) pgtype.UUID) string {
+	var b strings.Builder
+	done := 0
+	scan(text, func(m match) bool {
+		start := m.start + len("[[") + len(m.Type) + len(":")
+		b.WriteString(text[done:start] + id(m.ID).String())
+		done = start + idBytes
 		return true
 	})
 	return b.String() + text[done:]
