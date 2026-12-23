@@ -47,7 +47,7 @@ func newApp(t *testing.T) *app {
 	}
 	pool := dbtest.New(t)
 	stopping, stop := context.WithCancel(t.Context())
-	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool)
+	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,5 +318,34 @@ func TestStreamHoldsNoDatabaseConnection(t *testing.T) {
 	}
 	if got := a.pool.Stat().AcquiredConns(); got != 0 {
 		t.Errorf("connections in use = %d, want 0", got)
+	}
+}
+
+// The other tests of notifications call the job directly, so they miss one that is not
+// scheduled.
+func TestJobsSendNotifications(t *testing.T) {
+	pool := dbtest.New(t)
+	doc := docsLoad(t)
+	session, _ := docsSignIn(t, pool, docsEmails[0])
+	p := docsPerson{&docsApp{router: docsRouter(t.Context(), t, pool), doc: doc, coverage: docsExpect(t, doc)}, session}
+	now := time.Now()
+	zone := docsToday(t, now).zone
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ok(t, "PATCH", "/api/me", fmt.Sprintf(`{"timeZone":%q}`, zone))
+	p.ok(t, "PATCH", "/api/settings/notifications",
+		fmt.Sprintf(`{"quietHours":null,"checkInTime":%q,"morningSummaryTime":null,"webPushEnabled":true}`, now.In(loc).Format("15:04")))
+	p.add(t, "/api/push/devices", "%s", docsSubscription(t, "201"))
+
+	run := docsCall{method: "POST", path: "/api/internal/jobs/run", header: http.Header{"Authorization": {"Bearer " + docsJobsToken}}}
+	if got := p.send(t, run); got.Code != http.StatusOK {
+		t.Fatalf("running the jobs = %d %s", got.Code, got.Body)
+	}
+	var sent int
+	err = pool.QueryRow(t.Context(), "SELECT count(*) FROM notification_deliveries WHERE kind = 'check_in' AND outcome = 'sent'").Scan(&sent)
+	if err != nil || sent != 1 {
+		t.Errorf("%d check-ins sent, %v, want 1", sent, err)
 	}
 }

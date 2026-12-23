@@ -23,6 +23,8 @@ func setEnv(t *testing.T, overrides map[string]string) {
 
 		"INTEGRATION_ENCRYPTION_KEYS": "",
 		"JOBS_TOKEN":                  "",
+		"VAPID_PRIVATE_KEY":           "",
+		"VAPID_SUBJECT":               "",
 	}
 	for key, value := range values {
 		if override, ok := overrides[key]; ok {
@@ -100,7 +102,7 @@ func TestLoadChecksBaseURL(t *testing.T) {
 func TestLoadWithoutOptionalSecrets(t *testing.T) {
 	setEnv(t, nil)
 	cfg, err := Load()
-	if err != nil || cfg.IntegrationKeys != nil || !cfg.JobsToken.IsEmpty() {
+	if err != nil || cfg.IntegrationKeys != nil || !cfg.JobsToken.IsEmpty() || cfg.PushKey != nil {
 		t.Errorf("Load() = %+v, %v, want no keys and no token", cfg, err)
 	}
 }
@@ -108,13 +110,13 @@ func TestLoadWithoutOptionalSecrets(t *testing.T) {
 func TestLoadReadsOptionalSecrets(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	token := strings.Repeat("aZ9+/=-", 5)
-	setEnv(t, map[string]string{"INTEGRATION_ENCRYPTION_KEYS": key, "JOBS_TOKEN": token})
+	setEnv(t, map[string]string{"INTEGRATION_ENCRYPTION_KEYS": key, "JOBS_TOKEN": token, "VAPID_PRIVATE_KEY": key})
 	cfg, err := Load()
-	if err != nil || cfg.IntegrationKeys == nil || cfg.JobsToken.Reveal() != token {
+	if err != nil || cfg.IntegrationKeys == nil || cfg.JobsToken.Reveal() != token || cfg.PushKey == nil {
 		t.Fatalf("Load() = %+v, %v", cfg, err)
 	}
 	for _, output := range []string{fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg)} {
-		if strings.Contains(output, key) || strings.Contains(output, token) {
+		if strings.Contains(output, key) || strings.Contains(output, token) || strings.Contains(output, "48, 49, 50") {
 			t.Errorf("printing the config shows a secret: %s", output)
 		}
 	}
@@ -123,7 +125,9 @@ func TestLoadReadsOptionalSecrets(t *testing.T) {
 func TestLoadRefusesBadOptionalSecrets(t *testing.T) {
 	for key, values := range map[string][]string{
 		"INTEGRATION_ENCRYPTION_KEYS": {" ", "my-secret-passphrase", base64.StdEncoding.EncodeToString([]byte("my-short-key"))},
-		"JOBS_TOKEN":                  {"my-short-token", strings.Repeat("a", 31), "my secret token with spaces in it, long enough"},
+		"VAPID_PRIVATE_KEY": {" ", "my-secret-passphrase", base64.StdEncoding.EncodeToString([]byte("my-short-key")),
+			base64.StdEncoding.EncodeToString(make([]byte, 32))},
+		"JOBS_TOKEN": {"my-short-token", strings.Repeat("a", 31), "my secret token with spaces in it, long enough"},
 	} {
 		for _, value := range values {
 			setEnv(t, map[string]string{key: value})
@@ -133,6 +137,40 @@ func TestLoadRefusesBadOptionalSecrets(t *testing.T) {
 			} else if trimmed := strings.TrimSpace(value); trimmed != "" && strings.Contains(err.Error(), trimmed) {
 				t.Errorf("the error quotes the value: %v", err)
 			}
+		}
+	}
+}
+
+func TestLoadChecksThePushSubject(t *testing.T) {
+	const local = "http://localhost:5173"
+	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	for _, tt := range []struct {
+		subject, baseURL, want string // An empty want is an error.
+	}{
+		{"", "https://viastra.example", "https://viastra.example"},
+		{"mailto:me@example.com", "https://viastra.example", "mailto:me@example.com"},
+		{"https://example.com/contact", local, "https://example.com/contact"},
+		{"", local, ""},
+		{"me@example.com", local, ""},
+		{"mailto:", local, ""},
+		{"mailto:Me <me@example.com>", local, ""},
+		{"http://example.com", local, ""},
+		{"https://", local, ""},
+	} {
+		env := map[string]string{"APP_ENV": "development", "APP_BASE_URL": tt.baseURL, "VAPID_SUBJECT": tt.subject, "VAPID_PRIVATE_KEY": key}
+		setEnv(t, env)
+		cfg, err := Load()
+		if tt.want != "" && (err != nil || cfg.PushSubject != tt.want) {
+			t.Errorf("%q at %s = %q, %v", tt.subject, tt.baseURL, cfg.PushSubject, err)
+		}
+		if tt.want == "" && (err == nil || !strings.Contains(err.Error(), "VAPID_SUBJECT")) {
+			t.Errorf("%q at %s: error = %v", tt.subject, tt.baseURL, err)
+		}
+		// Without a key nobody is told how to reach the server, so nothing is checked.
+		env["VAPID_PRIVATE_KEY"] = ""
+		setEnv(t, env)
+		if _, err := Load(); err != nil {
+			t.Errorf("%q without a key: %v", tt.subject, err)
 		}
 	}
 }

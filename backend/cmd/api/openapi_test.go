@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"reflect"
 	"slices"
 	"strconv"
@@ -28,6 +30,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
+	"github.com/Fabverse0/viastra/backend/internal/platform/webpush"
 )
 
 // docs/adr/0019-dokumentasi-api.md describes these tests and how to add an endpoint.
@@ -67,17 +70,28 @@ func docsLoad(t *testing.T) *openapi3.T {
 // docsRouter has every setting, because a route may exist only with one of them.
 func docsRouter(stopping context.Context, t *testing.T, pool *pgxpool.Pool) chi.Router {
 	t.Helper()
+	return docsRouterWith(stopping, t, pool, docsConfig(t))
+}
+
+func docsConfig(t *testing.T) config.Config {
+	t.Helper()
 	cfg := config.Config{
 		Env: "development", LogLevel: slog.LevelError, HTTPAddr: "unused", DatabaseURL: "unused",
 		BaseURL: "http://localhost:5173", GoogleClientID: "unused", GoogleClientSecret: "unused",
 		AllowedEmails: docsEmails, IntegrationKeys: docsKeys(t), JobsToken: secret.New(docsJobsToken),
+		PushKey: docsPushKey(t), PushSubject: "https://viastra.example",
 	}
 	for field, value := range reflect.ValueOf(cfg).Fields() {
 		if value.IsZero() {
 			t.Errorf("give config.Config.%s a value in docsRouter: a route that needs it would be missed", field.Name)
 		}
 	}
-	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool)
+	return cfg
+}
+
+func docsRouterWith(stopping context.Context, t *testing.T, pool *pgxpool.Pool, cfg config.Config) chi.Router {
+	t.Helper()
+	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool, docsPushServices{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +105,26 @@ func docsKeys(t *testing.T) *secret.Keyring {
 		t.Fatal(err)
 	}
 	return keys
+}
+
+func docsPushKey(t *testing.T) *webpush.Key {
+	t.Helper()
+	random := make([]byte, 32)
+	_, _ = rand.Read(random)
+	key, err := webpush.ParseKey(base64.StdEncoding.EncodeToString(random))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// docsPushServices answers in place of the real push services. The last part of the
+// endpoint is the status.
+type docsPushServices struct{}
+
+func (docsPushServices) RoundTrip(r *http.Request) (*http.Response, error) {
+	status, err := strconv.Atoi(path.Base(r.URL.Path))
+	return &http.Response{StatusCode: status, Header: http.Header{}, Body: http.NoBody}, err
 }
 
 // docsUnusedPool never connects, because a pool only does so for its first query.

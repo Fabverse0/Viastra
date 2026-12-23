@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/url"
 	"os"
 	"strings"
 	"unicode"
 
 	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
+	"github.com/Fabverse0/viastra/backend/internal/platform/webpush"
 )
 
 // A shorter jobs token could be guessed, because nothing limits the attempts.
@@ -31,6 +33,10 @@ type Config struct {
 	IntegrationKeys *secret.Keyring
 	// JobsToken is empty when unset. The jobs endpoint then does not exist.
 	JobsToken secret.Text
+	// PushKey is nil when unset. No push notification can then be sent.
+	PushKey *webpush.Key
+	// PushSubject tells push services whom to contact, as a mailto: or https: URL.
+	PushSubject string
 }
 
 // Load reads the process environment and reports every invalid setting at once.
@@ -77,7 +83,7 @@ func Load() (Config, error) {
 		cfg.AllowedEmails = append(cfg.AllowedEmails, strings.ToLower(email))
 	}
 
-	// Both are optional. Their errors never quote the value.
+	// These are optional. Their errors never quote the value.
 	if list := os.Getenv("INTEGRATION_ENCRYPTION_KEYS"); list != "" {
 		keys, err := secret.ParseKeys(list)
 		if err != nil {
@@ -91,6 +97,17 @@ func Load() (Config, error) {
 		}
 		cfg.JobsToken = secret.New(token)
 	}
+	if encoded := os.Getenv("VAPID_PRIVATE_KEY"); encoded != "" {
+		key, err := webpush.ParseKey(encoded)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("VAPID_PRIVATE_KEY: %w", err))
+		}
+		cfg.PushKey = key
+		cfg.PushSubject = getOr("VAPID_SUBJECT", cfg.BaseURL)
+		if !isContact(cfg.PushSubject) {
+			errs = append(errs, errors.New("VAPID_SUBJECT must be a mailto: or https: address, and is required while APP_BASE_URL is not https"))
+		}
+	}
 
 	return cfg, errors.Join(errs...)
 }
@@ -99,6 +116,17 @@ func Load() (Config, error) {
 // in a token (RFC 6750). Such a token would never match.
 func notInBearerToken(r rune) bool {
 	return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("-._~+/=", r)
+}
+
+// isContact reports whether push services accept the value as a contact. Apple
+// refuses every message without a proper one.
+func isContact(value string) bool {
+	if address, ok := strings.CutPrefix(value, "mailto:"); ok {
+		parsed, err := mail.ParseAddress(address)
+		return err == nil && parsed.Address == address
+	}
+	u, err := url.Parse(value)
+	return err == nil && u.Scheme == "https" && u.Hostname() != ""
 }
 
 func checkBaseURL(value, env string) error {

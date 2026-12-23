@@ -19,3 +19,18 @@ type NotificationSetting struct {
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
 }
+
+type PushSubscription struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	SessionID  pgtype.UUID
+	Endpoint   string
+	P256dh     []byte
+	AuthSecret []byte
+	Browser    string
+	Platform   string
+	Failure    pgtype.Text
+	FailedAt   pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}

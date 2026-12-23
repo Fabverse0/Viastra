@@ -1,5 +1,6 @@
-// Package notifications keeps each user's notification preferences. It only
-// stores them and sends nothing. It owns the notification_settings table.
+// Package notifications keeps each user's notification preferences and devices, and
+// sends what is due. It owns the notification_settings, push_subscriptions and
+// notification_deliveries tables.
 package notifications
 
 import (

@@ -1,6 +1,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { openPath, readPush, safePath } from './notifications.js';
 import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
 
 const CACHE_PREFIX = 'viastra-';
@@ -73,4 +74,20 @@ self.addEventListener('fetch', (event) => {
 	} else if (request.mode === 'navigate') {
 		event.respondWith(fetch(request).catch(() => fromCache(SHELL, request)));
 	}
+});
+
+self.addEventListener('push', (event) => {
+	const { title, path, ...options } = readPush(event.data?.text(), self.location.origin);
+	event.waitUntil(
+		self.registration.showNotification(title, {
+			...options,
+			icon: toPathname('icon-192.png'),
+			data: path
+		})
+	);
+});
+
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	event.waitUntil(openPath(self.clients, safePath(event.notification.data, self.location.origin)));
 });

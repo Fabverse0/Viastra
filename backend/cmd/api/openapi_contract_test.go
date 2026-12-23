@@ -4,6 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -97,6 +100,7 @@ func TestDocsMatchTheServer(t *testing.T) {
 	openapi3filter.RegisterBodyDecoder("text/event-stream", openapi3filter.PlainBodyDecoder)
 	days := docsToday(t, time.Now())
 	docsAccount(t, p, days)
+	docsPush(t, p, pool)
 	docsPlanning(t, p, days)
 	docsWriting(t, p, days)
 	docsLookingBack(t, p, days)
@@ -196,6 +200,57 @@ func docsAccount(t *testing.T, p docsPerson, days docsDays) {
 	p.send(t, docsCall{method: "GET", path: callback + "?state=state&error=access_denied", header: cookie})
 	p.send(t, docsCall{method: "GET", path: callback + "?state=state&error=server_error", header: cookie})
 	p.send(t, docsCall{method: "POST", path: "/api/internal/jobs/run", header: http.Header{"Authorization": {"Bearer " + docsJobsToken}}})
+}
+
+// docsSubscription is what a browser registers. Its push service answers like docsPushServices.
+func docsSubscription(t *testing.T, answer string) string {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	return fmt.Sprintf(`{"endpoint":"https://fcm.googleapis.com/fcm/send/%s","keys":{"p256dh":%q,"auth":%q}}`,
+		answer, encode(key.PublicKey().Bytes()), encode(make([]byte, 16)))
+}
+
+// docsPush covers the devices that get notifications.
+func docsPush(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
+	const devices, test = "/api/push/devices", "/api/push/test"
+	subscription := func(answer string) string { return docsSubscription(t, answer) }
+	onAnotherDevice := func() docsPerson {
+		session, _ := docsSignIn(t, pool, docsEmails[0])
+		return docsPerson{p.docsApp, session}
+	}
+	p.refused(t, 409, "no_devices", "POST", test, "")
+	p.refused(t, 422, "invalid_endpoint", "POST", devices, `{"endpoint":"https://example.com/x","keys":{"p256dh":"x","auth":"x"}}`)
+	p.refused(t, 422, "invalid_keys", "POST", devices, `{"endpoint":"https://fcm.googleapis.com/x","keys":{"p256dh":"x","auth":"x"}}`)
+	id := p.add(t, devices, "%s", subscription("1/201"))
+	p.add(t, devices, "%s", subscription("1/201"))
+	for _, answer := range []string{"2/410", "3/403", "4/503"} {
+		onAnotherDevice().add(t, devices, "%s", subscription(answer))
+	}
+	statuses := map[any]bool{}
+	for _, result := range p.ok(t, "POST", test, "")["results"].([]any) {
+		statuses[result.(map[string]any)["status"]] = true
+	}
+	if len(statuses) != 4 {
+		t.Errorf("results of a test notification = %v, want one of each", statuses)
+	}
+	p.refused(t, 429, "too_many_tests", "POST", test, "")
+	p.ok(t, "GET", "/api/push", "")
+	for i := range 6 {
+		onAnotherDevice().add(t, devices, "%s", subscription(fmt.Sprintf("more-%d/201", i)))
+	}
+	onAnotherDevice().refused(t, 409, "too_many_devices", "POST", devices, subscription("extra/201"))
+	p.ok(t, "POST", devices+"/"+id+"/remove", "")
+
+	cfg := docsConfig(t)
+	cfg.PushKey = nil
+	off := docsPerson{&docsApp{router: docsRouterWith(t.Context(), t, pool, cfg), doc: p.doc, coverage: p.coverage}, p.session}
+	off.ok(t, "GET", "/api/push", "")
+	off.refused(t, 503, "push_unavailable", "POST", devices, subscription("off/201"))
+	off.refused(t, 503, "push_unavailable", "POST", test, "")
 }
 
 // docsPlainAnswers checks the answers that belong to no operation.

@@ -6,9 +6,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/platform/i18n"
+	"github.com/Fabverse0/viastra/backend/internal/tasks"
 )
 
 func units(text string) int { return len(utf16.Encode([]rune(text))) }
@@ -106,6 +109,28 @@ func TestMessagesAreComplete(t *testing.T) {
 		}
 		if strings.Contains(text.ID+text.EN, "\u2014") {
 			t.Errorf("%s uses an em dash", name)
+		}
+	}
+}
+
+func TestShortAffirmation(t *testing.T) {
+	affirmation := &manifesting.Affirmation{Content: " I am\ncalm "}
+	long := &manifesting.Affirmation{Content: strings.Repeat("calm ", 60)}
+	focus := []tasks.PlanTask{{Title: "Run", Status: "open"}}
+	date := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
+	for name, tt := range map[string]struct {
+		data MorningData
+		want *manifesting.Affirmation
+	}{
+		"only an affirmation": {MorningData{Affirmation: affirmation}, affirmation},
+		"a cut affirmation":   {MorningData{Affirmation: long}, long},
+		"tasks as well":       {MorningData{Affirmation: affirmation, Focus: focus}, nil},
+		"inbox as well":       {MorningData{Affirmation: affirmation, InboxPending: 2}, nil},
+		"none":                {MorningData{}, nil},
+	} {
+		morning := Morning{Message: morningMessage("id", date, tt.data), Data: tt.data}
+		if got := morning.ShortAffirmation(); got != tt.want {
+			t.Errorf("%s: %q gives %+v", name, morning.Short, got)
 		}
 	}
 }

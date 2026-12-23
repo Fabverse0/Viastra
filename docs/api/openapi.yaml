@@ -77,6 +77,8 @@ info:
     Nothing is deleted. `{"archived": true}` in a `PATCH` hides an item from lists, and
     `{"archived": false}` brings it back. Lists hold only items that are not archived, unless
     `archived=true` asks for only the archived ones. A single archived item can still be read.
+    The exceptions are devices for notifications and the tokens of connected services, which are
+    access and not something the user wrote. They are deleted.
 
     ## Pages
     A list with `limit` and `cursor` returns `nextCursor`, or `null` on the last page. Pass it
@@ -159,8 +161,8 @@ paths:
       operationId: runJobs
       summary: Run all background jobs
       description: |
-        For an external scheduler. The jobs delete expired sessions and encrypt integration
-        tokens again after a key change. The call returns when all of them are done, and it is
+        For an external scheduler. The jobs send the notifications that are due, delete expired
+        sessions and encrypt integration tokens again after a key change. The call returns when all of them are done, and it is
         safe to repeat. Without `JOBS_TOKEN` in the configuration this path does not exist.
       security:
         - jobsToken: []
@@ -2661,6 +2663,155 @@ paths:
                       - invalid_check_in_time
                       - invalid_morning_summary_time
         "500": {$ref: "#/components/responses/Internal"}
+  /api/push:
+    get:
+      tags: [Settings]
+      operationId: getPushStatus
+      summary: Get the devices that receive notifications
+      description: |
+        A device is a browser that was registered with `POST /api/push/devices`. It is listed, and
+        gets notifications, only while the session that registered it goes on.
+      responses:
+        "200":
+          description: Whether this server can send notifications, and where to.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PushStatus"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/push/devices:
+    post:
+      tags: [Settings]
+      operationId: registerPushDevice
+      summary: Register this browser for notifications
+      description: |
+        Takes `endpoint` and `keys` of the browser's `PushSubscription`, without its
+        `expirationTime`, and ties them to the current session. Registering the same endpoint again
+        updates it and makes a failed device `active`. When another user registered it, the device
+        moves to the current user if both keys are the same, and is refused with `invalid_keys` if
+        not. A new endpoint replaces the one that this session registered before. A user can have 10
+        devices.
+
+        It does not turn notifications on. `webPushEnabled` in `PATCH /api/settings/notifications`
+        does.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              additionalProperties: false
+              properties:
+                endpoint:
+                  type: string
+                  description: |
+                    An https address of the push service of Chrome, Firefox, Safari or Edge, with at
+                    most 2048 characters. It is a secret and never returned.
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  additionalProperties: false
+                  properties:
+                    p256dh:
+                      type: string
+                      description: The browser's public key, an uncompressed P-256 point in base64url without padding.
+                    auth:
+                      type: string
+                      description: 16 bytes in base64url without padding.
+      responses:
+        "200":
+          description: The device was registered before and is now up to date.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PushDevice"}}}
+        "201":
+          description: The new device.
+          content: {application/json: {schema: {$ref: "#/components/schemas/PushDevice"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: The user already has 10 devices. Remove one first.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_devices]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_endpoint, invalid_keys]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/PushUnavailable"}
+  /api/push/devices/{id}/remove:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [Settings]
+      operationId: removePushDevice
+      summary: Stop notifications on a device
+      description: Deletes the device for good.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "204":
+          description: Removed.
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/push/test:
+    post:
+      tags: [Settings]
+      operationId: sendTestPush
+      summary: Send a test notification to all of the user's devices
+      description: |
+        Also sent during quiet hours, when `webPushEnabled` is off, and to `rejected` devices. A
+        device that is `gone` is only listed. It answers when every push service has, or after about
+        12 seconds. A user can run one test at a time, and the next one 10 seconds after it ended.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: What came of it on each device. It is 200 also when none of them was reached.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                additionalProperties: false
+                properties:
+                  results:
+                    type: array
+                    items: {$ref: "#/components/schemas/PushTestResult"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: The user has no device.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [no_devices]}}
+        "429":
+          description: A test is still running, or ended less than 10 seconds ago.
+          headers:
+            Retry-After:
+              required: true
+              description: Seconds to wait.
+              schema: {type: integer, minimum: 1, maximum: 10}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_tests]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/PushUnavailable"}
   /api/integrations:
     get:
       tags: [Settings]
@@ -2897,6 +3048,13 @@ components:
           schema:
             allOf: [{$ref: "#/components/schemas/Error"}]
             properties: {error: {enum: [order_outdated]}}
+    PushUnavailable:
+      description: The server has no key for notifications.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [push_unavailable]}}
     Internal:
       description: A fault in the server.
       content:
@@ -3898,10 +4056,64 @@ components:
       additionalProperties: false
       properties:
         quietHours: {$ref: "#/components/schemas/QuietHours"}
-        checkInTime: {$ref: "#/components/schemas/Clock"}
+        checkInTime:
+          allOf: [{$ref: "#/components/schemas/Clock"}]
+          description: |
+            The scheduler runs every 30 minutes, so the reminder can be up to half an hour late. When
+            quiet hours or 03:00 begin less than 30 minutes after this time, it may not be sent at
+            all.
         morningSummaryTime: {$ref: "#/components/schemas/MorningSummaryTime"}
         telegramEnabled: {type: boolean}
         webPushEnabled: {type: boolean}
+    PushStatus:
+      type: object
+      required: [available, publicKey, devices]
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+          description: False when the server has no key. Then nothing can be registered or sent.
+        publicKey:
+          type: [string, "null"]
+          description: The `applicationServerKey` to subscribe with, in base64url. Null when not available.
+        devices:
+          type: array
+          description: The one that was registered first comes first.
+          items: {$ref: "#/components/schemas/PushDevice"}
+    PushDevice:
+      type: object
+      required: [id, browser, platform, current, status, createdAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        browser: {type: string, enum: [chrome, edge, firefox, opera, safari, samsung, other]}
+        platform: {type: string, enum: [android, chromeos, ios, linux, macos, windows, other]}
+        current:
+          type: boolean
+          description: Whether the current session registered it.
+        status:
+          type: string
+          description: |
+            `rejected` means that the push service refused the last message. It is tried again about
+            a day later, and becomes `active` when a message is accepted. `gone` means that the
+            subscription no longer exists, so nothing is sent. Both become `active` when the browser
+            registers again.
+          enum: [active, rejected, gone]
+        createdAt: {type: string, format: date-time}
+    PushTestResult:
+      type: object
+      required: [deviceId, status]
+      additionalProperties: false
+      properties:
+        deviceId: {type: string, format: uuid}
+        status:
+          type: string
+          description: |
+            `sent` means that the push service took the message. `gone` means that the subscription no
+            longer exists, so that browser has to register again. `rejected` means that the push
+            service refused the message. `failed` may pass, and includes a push service that did not
+            answer.
+          enum: [sent, gone, rejected, failed]
     Integration:
       type: object
       required: [provider, status, scopes, connectedAt, disconnectedAt]
