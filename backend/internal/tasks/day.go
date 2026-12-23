@@ -17,22 +17,26 @@ func (s *Service) day(ctx context.Context, user auth.User, date time.Time) (dayR
 	if err != nil {
 		return dayResponse{}, err
 	}
+	return s.readDay(ctx, user.ID, date, date.Equal(day.Of(s.now(), loc)), loc)
+}
+
+// readDay reads one day from a single snapshot. Only today has overdue tasks.
+func (s *Service) readDay(ctx context.Context, userID pgtype.UUID, date time.Time, today bool, loc *time.Location) (dayResponse, error) {
 	from, to := day.Range(date, loc)
-	today := date.Equal(day.Of(s.now(), loc))
 	response := dayResponse{
 		Date: date.Format(time.DateOnly), DueTasks: []taskResponse{}, Occurrences: []occurrenceResponse{},
 		CompletedTasks: []taskResponse{}, OverdueTasks: []taskResponse{},
 	}
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	err = pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
 		q := tasksdb.New(tx)
 		rows, err := q.ListDayTasks(ctx, tasksdb.ListDayTasksParams{
-			UserID: user.ID, TaskDate: pgDate(date), IncludeOverdue: today, DayStart: pgTime(from), DayEnd: pgTime(to),
+			UserID: userID, TaskDate: pgDate(date), IncludeOverdue: today, DayStart: pgTime(from), DayEnd: pgTime(to),
 		})
 		if err != nil {
 			return err
 		}
-		occurrences, err := q.ListDayOccurrences(ctx, tasksdb.ListDayOccurrencesParams{UserID: user.ID, OccurrenceDate: pgDate(date)})
+		occurrences, err := q.ListDayOccurrences(ctx, tasksdb.ListDayOccurrencesParams{UserID: userID, OccurrenceDate: pgDate(date)})
 		if err != nil {
 			return err
 		}
@@ -40,7 +44,7 @@ func (s *Service) day(ctx context.Context, user auth.User, date time.Time) (dayR
 		for _, occurrence := range occurrences {
 			byTask[occurrence.TaskID] = occurrence
 		}
-		focus, err := q.ListFocusTasks(ctx, tasksdb.ListFocusTasksParams{UserID: user.ID, FocusDate: pgDate(date)})
+		focus, err := q.ListFocusTasks(ctx, tasksdb.ListFocusTasksParams{UserID: userID, FocusDate: pgDate(date)})
 		if err != nil {
 			return err
 		}
