@@ -95,7 +95,7 @@ async function openPath(path: string) {
 		return;
 	}
 	await open.focus();
-	// The page goes there by itself, because loading it again would lose unsaved text.
+	// The page goes there by itself, so that the app does not have to load again.
 	const message: OpenPathMessage = { type: 'open-path', path };
 	open.postMessage(message);
 }
