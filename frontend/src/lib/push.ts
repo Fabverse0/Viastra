@@ -2,9 +2,16 @@ import type { ApiOptions } from './api/client';
 import { getPushStatus, registerPushDevice, removePushDevice } from './api/push';
 
 const STORAGE_KEY = 'viastra-push';
+const WORKER_LIMIT_MS = 10_000;
+const CLEAR_LIMIT_MS = 2_000;
 
 /** What this browser registered last, and for whom. Another user may sign in here. */
-type Registered = { userId: string; endpoint: string };
+type Registered = {
+	userId: string;
+	endpoint: string;
+	/** The server has not confirmed it, so it may still know the endpoint from before. */
+	pending?: boolean;
+};
 
 /** False in an iPhone's browser too, until the app is added to the home screen. */
 export function isPushSupported(): boolean {
@@ -33,27 +40,34 @@ export async function enablePush(
  */
 export async function refreshPush(userId: string, options?: ApiOptions): Promise<boolean> {
 	const registered = recall();
-	if (!isPushSupported() || registered?.userId !== userId) return false;
+	if (!isPushSupported() || !registered) return false;
+	if (registered.userId !== userId) {
+		await forget();
+		return false;
+	}
 	const { publicKey, devices } = await getPushStatus(options);
 	if (!publicKey) return false;
 	const device = devices.find(({ current }) => current);
+	if (!device) {
+		await forget();
+		return false;
+	}
 	if (Notification.permission !== 'granted') {
-		if (device) await removePushDevice(device.id, options);
+		await removePushDevice(device.id, options);
 		await forget();
 		return false;
 	}
 
 	const subscription = await currentSubscription();
-	if (subscription?.endpoint !== registered.endpoint || !hasKey(subscription, publicKey)) {
+	if (device.status !== 'active') {
+		// The push service gave up on this subscription, so the same one would fail again.
+		await subscription?.unsubscribe();
 		await subscribe(userId, publicKey, options);
-		return true;
-	}
-	if (!device) {
-		await forget();
-		return false;
-	}
-	if (device.status === 'rejected') {
-		await subscription.unsubscribe();
+	} else if (
+		registered.pending ||
+		subscription?.endpoint !== registered.endpoint ||
+		!hasKey(subscription, publicKey)
+	) {
 		await subscribe(userId, publicKey, options);
 	}
 	return true;
@@ -68,25 +82,63 @@ export async function disablePush(options?: ApiOptions): Promise<void> {
 	if (device) await removePushDevice(device.id, options);
 }
 
+/**
+ * Leaves nothing of the user who just signed out: no subscription and no notification on the
+ * screen. It never fails and never takes long, because signing out must not depend on it.
+ */
+export async function clearPush(): Promise<void> {
+	const clear = async () => {
+		localStorage.removeItem(STORAGE_KEY);
+		const registration = await navigator.serviceWorker.getRegistration();
+		await Promise.allSettled([
+			registration?.pushManager.getSubscription().then((old) => old?.unsubscribe()),
+			registration?.getNotifications().then((shown) => shown.forEach((one) => one.close()))
+		]);
+	};
+	await within(CLEAR_LIMIT_MS, clear()).catch(() => undefined);
+}
+
 async function subscribe(userId: string, publicKey: string, options?: ApiOptions) {
-	const { pushManager } = await navigator.serviceWorker.ready;
+	const { pushManager } = await within(WORKER_LIMIT_MS, navigator.serviceWorker.ready);
 	const old = await pushManager.getSubscription();
-	// A browser refuses another key while it has a subscription.
-	if (old && !hasKey(old, publicKey)) await old.unsubscribe();
+	// The server refuses to hand over the subscription of another user, and a browser refuses
+	// another key while it has a subscription.
+	if (old && (recall()?.userId !== userId || !hasKey(old, publicKey))) await old.unsubscribe();
 	const subscription = await pushManager.subscribe({
 		userVisibleOnly: true,
 		applicationServerKey: decode(publicKey)
 	});
 	const { endpoint, keys } = subscription.toJSON();
 	if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error('incomplete push subscription');
+	// Before the request, because its answer can get lost.
+	remember({ userId, endpoint, pending: true });
 	await registerPushDevice({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, options);
-	const registered: Registered = { userId, endpoint };
-	localStorage.setItem(STORAGE_KEY, JSON.stringify(registered));
+	remember({ userId, endpoint });
+}
+
+/** A service worker that cannot be installed keeps `ready` waiting forever. */
+async function within<T>(limitMs: number, work: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const limit = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error(`the service worker did not answer within ${limitMs} ms`)),
+			limitMs
+		);
+	});
+	try {
+		return await Promise.race([work, limit]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 async function currentSubscription() {
-	const registration = await navigator.serviceWorker.ready;
-	return registration.pushManager.getSubscription();
+	const registration = await navigator.serviceWorker.getRegistration();
+	return (await registration?.pushManager.getSubscription()) ?? null;
+}
+
+function remember(registered: Registered) {
+	localStorage.setItem(STORAGE_KEY, JSON.stringify(registered));
 }
 
 async function forget() {

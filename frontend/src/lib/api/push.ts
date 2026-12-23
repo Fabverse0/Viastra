@@ -9,8 +9,8 @@ export type PushDevice = {
 	platform: 'android' | 'chromeos' | 'ios' | 'linux' | 'macos' | 'windows' | 'other';
 	/** True for the device that this session registered. */
 	current: boolean;
-	/** Nothing is sent to a rejected device until it registers again or a test arrives. */
-	status: 'active' | 'rejected';
+	/** A rejected device is tried again after a day. A gone one has to register again. */
+	status: 'active' | 'rejected' | 'gone';
 	createdAt: string;
 };
 
@@ -28,8 +28,8 @@ export type RegisterPushDeviceInput = {
 
 export type PushTestResult = {
 	deviceId: string;
-	/** Failed may pass. Removed means that the browser gave up its subscription. */
-	status: 'sent' | 'removed' | 'rejected' | 'failed';
+	/** Failed may pass. Gone means that the browser gave up its subscription. */
+	status: 'sent' | 'gone' | 'rejected' | 'failed';
 };
 
 export function getPushStatus(options?: ApiOptions) {
@@ -44,6 +44,7 @@ export function removePushDevice(id: string, options?: ApiOptions) {
 	return request<void>(`/push/devices/${pathSegment(id)}/remove`, { ...options, method: 'POST' });
 }
 
+/** Answers 429 `too_many_tests` while a test is running and for 10 seconds after it. */
 export function sendTestPush(options?: ApiOptions) {
 	return request<{ results: PushTestResult[] }>('/push/test', {
 		...options,

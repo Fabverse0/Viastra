@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { signOut } from '#lib/api/auth.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { clearPush } from '#lib/push.js';
 
 	let { everywhere = false }: { everywhere?: boolean } = $props();
 
@@ -14,6 +15,7 @@
 		failed = false;
 		try {
 			await signOut({ everywhere });
+			await clearPush();
 			await goto(resolve('/login'), { invalidateAll: true });
 		} catch {
 			failed = true;

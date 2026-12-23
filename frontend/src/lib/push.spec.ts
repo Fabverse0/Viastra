@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PushDevice } from './api/push';
-import { disablePush, enablePush, isPushSupported, refreshPush } from './push';
+import { clearPush, disablePush, enablePush, isPushSupported, refreshPush } from './push';
 
 const KEY = 'BAEC_-8';
 const OTHER_KEY = 'BAECAwQ';
@@ -11,6 +11,7 @@ class FakeBrowser {
 	permission: NotificationPermission = 'granted';
 	subscription: FakeSubscription | null = null;
 	created = 0;
+	shown = [{ close: vi.fn() }, { close: vi.fn() }];
 	storage = new Map<string, string>();
 
 	readonly pushManager = {
@@ -76,6 +77,12 @@ const changes = () =>
 const registering = (endpoint: string) =>
 	`/api/push/devices ${JSON.stringify({ endpoint, keys: { p256dh: 'point', auth: 'secret' } })}`;
 
+const stubWorker = (ready: Promise<unknown>, registration: Promise<unknown>) =>
+	vi.stubGlobal('navigator', {
+		serviceWorker: { ready, getRegistration: () => registration }
+	});
+const never = new Promise<never>(() => {});
+
 beforeEach(() => {
 	browser = new FakeBrowser();
 	devices = [device()];
@@ -89,9 +96,11 @@ beforeEach(() => {
 		}
 		return Promise.resolve(Response.json(device(), { status: 201 }));
 	});
-	vi.stubGlobal('navigator', {
-		serviceWorker: { ready: Promise.resolve({ pushManager: browser.pushManager }) }
-	});
+	const registration = {
+		pushManager: browser.pushManager,
+		getNotifications: () => Promise.resolve(browser.shown)
+	};
+	stubWorker(Promise.resolve(registration), Promise.resolve(registration));
 	vi.stubGlobal('Notification', {
 		requestPermission: () => Promise.resolve(browser.permission),
 		get permission() {
@@ -106,7 +115,10 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
 
 it('knows when the browser cannot do it', () => {
 	expect(isPushSupported()).toBe(true);
@@ -142,7 +154,8 @@ it.each([
 			(browser.subscription = new FakeSubscription(browser, 'https://push.example/2', bytes(KEY)))
 	],
 	['the server has another key', () => (publicKey = OTHER_KEY)],
-	['the push service refused it', () => (devices = [device({ status: 'rejected' })])]
+	['the push service refused it', () => (devices = [device({ status: 'rejected' })])],
+	['the push service lost it', () => (devices = [device({ status: 'gone' })])]
 ])('registers again when %s', async (_, change) => {
 	await enablePush('me', KEY, options);
 	fetchFn.mockClear();
@@ -152,23 +165,102 @@ it.each([
 	expect(browser.subscription?.options.applicationServerKey).toEqual(bytes(publicKey ?? ''));
 });
 
-it('stays off after the device was removed elsewhere or its session ended', async () => {
+it.each([
+	['kept its subscription', () => {}],
+	['dropped its subscription', () => (browser.subscription = null)],
+	['has a key the server no longer uses', () => (publicKey = OTHER_KEY)]
+])('stays off after its device was removed elsewhere, when the browser %s', async (_, change) => {
 	await enablePush('me', KEY, options);
 	fetchFn.mockClear();
 	devices = [device({ current: false })];
+	change();
 	await expect(refreshPush('me', options)).resolves.toBe(false);
 	expect(changes()).toEqual([]);
 	expect(browser.subscription).toBeNull();
-	await expect(refreshPush('me', options)).resolves.toBe(false);
+	expect(browser.storage.size).toBe(0);
 });
 
 it('never registers a browser for a user who did not ask for it', async () => {
 	await expect(refreshPush('me', options)).resolves.toBe(false);
 	await enablePush('me', KEY, options);
 	fetchFn.mockClear();
-	browser.subscription = null;
 	await expect(refreshPush('someone else', options)).resolves.toBe(false);
 	expect(fetchFn).not.toHaveBeenCalled();
+	expect(browser.subscription).toBeNull();
+	expect(browser.storage.size).toBe(0);
+});
+
+it('takes a new subscription when another user turns notifications on', async () => {
+	await enablePush('me', KEY, options);
+	fetchFn.mockClear();
+	await enablePush('someone else', KEY, options);
+	expect(changes()).toEqual([registering('https://push.example/2')]);
+});
+
+it.each([
+	['the server has the device', () => {}, true, ['https://push.example/1']],
+	['the server has no device', () => (devices = []), false, []]
+])('sets things right after a lost answer when %s', async (_, change, on, endpoints) => {
+	const answer = fetchFn.getMockImplementation()!;
+	fetchFn.mockRejectedValueOnce(new TypeError('connection lost'));
+	await expect(enablePush('me', KEY, options)).rejects.toThrow();
+	fetchFn.mockReset().mockImplementation(answer);
+	change();
+	await expect(refreshPush('me', options)).resolves.toBe(on);
+	expect(changes()).toEqual(endpoints.map(registering));
+	expect(browser.subscription !== null).toBe(on);
+
+	fetchFn.mockClear();
+	await expect(refreshPush('me', options)).resolves.toBe(on);
+	expect(changes()).toEqual([]);
+});
+
+it('says so when the service worker never starts', async () => {
+	vi.useFakeTimers();
+	stubWorker(never, Promise.resolve(undefined));
+	const enabling = expect(enablePush('me', KEY, options)).rejects.toThrow('service worker');
+	await vi.advanceTimersByTimeAsync(10_000);
+	await enabling;
+	expect(fetchFn).not.toHaveBeenCalled();
+});
+
+it('can be turned off without a service worker', async () => {
+	await enablePush('me', KEY, options);
+	fetchFn.mockClear();
+	stubWorker(never, Promise.resolve(undefined));
+	await disablePush(options);
+	expect(changes()).toEqual(['/api/push/devices/device/remove']);
+	expect(browser.storage.size).toBe(0);
+});
+
+it('leaves nothing behind after signing out', async () => {
+	await enablePush('me', KEY, options);
+	fetchFn.mockClear();
+	await clearPush();
+	expect(browser.subscription).toBeNull();
+	expect(browser.storage.size).toBe(0);
+	for (const { close } of browser.shown) expect(close).toHaveBeenCalledOnce();
+	expect(fetchFn).not.toHaveBeenCalled();
+});
+
+it('closes the notifications even when the browser keeps its subscription', async () => {
+	await enablePush('me', KEY, options);
+	browser.subscription!.unsubscribe = () => Promise.reject(new Error('refused'));
+	await clearPush();
+	for (const { close } of browser.shown) expect(close).toHaveBeenCalledOnce();
+});
+
+it.each([
+	['has no service worker', () => vi.stubGlobal('navigator', {})],
+	['has none registered', () => stubWorker(never, Promise.resolve(undefined))],
+	['fails', () => stubWorker(never, Promise.reject(new Error('broken')))],
+	['hangs', () => stubWorker(never, never)]
+])('never holds up signing out when the browser %s', async (_, breakIt) => {
+	vi.useFakeTimers();
+	breakIt();
+	const cleared = expect(clearPush()).resolves.toBeUndefined();
+	await vi.advanceTimersByTimeAsync(2_000);
+	await cleared;
 });
 
 it('removes the device when the user took back the permission', async () => {
