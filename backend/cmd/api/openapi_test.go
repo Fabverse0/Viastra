@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +40,10 @@ var docsJobsToken = strings.Repeat("a", 32)
 
 var docsEmails = []string{"first@example.com", "second@example.com", "third@example.com"}
 
+// docsHeaders are the headers that any answer can have. The start of the file explains the
+// first two, and the others go without saying.
+var docsHeaders = []string{"X-Request-Id", "Cache-Control", "Content-Type", "X-Content-Type-Options"}
+
 // docsNotCovered lists what the file documents but the contract test cannot reach.
 var docsNotCovered = map[string]string{
 	"GET /api/auth/google/callback 303 Location /":                        "needs a real Google sign-in",
@@ -55,15 +61,33 @@ func docsLoad(t *testing.T) *openapi3.T {
 	return doc
 }
 
+// docsRouter has every setting, because a route may exist only with one of them.
 func docsRouter(t *testing.T, pool *pgxpool.Pool) chi.Router {
 	t.Helper()
-	router, err := newRouter(t.Context(), config.Config{
-		BaseURL: "http://localhost:5173", AllowedEmails: docsEmails, JobsToken: secret.New(docsJobsToken),
-	}, slog.New(slog.DiscardHandler), pool)
+	cfg := config.Config{
+		Env: "development", LogLevel: slog.LevelError, HTTPAddr: "unused", DatabaseURL: "unused",
+		BaseURL: "http://localhost:5173", GoogleClientID: "unused", GoogleClientSecret: "unused",
+		AllowedEmails: docsEmails, IntegrationKeys: docsKeys(t), JobsToken: secret.New(docsJobsToken),
+	}
+	for field, value := range reflect.ValueOf(cfg).Fields() {
+		if value.IsZero() {
+			t.Errorf("give config.Config.%s a value in docsRouter: a route that needs it would be missed", field.Name)
+		}
+	}
+	router, err := newRouter(t.Context(), cfg, slog.New(slog.DiscardHandler), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return router
+}
+
+func docsKeys(t *testing.T) *secret.Keyring {
+	t.Helper()
+	keys, err := secret.ParseKeys(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
 }
 
 // docsUnusedPool never connects, because a pool only does so for its first query.
@@ -396,6 +420,12 @@ func (a *docsApp) check(t *testing.T, call docsCall, r *http.Request, got *httpt
 	a.coverage.seen[docsNote(name, code)] = true
 	for header := range response.Headers {
 		a.coverage.seen[docsNote(name, code, header, got.Header().Get(header))] = true
+	}
+	for header := range got.Header() {
+		known := slices.AppendSeq(slices.Clone(docsHeaders), maps.Keys(response.Headers))
+		if !slices.ContainsFunc(known, func(name string) bool { return strings.EqualFold(name, header) }) {
+			t.Errorf("%s %s sent the header %s, which docs/api/openapi.yaml does not have: describe it there under headers", name, code, header)
+		}
 	}
 	if len(response.Content) == 0 && len(sent) != 0 && got.Code != http.StatusSeeOther {
 		t.Errorf("docs/api/openapi.yaml: %s %s has no content, but the server sent %s", name, code, docsShorten(sent))

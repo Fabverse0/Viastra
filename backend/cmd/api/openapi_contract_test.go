@@ -3,7 +3,6 @@ package main
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,10 +83,7 @@ func TestDocsMatchTheServer(t *testing.T) {
 	session, userID := docsSignIn(t, pool, docsEmails[0])
 	p := docsPerson{app, session}
 
-	keys, err := secret.ParseKeys(base64.StdEncoding.EncodeToString(make([]byte, 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := docsKeys(t)
 	for _, provider := range []string{"one", "two"} {
 		err := integrations.NewService(pool, keys).Connect(t.Context(), userID, provider, []string{"read"}, integrations.Tokens{Access: secret.New("made up")})
 		if err != nil {
@@ -95,13 +91,13 @@ func TestDocsMatchTheServer(t *testing.T) {
 		}
 	}
 
-	docsAccount(t, p)
-	days := docsToday(t)
+	days := docsToday(t, time.Now())
+	docsAccount(t, p, days)
 	docsPlanning(t, p, days)
 	docsWriting(t, p, days)
 	docsLookingBack(t, p, days)
 	docsMoveData(t, p, pool)
-	docsCommonErrors(t, p)
+	docsCommonErrors(t, p, days)
 	docsLeave(t, p)
 	app.coverage.report(t)
 
@@ -124,22 +120,50 @@ func TestDocsMatchTheServer(t *testing.T) {
 	t.Logf("%d operations: %d seen succeeding, %d seen failing, %d facts checked", len(operations), succeeded, failed, len(app.coverage.documented))
 }
 
-// docsDays are dates around today for a user in Asia/Jakarta.
-type docsDays struct{ today time.Time }
+// docsDays are dates around today for a user in a time zone.
+type docsDays struct {
+	zone  string
+	today time.Time
+}
 
-func docsToday(t *testing.T) docsDays {
+// docsToday picks a time zone where no new day starts within the hour, so that today
+// stays the same during the test. Days start at 03:00.
+func docsToday(t *testing.T, now time.Time) docsDays {
 	t.Helper()
-	loc, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		t.Fatal(err)
+	for _, zone := range []string{"Asia/Jakarta", "Europe/London"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if today := day.Of(now, loc); today.Equal(day.Of(now.Add(time.Hour), loc)) {
+			return docsDays{zone, today}
+		}
 	}
-	return docsDays{day.Of(time.Now(), loc)}
+	t.Fatal("a new day starts within the hour in every time zone")
+	return docsDays{}
+}
+
+func TestDocsTodayStaysTheSame(t *testing.T) {
+	for at, want := range map[string]string{
+		"2026-12-22T18:59:00Z": "Asia/Jakarta", // 01:59 there.
+		"2026-12-22T19:30:00Z": "Europe/London",
+		"2026-12-22T20:00:00Z": "Asia/Jakarta", // 03:00 there.
+		"2026-12-23T02:30:00Z": "Asia/Jakarta", // 02:30 in London.
+	} {
+		now, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := docsToday(t, now); got.zone != want {
+			t.Errorf("zone at %s = %s, want %s", at, got.zone, want)
+		}
+	}
 }
 
 func (d docsDays) at(days int) string { return d.today.AddDate(0, 0, days).Format(time.DateOnly) }
 
-func docsAccount(t *testing.T, p docsPerson) {
-	p.ok(t, "PATCH", "/api/me", `{"timeZone":"Asia/Jakarta","locale":"en"}`)
+func docsAccount(t *testing.T, p docsPerson, days docsDays) {
+	p.ok(t, "PATCH", "/api/me", fmt.Sprintf(`{"timeZone":%q,"locale":"en"}`, days.zone))
 	p.ok(t, "PATCH", "/api/me", `{}`)
 	p.ok(t, "GET", "/api/me", "")
 	p.refused(t, 422, "invalid_time_zone", "PATCH", "/api/me", `{"timeZone":"Mars/Base"}`)
@@ -160,12 +184,33 @@ func docsAccount(t *testing.T, p docsPerson) {
 	for _, path := range []string{"/health", "/api/health", "/api/auth/google/login"} {
 		p.send(t, docsCall{method: "GET", path: path})
 	}
+	docsPlainAnswers(t, p)
 	const callback = "/api/auth/google/callback"
 	p.send(t, docsCall{method: "GET", path: callback + "?code=x"})
 	cookie := http.Header{"Cookie": {"viastra_login=state.nonce.verifier"}}
 	p.send(t, docsCall{method: "GET", path: callback + "?state=state&error=access_denied", header: cookie})
 	p.send(t, docsCall{method: "GET", path: callback + "?state=state&error=server_error", header: cookie})
 	p.send(t, docsCall{method: "POST", path: "/api/internal/jobs/run", header: http.Header{"Authorization": {"Bearer " + docsJobsToken}}})
+}
+
+// docsPlainAnswers checks the answers that belong to no operation.
+func docsPlainAnswers(t *testing.T, p docsPerson) {
+	for path, want := range map[string]struct {
+		status            int
+		contentType, body string
+	}{
+		"/api/unknown": {404, "text/plain; charset=utf-8", "404 page not found\n"},
+		"/api/me":      {405, "", ""},
+	} {
+		got := httptest.NewRecorder()
+		p.router.ServeHTTP(got, httptest.NewRequestWithContext(t.Context(), http.MethodDelete, path, nil))
+		if got.Code != want.status || got.Header().Get("Content-Type") != want.contentType || got.Body.String() != want.body {
+			t.Errorf("DELETE %s = %d %q %q, want %+v", path, got.Code, got.Header().Get("Content-Type"), got.Body, want)
+		}
+		if allowed := len(got.Header()["Allow"]) > 0; allowed != (want.status == 405) {
+			t.Errorf("DELETE %s has Allow %v", path, got.Header()["Allow"])
+		}
+	}
 }
 
 // docsPlanning covers areas, goals, tasks and the wishlist.
@@ -256,6 +301,7 @@ func docsPlanning(t *testing.T, p docsPerson, days docsDays) {
 	p.ok(t, "PATCH", "/api/goals/"+achieved, `{"archived":true}`)
 	rewardPath := "/api/wishlist/" + reward
 	p.ok(t, "PATCH", rewardPath, `{"fulfilled":true}`)
+	p.refused(t, 409, "reward_locked", "PATCH", rewardPath, `{"rewardGoalId":"`+auto+`"}`)
 	p.refused(t, 409, "item_fulfilled", "POST", rewardPath+"/promote", goal(`unit="km"`))
 	locked := "/api/wishlist/" + p.add(t, "/api/wishlist", `{"title":"Trip","url":null,"estimatedPrice":null,"rewardGoalId":null}`)
 	p.ok(t, "PATCH", locked, fmt.Sprintf(`{"title":"Long trip","description":"By train","url":"https://example.com/trip","estimatedPrice":900,"rewardGoalId":%q}`, manual))
@@ -268,6 +314,7 @@ func docsPlanning(t *testing.T, p docsPerson, days docsDays) {
 			{"invalid_description", `"title":"A","description":"\u0000"`},
 			{"invalid_url", `"title":"A","url":"ftp://example.com"`},
 			{"invalid_estimated_price", `"title":"A","estimatedPrice":-1`},
+			{"invalid_estimated_price", `"title":"A","estimatedPrice":"5"`},
 			{"invalid_reward_goal_id", `"title":"A","rewardGoalId":"x"`},
 		} {
 			p.refused(t, 422, c[0], target[0], target[1], "{"+c[1]+"}")
@@ -333,6 +380,9 @@ func docsMilestonesAndEntries(t *testing.T, p docsPerson, days docsDays, auto, t
 	entry := p.add(t, entries, `{"value":5.25,"note":"Easy","date":%q}`, days.at(-1))
 	extra := p.add(t, entries, `{"value":7}`)
 	p.add(t, entries, `{"value":10}`)
+	p.ok(t, "PATCH", "/api/goals/"+target, `{"status":"paused"}`)
+	p.add(t, entries, `{"value":1}`)
+	p.ok(t, "PATCH", "/api/goals/"+target, `{"status":"active"}`)
 	p.pages(t, entries+"?")
 	p.ok(t, "PATCH", "/api/goal-entries/"+entry, fmt.Sprintf(`{"value":6,"note":"","date":%q}`, days.at(-2)))
 	p.ok(t, "PATCH", "/api/goal-entries/"+extra, `{"archived":true}`)
@@ -343,6 +393,7 @@ func docsMilestonesAndEntries(t *testing.T, p docsPerson, days docsDays, auto, t
 	p.refused(t, 409, "goal_not_loggable", "POST", "/api/goals/"+auto+"/entries", `{"value":1}`)
 	for _, target := range [][2]string{{"POST", entries}, {"PATCH", "/api/goal-entries/" + entry}} {
 		p.refused(t, 422, "invalid_entry_value", target[0], target[1], `{"value":0}`)
+		p.refused(t, 422, "invalid_entry_value", target[0], target[1], `{"value":"5"}`)
 		p.refused(t, 422, "invalid_entry_note", target[0], target[1], `{"value":1,"note":"\u0000"}`)
 		p.refused(t, 422, "invalid_date", target[0], target[1], `{"value":1,"date":"x"}`)
 		p.refused(t, 422, "future_entry_date", target[0], target[1], `{"value":1,"date":"`+days.at(2)+`"}`)
@@ -439,6 +490,7 @@ func docsAchievements(t *testing.T, p docsPerson, days docsDays, area, oldArea s
 			{"date_in_future", `"title":"A","date":"` + days.at(2) + `"`},
 			{"invalid_area_id", `"title":"A","areaId":"x"`},
 			{"invalid_evidence", `"title":"A","evidence":[{"label":"","url":"x"}]`},
+			{"invalid_evidence", `"title":"A","evidence":[{"label":"A","url":"https://example.com","surprise":1}]`},
 			{"invalid_linkedin_posted_on", `"title":"A","linkedinPostedOn":"` + days.at(2) + `"`},
 		} {
 			p.refused(t, 422, c[0], target[0], target[1], "{"+c[1]+"}")
@@ -699,12 +751,12 @@ type docsBrokenUpload struct{}
 func (docsBrokenUpload) Read([]byte) (int, error) { return 0, errors.New("connection lost") }
 
 // docsCommonErrors gives every operation the errors that come before its own code runs.
-func docsCommonErrors(t *testing.T, p docsPerson) {
+func docsCommonErrors(t *testing.T, p docsPerson, days docsDays) {
 	closed := docsUnusedPool(t)
 	closed.Close()
 	offline := &docsApp{router: docsRouter(t, closed), doc: p.doc, coverage: p.coverage}
 	exists := func(parameter string) string {
-		return map[string]string{"date": docsToday(t).at(0), "kind": "weekly", "type": "note", "provider": "one"}[parameter]
+		return map[string]string{"date": days.at(0), "kind": "weekly", "type": "note", "provider": "one"}[parameter]
 	}
 	valid := func(parameter string) string {
 		if parameter == "id" {
@@ -713,6 +765,7 @@ func docsCommonErrors(t *testing.T, p docsPerson) {
 		return exists(parameter)
 	}
 	malformed := func(string) string { return "x" }
+	tooLarge := strings.Repeat(" ", 2<<20)
 
 	for name, operation := range docsOperations(p.doc) {
 		method, pattern, _ := strings.Cut(name, " ")
@@ -739,7 +792,7 @@ func docsCommonErrors(t *testing.T, p docsPerson) {
 			docsWantError(t, name, p.send(t, docsCall{method: method, path: path + "?a=%zz", session: session, header: header}), 400, "invalid_query_string")
 		}
 		if documents("400", "invalid_json") {
-			for _, body := range []string{"{", `{"surprise":1}`} {
+			for _, body := range []string{"{", `{"surprise":1}`, tooLarge} {
 				docsWantError(t, name, p.send(t, docsCall{method: method, path: path, body: body, session: session}), 400, "invalid_json")
 			}
 		}
