@@ -93,7 +93,7 @@ func TestMessagesAreComplete(t *testing.T) {
 	}
 	for i := range table.NumField() {
 		name := table.Type().Field(i).Name
-		text, ok := table.Field(i).Interface().(i18n.Text)
+		text, ok := reflect.TypeAssert[i18n.Text](table.Field(i))
 		if !ok {
 			t.Fatalf("%s is not a text", name)
 		}
