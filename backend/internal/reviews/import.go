@@ -20,7 +20,7 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		kind  string
 		start time.Time
 	}
-	var sources []links.Source
+	var index links.Batch
 	periods := map[periodOf]bool{}
 	rows := archive.Read(in, archive.Table[exportedReview]{
 		Name: "reviews", Kind: links.TypeReview, Nullable: []string{"completedAt"},
@@ -44,7 +44,9 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		}
 		periods[periodOf{row.Kind, start}] = true
 		row.ID, row.UserID, row.NextFocus, row.Content = in.ID(row.ID), userID, in.Text(fields.NextFocus), in.Text(row.Content)
-		sources = append(sources, links.Source{Type: links.TypeReview, ID: row.ID, Texts: []string{row.Content}})
+		if err := index.Add(in, userID, links.TypeReview, row.ID, row.Content); err != nil {
+			return stored, err
+		}
 		return reviewsdb.RestoreReviewsParams(*row), nil
 	})
 	return func(ctx context.Context, tx pgx.Tx) error {
@@ -59,6 +61,6 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		if _, err := q.RestoreReviews(ctx, rows); err != nil {
 			return err
 		}
-		return links.Restore(ctx, tx, userID, sources)
+		return index.Store(ctx, tx)
 	}
 }

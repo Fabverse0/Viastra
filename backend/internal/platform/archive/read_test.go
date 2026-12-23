@@ -288,6 +288,18 @@ func TestReadReportsRows(t *testing.T) {
 	}
 }
 
+func TestCountLinks(t *testing.T) {
+	in, _ := readRows(t, "")
+	for _, c := range []struct {
+		links   int
+		refused bool
+	}{{maxLinks - 1, false}, {1, false}, {1, true}, {200, false}} {
+		if err := in.CountLinks(c.links); (err != nil) != c.refused {
+			t.Errorf("%d more links: %v, want refused = %v", c.links, err, c.refused)
+		}
+	}
+}
+
 func TestReadReportsTables(t *testing.T) {
 	in, _, err := Open([]byte(`{"format": "`+Format+`", "exportedAt": 1, "things": {}, "rewards": []}`), readAt)
 	if err != nil {

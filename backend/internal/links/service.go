@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/links/linksdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
 	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 )
 
@@ -54,25 +55,30 @@ func Save(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, sourceType string,
 	return q.InsertLinks(ctx, params)
 }
 
-// A Source is an item with the texts that Save would get.
-type Source struct {
-	Type  string
-	ID    pgtype.UUID
-	Texts []string
+// A Batch is Save for many new items of an import at once.
+type Batch struct{ rows []linksdb.RestoreLinksParams }
+
+// Add takes the links of an item. The error is for a file with too many of them.
+func (b *Batch) Add(in *archive.Reader, userID pgtype.UUID, sourceType string, sourceID pgtype.UUID, texts ...string) error {
+	found := targets(ref{sourceType, sourceID}, texts)
+	if err := in.CountLinks(len(found)); err != nil {
+		return err
+	}
+	if !in.OK() {
+		return nil // Nothing of this file will be stored.
+	}
+	for i, target := range found {
+		b.rows = append(b.rows, linksdb.RestoreLinksParams{
+			UserID: userID, SourceType: sourceType, SourceID: sourceID,
+			TargetType: target.kind, TargetID: target.id, Position: int32(i) + 1,
+		})
+	}
+	return nil
 }
 
-// Restore is Save for many new items at once.
-func Restore(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, sources []Source) error {
-	var rows []linksdb.RestoreLinksParams
-	for _, source := range sources {
-		for i, target := range targets(ref{source.Type, source.ID}, source.Texts) {
-			rows = append(rows, linksdb.RestoreLinksParams{
-				UserID: userID, SourceType: source.Type, SourceID: source.ID,
-				TargetType: target.kind, TargetID: target.id, Position: int32(i) + 1,
-			})
-		}
-	}
-	_, err := linksdb.New(tx).RestoreLinks(ctx, rows)
+// Store writes the links in the transaction that stores the items.
+func (b *Batch) Store(ctx context.Context, tx pgx.Tx) error {
+	_, err := linksdb.New(tx).RestoreLinks(ctx, b.rows)
 	return err
 }
 

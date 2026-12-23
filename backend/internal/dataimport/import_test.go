@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
 	"github.com/Fabverse0/viastra/backend/migrations"
 )
 
@@ -215,6 +217,44 @@ func TestImportKeepsTextThatIsNoLink(t *testing.T) {
 	}
 	if body != code {
 		t.Errorf("body = %q, want %q", body, code)
+	}
+}
+
+// The limit holds for the whole file, whichever texts the links are in. It is checked
+// before anything is written, because the index of so many links is large.
+func TestImportLimitsLinks(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t)
+	owner, target := a.signIn(t, "owner"), a.signIn(t, "other")
+	owner.seed(t)
+	_, data := owner.export(t)
+	links := func(n int) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString("[[task:" + id(1000+i) + "]]")
+		}
+		return b.String()
+	}
+	// The seed has 6 links in notes, 2 in logs and 1 in a review.
+	var row int
+	body := edited(t, data, func(f file) {
+		row, _ = f.find("reviews", 801)
+		_, sample := f.find("notes", 603)
+		notes := f.rows("notes")
+		for i := range 500 {
+			note := maps.Clone(sample)
+			note["id"], note["body"] = id(2000+i), links(200)
+			if i == 0 {
+				note["body"] = links(192)
+			}
+			notes = append(notes, note)
+		}
+		f["notes"] = notes
+	})
+	response := target.wantRefused(t, body, http.StatusUnprocessableEntity, "invalid_data")
+	want := []archive.Problem{{Table: "reviews", Row: row, ID: id(801), Code: "too_many_links"}}
+	if !reflect.DeepEqual(response.Problems, want) {
+		t.Errorf("problems = %+v, want %+v", response.Problems, want)
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 // Import writes the notes of an export to an account without any, and indexes the
 // links in them.
 func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
-	var sources []links.Source
+	var index links.Batch
 	rows := archive.Read(in, archive.Table[exportedNote]{
 		Name: "notes", Kind: links.TypeNote, Nullable: []string{"archivedAt"},
 	}, func(row *exportedNote) (stored notesdb.RestoreNotesParams, err error) {
@@ -35,7 +35,9 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 			return stored, errInvalidFrontmatter
 		}
 		row.ID, row.Body = in.ID(row.ID), in.Text(row.Body)
-		sources = append(sources, links.Source{Type: links.TypeNote, ID: row.ID, Texts: []string{row.Body}})
+		if err := index.Add(in, userID, links.TypeNote, row.ID, row.Body); err != nil {
+			return stored, err
+		}
 		return notesdb.RestoreNotesParams{
 			ID: row.ID, UserID: userID, Title: row.Title, Body: row.Body, Frontmatter: row.Frontmatter,
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ArchivedAt: row.ArchivedAt,
@@ -53,7 +55,7 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		if _, err := q.RestoreNotes(ctx, rows); err != nil {
 			return err
 		}
-		return links.Restore(ctx, tx, userID, sources)
+		return index.Store(ctx, tx)
 	}
 }
 

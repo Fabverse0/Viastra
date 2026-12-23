@@ -36,6 +36,8 @@ const (
 	maxRows    = 300_000
 	// The longest valid row, a note, needs about 1.3 MB when JSON escapes all of it.
 	maxRowBytes = 2 << 20
+	// A link takes several times as much space in the database as in a text.
+	maxLinks    = 100_000
 	maxProblems = 100
 )
 
@@ -144,6 +146,7 @@ type Reader struct {
 	// mask turns the IDs of the file into new ones.
 	mask [16]byte
 
+	links    int
 	problems []Problem
 	hasMore  bool
 }
@@ -583,6 +586,17 @@ func (in *Reader) Refer(column, kind string, id *pgtype.UUID) (*Facts, error) {
 	}
 	*id = in.ID(*id)
 	return facts, nil
+}
+
+// CountLinks counts the links that a row adds to the index. The error is for the row
+// that goes over the limit of the file. Rows after it get none, as one is enough.
+func (in *Reader) CountLinks(n int) error {
+	before := in.links
+	in.links += n
+	if before <= maxLinks && in.links > maxLinks {
+		return errors.New("too_many_links")
+	}
+	return nil
 }
 
 // Text gives the links in the user's own Markdown the new IDs.
