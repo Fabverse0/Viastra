@@ -192,8 +192,9 @@ func Open(data []byte, now time.Time) (*Reader, []Problem, error) {
 		}
 		return nil, []Problem{Problem(problem)}, ErrInvalidData
 	}
-	var format string
-	if err := jsonv2.Unmarshal(in.members["format"].value, &format); err != nil || format != Format {
+	// Compared as it is written, because decoding a value of any size and shape can take
+	// many times its size.
+	if string(in.members["format"].value) != `"`+Format+`"` {
 		return nil, nil, ErrUnsupportedFormat
 	}
 	delete(in.members, "format")

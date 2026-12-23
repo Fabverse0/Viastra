@@ -96,6 +96,7 @@ func TestOpenRefusesBrokenDocuments(t *testing.T) {
 		problem    Problem
 	}{
 		{"other format", `{"format": "viastra-export/v2", "x": []}`, ErrUnsupportedFormat, Problem{}},
+		{"longer format", `{"format": "viastra-export/v11"}`, ErrUnsupportedFormat, Problem{}},
 		{"no format", `{"goals": []}`, ErrUnsupportedFormat, Problem{}},
 		{"format of another type", `{"format": ["viastra-export/v1"]}`, ErrUnsupportedFormat, Problem{}},
 		{"cut off", `{"format": "viastra-export/v1", "goals": [{"id": 1}, {"id"`, ErrInvalidData, Problem{Table: "goals", Row: 2, Field: "id", Code: "invalid_json"}},
@@ -136,8 +137,12 @@ func TestReadNeedsLittleMemory(t *testing.T) {
 		return b.String()
 	}()
 	for name, document := range map[string]string{
-		"many tables":  `{"format":"` + Format + `"` + names + `}`,
-		"many columns": `{"format":"` + Format + `","things":[{"id":"` + testID + `"` + names + `}]}`,
+		"in the format":              `{"format":{` + names[1:] + `}}`,
+		"in the time":                `{"format":"` + Format + `","exportedAt":{` + names[1:] + `}}`,
+		"in no table":                `{"format":"` + Format + `","things":[],"other":{` + names[1:] + `}}`,
+		"in a table that is no list": `{"format":"` + Format + `","things":{` + names[1:] + `}}`,
+		"many tables":                `{"format":"` + Format + `"` + names + `}`,
+		"many columns":               `{"format":"` + Format + `","things":[{"id":"` + testID + `"` + names + `}]}`,
 		"in small rows": `{"format":"` + Format + `","things":[` +
 			strings.TrimSuffix(strings.Repeat(`{"id":"`+testID+`"`+names[:strings.Index(names[maxRowBytes/2:], ",")+maxRowBytes/2]+`},`, 16), ",") + `]}`,
 	} {
@@ -154,7 +159,7 @@ func TestReadNeedsLittleMemory(t *testing.T) {
 			problems, _ = in.Finish()
 		}
 		runtime.ReadMemStats(&after)
-		if len(problems) == 0 {
+		if err == nil && len(problems) == 0 {
 			t.Errorf("%s: no problem", name)
 		}
 		if used := after.TotalAlloc - before.TotalAlloc; used > 3*size {
