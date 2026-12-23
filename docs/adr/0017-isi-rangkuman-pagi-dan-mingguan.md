@@ -28,22 +28,24 @@ PLAN menyebut rangkuman pagi dan rangkuman mingguan yang nanti dikirim lewat Tel
 9. **Angkanya adalah ringkasan review minggu itu** (ADR 0006), utuh di `data.summary`. Tidak ada angka yang dihitung ulang dengan aturan lain.
 10. **Progres goal ditampilkan sebagai keadaan sekarang,** bukan sebagai perubahan selama seminggu. Progres lama tidak disimpan (ADR 0004), dan goal manual tidak punya riwayat sama sekali. Perubahan yang benar-benar tercatat, yaitu goal dan milestone selesai, ditampilkan sendiri.
 11. **Yang dihitung adalah hari dengan mood,** bukan hari check-in. Ringkasan review hanya punya hari dengan mood, jadi hari yang cuma berisi catatan tidak ikut.
+12. **Pencapaian otomatis tidak disebut di teks.** Goal atau milestone yang selesai otomatis menjadi pencapaian (ADR 0011), jadi tanpa aturan ini judul yang sama muncul dua kali. `data.summary` tetap memuat semuanya.
 
 ### Kosong
 
-12. **`empty` memberi tahu pemanggil bahwa tidak ada yang perlu dilaporkan,** tetapi teksnya tetap dibuat. Pagi dianggap kosong kalau tidak ada fokus, tugas, goal dekat, Inbox, dan afirmasi. Minggu dianggap kosong kalau tidak ada yang tercatat terjadi. Jadwal yang tidak disentuh dan goal yang masih terbuka tidak dihitung, supaya pengirim tidak mengirim "0 dari 7" kepada orang yang sedang tidak memakai aplikasi.
+13. **`empty` memberi tahu pemanggil bahwa tidak ada yang perlu dilaporkan,** tetapi teksnya tetap dibuat. Pagi dianggap kosong kalau tidak ada fokus, tugas, goal dekat, Inbox, dan afirmasi. Minggu dianggap kosong kalau tidak ada yang tercatat terjadi. Jadwal yang tidak disentuh dan goal yang masih terbuka tidak dihitung, supaya pengirim tidak mengirim "0 dari 7" kepada orang yang sedang tidak memakai aplikasi. `empty` dan `short` mingguan berasal dari satu daftar yang sama, jadi `short` tidak pernah kosong.
+14. **Kalimat kosongnya tidak mengklaim lebih dari yang diperiksa.** "Tidak ada tugas yang masih terbuka" tetap benar kalau semua tugas sudah selesai, dan minggu yang hanya berisi catatan harian tidak disebut tanpa kegiatan.
 
 ### Teks
 
-13. **Backend yang menulis teksnya, dalam bahasa pengguna.** Teks ini keluar dari aplikasi, jadi tidak bisa memakai `frontend/messages`. Semua kalimatnya disimpan sebagai pasangan Indonesia dan Inggris (`platform/i18n`), dan test menolak pasangan yang kosong atau beda jumlah isiannya.
-14. **Teks polos**, tanpa Markdown dan HTML. Daftar memakai nomor dan tanda `•`.
-15. **Tulisan pengguna dirapikan menjadi satu baris.** Baris baru, tab, dan karakter kontrol menjadi spasi, dan karakter pengatur arah teks dibuang. `data` tetap berisi aslinya.
-16. **Panjang dihitung dalam satuan UTF-16,** seperti Telegram. Judul, baris kosong, dan isi paling banyak 4096. `short` paling banyak 180 untuk notifikasi. Satu judul dipotong di 100 dan afirmasi di 500, tanpa memotong emoji atau huruf beraksen di tengah. Satu daftar memuat paling banyak 5, lalu "dan N lagi".
-17. **Isi catatan, log harian, dan review tidak ikut.** Teks pengguna di rangkuman hanya judul dan afirmasi, yang bukan asal tautan (ADR 0013). Kalau nanti ada yang perlu ikut, tautannya harus tampil sebagai teksnya, dan pemisah U+0004 dari `strip_link_markers` harus dibuang. Test menjaga keadaan sekarang.
+15. **Backend yang menulis teksnya, dalam bahasa pengguna.** Teks ini keluar dari aplikasi, jadi tidak bisa memakai `frontend/messages`. Semua kalimatnya disimpan sebagai pasangan Indonesia dan Inggris (`platform/i18n`), dan test menolak pasangan yang kosong atau beda jumlah isiannya.
+16. **Teks polos**, tanpa Markdown dan HTML. Daftar memakai nomor dan tanda `•`.
+17. **Tulisan pengguna dirapikan menjadi satu baris.** Baris baru, tab, dan karakter kontrol menjadi spasi, dan karakter pengatur arah teks dibuang. Judul yang tidak bersisa ditulis "(tanpa judul)". `data` tetap berisi aslinya.
+18. **Panjang dihitung dalam satuan UTF-16,** seperti Telegram. Judul, baris kosong, dan isi paling banyak 4096. `short` paling banyak 180 untuk notifikasi. Satu judul dipotong di 100 dan afirmasi di 500, tanpa memotong emoji atau huruf beraksen di tengah. Satu daftar memuat paling banyak 5, lalu "dan N lagi".
+19. **Isi catatan, log harian, dan review tidak ikut.** Teks pengguna di rangkuman hanya judul dan afirmasi, yang bukan asal tautan (ADR 0013). Kalau nanti ada yang perlu ikut, tautannya harus tampil sebagai teksnya, dan pemisah U+0004 dari `strip_link_markers` harus dibuang. Test menjaga keadaan sekarang.
 
 ### Afirmasi
 
-18. **Rangkuman mengintip, tidak mengambil giliran.** Ia memakai query pemilih yang sama dengan `GET /api/affirmations/today` (ADR 0012) tanpa mencatat waktu tampilnya. Karena pilihannya hanya bergantung pada isi database, aplikasi akan memilih afirmasi yang sama di hari itu. Afirmasi yang ditambahkan sesudahnya masuk ke belakang antrean.
+20. **Rangkuman mengintip, tidak mengambil giliran.** Ia memakai query pemilih yang sama dengan `GET /api/affirmations/today` (ADR 0012) tanpa mencatat waktu tampilnya. Karena pilihannya hanya bergantung pada isi database, aplikasi akan memilih afirmasi yang sama di hari itu. Afirmasi yang ditambahkan sesudahnya masuk ke belakang antrean.
 
 ## Alternatif yang tidak dipilih
 
@@ -59,4 +61,4 @@ PLAN menyebut rangkuman pagi dan rangkuman mingguan yang nanti dikirim lewat Tel
 - Rangkuman mingguan baru bisa dikirim mulai Senin pukul 03.00. Mengirimnya Minggu malam butuh aturan lain, karena minggunya belum selesai.
 - Progres goal dan skor konsistensi dihitung saat dibaca, jadi pratinjau minggu yang sama bisa berubah kalau datanya diperbaiki.
 - Goal dekat diambil dari daftar goal yang periodenya beririsan, yang memuat paling banyak 200 goal menurut tanggal mulai.
-- Jam kirim, jam tenang, dan pilihan saluran (ADR 0008) urusan pengirim. Modul ini tidak membacanya.
+- Jam kirim, jam tenang, dan pilihan saluran urusan pengirim. Modul ini tidak membacanya.
