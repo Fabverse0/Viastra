@@ -36,12 +36,17 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			logger.InfoContext(r.Context(), "http request",
+			// A stream lasts as long as its reader stays, which says nothing about speed.
+			message, duration := "http request", "duration_ms"
+			if ww.Header().Get("Content-Type") == "text/event-stream" {
+				message, duration = "event stream closed", "open_ms"
+			}
+			logger.InfoContext(r.Context(), message,
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", status,
 				"bytes", ww.BytesWritten(),
-				"duration_ms", time.Since(start).Milliseconds(),
+				duration, time.Since(start).Milliseconds(),
 				"request_id", middleware.GetReqID(r.Context()),
 			)
 		})
