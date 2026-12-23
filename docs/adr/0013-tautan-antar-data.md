@@ -52,7 +52,7 @@ Seperti di Obsidian, catatan bisa menyebut data lain, dan setiap halaman menampi
 - Teks yang disimpan langsung ke database, tanpa lewat modulnya, tidak punya tautan sampai disimpan ulang. Hal yang sama berlaku setelah migration 00016 dibatalkan lalu dijalankan lagi.
 - Mencari frasa dalam tanda kutip tidak bisa melewati awal tautan, karena tipe dan ID-nya berada di antara kedua kata. Untuk `ingin lihat [[goal:…|lari pagi]]`, `"lari pagi"` ketemu tetapi `"lihat lari"` tidak.
 - Merapikan cuplikan pencarian memakan sekitar 0,12 ms per tautan. Catatan biasa tidak terasa, tetapi 20 catatan yang masing-masing berisi 180 KB tautan butuh sekitar 8 detik.
-- Impor `data.json` nanti harus memanggil `links.Save` untuk setiap teks.
+- Impor `data.json` (ADR 0015) mengisi ulang tabel `links` lewat `links.Restore`, dengan aturan yang sama seperti `links.Save`.
 
 Pengurainya sengaja sederhana. Akibatnya:
 

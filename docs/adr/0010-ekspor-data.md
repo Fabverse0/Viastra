@@ -33,7 +33,7 @@ Data di Viastra milik pengguna, jadi harus bisa dibawa keluar kapan saja. Ekspor
 
 - **Mengirim zip sambil dibuat** lebih hemat disk, tetapi kegagalan di tengah jalan sudah telanjur berstatus 200.
 - **`to_jsonb` di SQL** otomatis menyertakan kolom baru, termasuk kolom rahasia.
-- **File goal yang bisa diimpor ulang** tidak mungkin digabung dengan properti Obsidian, karena format `viastra-goals/v1` hanya menerima dua kunci di frontmatter. Pemulihan nantinya memakai `data.json`.
+- **File goal yang bisa diimpor ulang** tidak mungkin digabung dengan properti Obsidian, karena format `viastra-goals/v1` hanya menerima dua kunci di frontmatter. Pemulihan memakai `data.json` (ADR 0015).
 - **ID di setiap nama file** selalu unik, tetapi membuat tautan `[[Judul]]` yang ditulis pengguna tidak berfungsi.
 
 ## Konsekuensi
@@ -41,4 +41,4 @@ Data di Viastra milik pengguna, jadi harus bisa dibawa keluar kapan saja. Ekspor
 - Server butuh ruang disk sementara sebesar `data.json` ditambah zip-nya.
 - Mengarsipkan atau mengganti judul mengubah lokasi file Markdown-nya. ID di frontmatter tetap sama. Kalau ada judul kembar, nama file kembarannya juga bisa berubah, misalnya `Same (b2668f5c).md` menjadi `Same.md`.
 - Timeline, fokus harian, dan pengaturan hanya ada di JSON.
-- Belum ada impor untuk `data.json`.
+- Struct yang menulis `data.json` juga dipakai untuk membacanya kembali. Aturan menambah tabel dan kolom ada di ADR 0015.
