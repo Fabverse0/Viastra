@@ -1,0 +1,3977 @@
+# Written by hand and checked against the server by backend/cmd/api/openapi_test.go.
+# docs/adr/0019-dokumentasi-api.md explains how to add an endpoint.
+openapi: 3.1.0
+info:
+  title: Viastra API
+  version: "1"
+  description: |
+    The API behind Viastra, a personal workspace for goals, daily tasks, notes and progress.
+    The web app is its only client today.
+
+    ## Signing in
+    Signing in with Google sets a session cookie, which every operation needs unless it says
+    otherwise. It is named `viastra_session` on plain http and `__Host-viastra_session` on https.
+    A session lasts 30 days and is extended while it is used, at most once a day, so any
+    response can carry a new `Set-Cookie`.
+
+    A user only ever sees their own data. Something that belongs to someone else answers
+    `404 not_found`, exactly like something that does not exist.
+
+    ## Errors
+    An error is `{"error": "<code>"}`. The codes are stable and meant for programs. Each
+    operation lists the ones it can return. When several fields are wrong, only the first
+    problem found is reported.
+
+    | Status | Meaning |
+    | --- | --- |
+    | 400 | The body or the query string cannot be read |
+    | 401 | Not signed in, or the session has ended |
+    | 403 | The request came from another site |
+    | 404 | Not found. This includes an ID or date in the path that is not one |
+    | 409 | Valid, but not possible in the current state |
+    | 422 | A value breaks a rule |
+    | 500 | A fault in the server. The log entry has the `X-Request-Id` of the response |
+
+    Three answers are plain text instead of JSON: a refused cross-origin request (403), an
+    unknown path (404), and a crash (500). A method that the path does not have answers 405
+    without a body, and the `Allow` header names the ones it has.
+
+    Every answer has an `X-Request-Id`, and JSON is sent with `Cache-Control: no-store`.
+
+    ## Requests from other sites
+    A request that is not `GET`, `HEAD` or `OPTIONS` is refused with 403 when the browser says
+    that it comes from another origin (`Sec-Fetch-Site` or `Origin`). Clients that send neither
+    header, such as curl, are let through. `GET /api/export` and `GET /api/events` are refused in
+    the same way, but with the JSON error `cross_site_request`.
+
+    ## Request bodies
+    A body is one JSON object of at most 64 KiB, unless the operation states another limit.
+    A larger one, an unknown or repeated field, a value of the wrong type, and `null` where it
+    is not allowed all answer `400 invalid_json`. Only `POST /api/import`, which takes a file,
+    answers 413 when it is too large.
+
+    A few fields are read as they were sent, so a wrong type in them breaks a rule instead and
+    answers 422 with the code of that field: `targetValue`, `estimatedPrice`, the `value` of a
+    progress entry, `frontmatter`, and `evidence`, also for an unknown field inside it. For
+    example, `"targetValue": "5"` answers `422 invalid_target_value`.
+
+    `PATCH` changes only the fields that are sent. In a field that allows `null`, `null` clears
+    the stored value, and leaving the field out keeps it.
+
+    There is no version check on writes: the last one wins. Only the operations that store an
+    order refuse a list that no longer matches what is stored, with `409 order_outdated`.
+
+    ## Dates and times
+    A date is `YYYY-MM-DD`. A time is RFC 3339 in UTC.
+
+    The user's day starts at **03:00 in their own time zone**. Anything before that belongs to
+    the day before. This decides what "today" means everywhere, including which dates are in
+    the future.
+
+    ## Live updates
+    A page that stays open can listen to `GET /api/events` to hear that data may have changed on
+    another device. Every write by a signed-in user that succeeds is announced there, except the
+    preview of an import. With `X-Client-Id`, the page that sends the write is not told about it.
+
+    ## Archiving
+    Nothing is deleted. `{"archived": true}` in a `PATCH` hides an item from lists, and
+    `{"archived": false}` brings it back. Lists hold only items that are not archived, unless
+    `archived=true` asks for only the archived ones. A single archived item can still be read.
+
+    ## Pages
+    A list with `limit` and `cursor` returns `nextCursor`, or `null` on the last page. Pass it
+    back as `cursor` with the same filters. A cursor is opaque.
+servers:
+  - url: http://localhost:5173
+    description: Local development. Vite passes /api on to the backend.
+  - url: http://localhost:8081
+    description: The local backend itself. The only server here that has /health.
+security:
+  - session: []
+tags:
+  - name: Account
+    description: Signing in and the profile.
+  - name: Areas
+    description: Parts of life that goals and tasks belong to.
+  - name: Goals
+    description: Goals with their milestones and progress entries.
+  - name: Tasks
+    description: Tasks, recurring tasks and the daily focus.
+  - name: Inbox
+    description: Quick thoughts that become something else later.
+  - name: Daily logs
+    description: Mood, note and gratitude per day.
+  - name: Notes
+    description: Markdown notes.
+  - name: Timeline
+    description: What happened, in order.
+  - name: Reviews
+    description: Weekly, monthly and yearly reviews.
+  - name: Summaries
+    description: The morning and weekly summaries.
+  - name: Achievements
+    description: Achievements, added by hand or from completed goals and milestones.
+  - name: Manifesting
+    description: Affirmations, the vision board and the wishlist.
+  - name: Live updates
+    description: Hearing about changes made on other devices.
+  - name: Search and links
+    description: Finding items and how they refer to each other.
+  - name: Settings
+    description: Notifications and connected services.
+  - name: Data
+    description: Exporting and importing everything.
+  - name: Operations
+    description: For monitoring and the scheduler.
+
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      operationId: checkHealth
+      summary: Check the server and the database
+      description: For container health checks. It is not behind `/api`, so the web app cannot reach it.
+      security: []
+      responses:
+        "200":
+          description: Everything works.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}
+        "503":
+          description: The database does not answer.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}
+  /api/health:
+    get:
+      tags: [Operations]
+      operationId: checkApiHealth
+      summary: Check the server and the database
+      security: []
+      responses:
+        "200":
+          description: Everything works.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "503":
+          description: The database does not answer.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}
+  /api/internal/jobs/run:
+    post:
+      tags: [Operations]
+      operationId: runJobs
+      summary: Run all background jobs
+      description: |
+        For an external scheduler. The jobs delete expired sessions and encrypt integration
+        tokens again after a key change. The call returns when all of them are done, and it is
+        safe to repeat. Without `JOBS_TOKEN` in the configuration this path does not exist.
+      security:
+        - jobsToken: []
+      responses:
+        "200":
+          description: Every job is `ok` or `skipped`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/JobsResult"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401":
+          description: The token is missing or wrong.
+          headers:
+            WWW-Authenticate:
+              required: true
+              schema: {type: string, enum: [Bearer]}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [unauthenticated]}}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "500":
+          description: At least one job did not end well. The others still ran.
+          content: {application/json: {schema: {$ref: "#/components/schemas/JobsResult"}}}
+
+  /api/auth/google/login:
+    get:
+      tags: [Account]
+      operationId: startGoogleLogin
+      summary: Start signing in with Google
+      description: Open this as a page, not with fetch.
+      security: []
+      responses:
+        "303":
+          description: To the Google sign-in page.
+          headers:
+            Location: {required: true, schema: {type: string}}
+            Set-Cookie:
+              required: true
+              description: Ties the answer from Google to this browser. Valid for 10 minutes.
+              schema: {type: string}
+  /api/auth/google/callback:
+    get:
+      tags: [Account]
+      operationId: finishGoogleLogin
+      summary: Finish signing in with Google
+      description: Google sends the browser here. It always redirects, also after a failure.
+      security: []
+      parameters:
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, description: Set by Google when signing in did not work., schema: {type: string}}
+      responses:
+        "303":
+          description: |
+            To `/` with a session cookie, or to `/login?error=<reason>`. The reason is
+            `cancelled`, `expired` (start again), `not_allowed` (this account may not sign in)
+            or `failed`.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - /
+                  - /login?error=cancelled
+                  - /login?error=expired
+                  - /login?error=not_allowed
+                  - /login?error=failed
+            Set-Cookie: {required: true, schema: {type: string}}
+  /api/auth/logout:
+    post:
+      tags: [Account]
+      operationId: signOut
+      summary: Sign out in this browser
+      description: Also succeeds without a session.
+      security: []
+      responses:
+        "204":
+          description: Signed out. The cookie is cleared.
+          headers:
+            Set-Cookie: {required: true, schema: {type: string}}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/auth/logout-all:
+    post:
+      tags: [Account]
+      operationId: signOutEverywhere
+      summary: Sign out in every browser
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "204":
+          description: All sessions of the user have ended.
+          headers:
+            Set-Cookie: {required: true, schema: {type: string}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/me:
+    get:
+      tags: [Account]
+      operationId: getCurrentUser
+      summary: Get the signed-in user
+      responses:
+        "200":
+          description: The user.
+          content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Account]
+      operationId: patchCurrentUser
+      summary: Change the time zone or language
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                timeZone: {type: string, description: "An exact IANA name, such as `Asia/Jakarta`."}
+                locale: {type: string, enum: [id, en]}
+            example: {timeZone: Asia/Jakarta, locale: id}
+      responses:
+        "200":
+          description: The user as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_time_zone, invalid_locale]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/areas:
+    get:
+      tags: [Areas]
+      operationId: listAreas
+      summary: List areas
+      description: |
+        In their stored order, or the last archived first. The first call for a new user creates seven
+        default areas in the language of the user. Any value of `archived` other than `true` counts as
+        `false`.
+      parameters:
+        - {$ref: "#/components/parameters/Archived"}
+      responses:
+        "200":
+          description: The areas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [areas]
+                additionalProperties: false
+                properties:
+                  areas:
+                    type: array
+                    items: {$ref: "#/components/schemas/Area"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Areas]
+      operationId: createArea
+      summary: Create an area
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/AreaInputFields"}]
+              required: [name, color, icon]
+              unevaluatedProperties: false
+            example:
+              name: Health
+              color: green
+              icon: heart-pulse
+      responses:
+        "201":
+          description: The new area.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Area"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [name_taken]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_name, invalid_color, invalid_icon]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/areas/order:
+    put:
+      tags: [Areas]
+      operationId: reorderAreas
+      summary: Change the order of the areas
+      description: Takes the IDs of all areas that are not archived.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Order"}
+            example:
+              ids: [019b0101-0000-7000-8000-000000000102, 019b0101-0000-7000-8000-000000000101]
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409": {$ref: "#/components/responses/OrderOutdated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/areas/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [Areas]
+      operationId: patchArea
+      summary: Change or archive an area
+      description: An area with active or paused goals cannot be archived.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/AreaInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {color: teal}
+      responses:
+        "200":
+          description: The area as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Area"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [name_taken, area_has_open_goals]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_name, invalid_color, invalid_icon]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/goals:
+    get:
+      tags: [Goals]
+      operationId: listGoals
+      summary: List goals
+      description: All of them at once, the newest first.
+      parameters:
+        - {name: areaId, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/GoalStatus"}}
+        - {$ref: "#/components/parameters/Archived"}
+      responses:
+        "200":
+          description: The goals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [goals]
+                additionalProperties: false
+                properties:
+                  goals:
+                    type: array
+                    items: {$ref: "#/components/schemas/Goal"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_area_id, invalid_status, invalid_archived]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Goals]
+      operationId: createGoal
+      summary: Create a goal
+      description: The new goal is active. `404` means that the area does not exist.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/GoalInputFields"}]
+              required: [areaId, title, startDate, endDate, progressType]
+              unevaluatedProperties: false
+            example:
+              areaId: 019b0101-0000-7000-8000-000000000101
+              title: Run 500 km
+              startDate: "2027-01-01"
+              endDate: "2027-12-31"
+              progressType: target
+              targetValue: 500
+              unit: km
+      responses:
+        "201":
+          description: The new goal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Goal"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_area_id
+                      - invalid_title
+                      - invalid_description
+                      - invalid_date
+                      - invalid_date_range
+                      - invalid_progress_type
+                      - invalid_manual_progress
+                      - invalid_target_value
+                      - invalid_unit
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/goals/import:
+    post:
+      tags: [Goals]
+      operationId: importGoals
+      summary: Import goals from Markdown
+      description: |
+        Reads goals and milestones from one Markdown document in the format of `docs/goals-2027.md`.
+        It only shows what would happen, unless `dryRun` is `false`. All of it is saved or none.
+        Missing areas are created. A goal is skipped when its area already has one with the same
+        title, ignoring case, that starts in the year of `period`, even if that one is archived. So
+        the same document can be imported again. The body may be 1.2 MiB, and the document 200 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown]
+              additionalProperties: false
+              properties:
+                markdown: {type: string, description: Attributes such as `- target` go directly under the heading.}
+                dryRun: {type: boolean, default: true}
+            example:
+              dryRun: true
+              markdown: |
+                ---
+                format: viastra-goals/v1
+                period: 2027
+                ---
+
+                ## Area: Health
+
+                ### Goal: Run 500 km
+                - progress: target
+                - target: 500
+                - unit: km
+
+                #### Milestone: First 100 km
+                - due: 2027-03-31
+      responses:
+        "200":
+          description: What was imported, or would be.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GoalImportResult"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf: [{$ref: "#/components/schemas/Error"}]
+                    properties: {error: {enum: [document_too_large]}}
+                  - type: object
+                    required: [error, problems]
+                    additionalProperties: false
+                    properties:
+                      error: {type: string, enum: [invalid_document]}
+                      problems:
+                        type: array
+                        description: In the order of the document, at most 100.
+                        maxItems: 100
+                        items: {$ref: "#/components/schemas/GoalImportProblem"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/goals/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Goals]
+      operationId: getGoal
+      summary: Get a goal with its milestones
+      responses:
+        "200":
+          description: The goal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GoalDetail"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Goals]
+      operationId: patchGoal
+      summary: Change, complete or archive a goal
+      description: |
+        Completing a goal adds an achievement. `409` applies to moving, reopening and restoring a goal,
+        because its area must be active then. `404` can also mean the new area.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/GoalInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                status: {$ref: "#/components/schemas/GoalStatus"}
+                archived: {type: boolean}
+            example: {status: completed}
+      responses:
+        "200":
+          description: The goal as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Goal"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_area_id
+                      - invalid_title
+                      - invalid_description
+                      - invalid_date
+                      - invalid_date_range
+                      - invalid_progress_type
+                      - invalid_manual_progress
+                      - invalid_target_value
+                      - invalid_unit
+                      - invalid_status
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/goals/{id}/entries:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Goals]
+      operationId: listGoalEntries
+      summary: List progress entries
+      description: The latest date first.
+      parameters:
+        - {$ref: "#/components/parameters/Archived"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, nextCursor]
+                additionalProperties: false
+                properties:
+                  entries:
+                    type: array
+                    items: {$ref: "#/components/schemas/GoalEntry"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_archived, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Goals]
+      operationId: createGoalEntry
+      summary: Add a progress entry
+      description: |
+        Only for an active or paused goal of type `target` that is not archived. Otherwise it
+        answers `409 goal_not_loggable`. The date is today when it is left out.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/GoalEntryInputFields"}]
+              required: [value]
+              unevaluatedProperties: false
+            example:
+              value: 5.25
+              note: Morning run
+      responses:
+        "201":
+          description: The new entry.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GoalEntry"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [goal_not_loggable]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_entry_value
+                      - invalid_entry_note
+                      - invalid_date
+                      - future_entry_date
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/goal-entries/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [Goals]
+      operationId: patchGoalEntry
+      summary: Change or archive a progress entry
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/GoalEntryInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {value: 6}
+      responses:
+        "200":
+          description: The entry as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GoalEntry"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_entry_value
+                      - invalid_entry_note
+                      - invalid_date
+                      - future_entry_date
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/goals/{id}/milestones:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [Goals]
+      operationId: createMilestone
+      summary: Add a milestone
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/MilestoneInputFields"}]
+              required: [title]
+              unevaluatedProperties: false
+            example:
+              title: First 100 km
+              dueDate: "2027-03-31"
+              celebrate: true
+      responses:
+        "201":
+          description: The new milestone.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Milestone"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_title, invalid_date]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/goals/{id}/milestones/order:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    put:
+      tags: [Goals]
+      operationId: reorderMilestones
+      summary: Change the order of the milestones
+      description: Takes the IDs of all milestones of the goal that are not archived.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Order"}
+            example:
+              ids: [019b0101-0000-7000-8000-000000000102, 019b0101-0000-7000-8000-000000000101]
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/OrderOutdated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/milestones/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [Goals]
+      operationId: patchMilestone
+      summary: Change, complete or archive a milestone
+      description: Completing a milestone marked to celebrate adds an achievement.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/MilestoneInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                completed: {type: boolean}
+                archived: {type: boolean}
+            example: {completed: true}
+      responses:
+        "200":
+          description: The milestone as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Milestone"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_title, invalid_date]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: List tasks
+      description: The last changed first.
+      parameters:
+        - {name: areaId, in: query, schema: {type: string, format: uuid}}
+        - {name: milestoneId, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {type: string, enum: [open, completed]}}
+        - {$ref: "#/components/parameters/Archived"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of tasks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, nextCursor]
+                additionalProperties: false
+                properties:
+                  tasks:
+                    type: array
+                    items: {$ref: "#/components/schemas/Task"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_area_id
+                      - invalid_milestone_id
+                      - invalid_archived
+                      - invalid_status
+                      - invalid_limit
+                      - invalid_cursor
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task
+      description: |
+        The body may be 1 MiB. `404` can mean the area or milestone. `invalid_task_link` means that both
+        were given, and `invalid_recurrence` that the rule does not go with the other fields.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/TaskInputFields"}]
+              required: [title]
+              unevaluatedProperties: false
+            example:
+              title: Stretch for ten minutes
+              areaId: 019b0101-0000-7000-8000-000000000101
+              recurrenceRule: FREQ=WEEKLY;BYDAY=MO,TH
+              recurrenceStart: "2027-01-04"
+      responses:
+        "201":
+          description: The new task.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Task"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived, milestone_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_notes
+                      - invalid_area_id
+                      - invalid_milestone_id
+                      - invalid_task_link
+                      - invalid_date
+                      - invalid_recurrence_rule
+                      - invalid_recurrence
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/tasks/consistency:
+    get:
+      tags: [Tasks]
+      operationId: getConsistency
+      summary: Get the consistency score
+      description: How many occurrences of recurring tasks were done, over the last days up to today.
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 366, default: 7}}
+      responses:
+        "200":
+          description: The score.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Consistency"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_days]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/tasks/day/{date}:
+    parameters:
+      - {name: date, in: path, required: true, schema: {type: string, format: date}}
+    get:
+      tags: [Tasks]
+      operationId: getTaskDay
+      summary: Get everything for one day
+      responses:
+        "200":
+          description: The day.
+          content: {application/json: {schema: {$ref: "#/components/schemas/TaskDay"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/tasks/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: Get a task
+      responses:
+        "200":
+          description: The task.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Task"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Tasks]
+      operationId: patchTask
+      summary: Change, complete or archive a task
+      description: |
+        The body may be 1 MiB. `404` can mean the area or milestone. `invalid_task_link` means that both
+        were given, and `invalid_recurrence` that the rule does not go with the other fields.
+
+        A task that does not recur yet needs `recurrenceStart` together with its rule. When the rule
+        of a recurring task changes after it has started, the new rule starts today, unless
+        `recurrenceStart` is sent too. `"recurrenceRule": null` also clears `recurrenceStart`.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/TaskInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {completed: true}
+      responses:
+        "200":
+          description: The task as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Task"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived, milestone_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_notes
+                      - invalid_area_id
+                      - invalid_milestone_id
+                      - invalid_task_link
+                      - invalid_date
+                      - invalid_recurrence_rule
+                      - invalid_recurrence
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/tasks/{id}/occurrences/{date}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+      - {name: date, in: path, required: true, schema: {type: string, format: date}}
+    put:
+      tags: [Tasks]
+      operationId: setOccurrenceStatus
+      summary: Complete, skip or reopen an occurrence
+      description: |
+        The date must follow from the rule of the task, or have been changed before. A future
+        occurrence can be skipped but not done.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: {$ref: "#/components/schemas/OccurrenceStatus"}
+            example: {status: done}
+      responses:
+        "200":
+          description: The occurrence as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/TaskOccurrence"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [task_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_status, invalid_occurrence, date_in_future]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/focus/{date}:
+    parameters:
+      - {name: date, in: path, required: true, schema: {type: string, format: date}}
+    put:
+      tags: [Tasks]
+      operationId: setFocus
+      summary: Choose the focus of a day
+      description: |
+        Replaces the whole list. Only for today and tomorrow. `404` means that the date is not one or
+        that a task does not exist.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [taskIds]
+              additionalProperties: false
+              properties:
+                taskIds:
+                  type: array
+                  description: In the wanted order. Tasks must be open and, if recurring, fall on the date.
+                  maxItems: 3
+                  uniqueItems: true
+                  items: {type: string, format: uuid}
+            example: {taskIds: [019b0301-0000-7000-8000-000000000301]}
+      responses:
+        "200":
+          description: The focus as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Focus"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_focus, invalid_focus_task, invalid_focus_date]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/inbox:
+    get:
+      tags: [Inbox]
+      operationId: listInbox
+      summary: List inbox items
+      description: The newest first.
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, processed, archived], default: pending}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of items.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/InboxItem"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_status, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Inbox]
+      operationId: createInboxItem
+      summary: Save a thought
+      description: The body may be 256 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              additionalProperties: false
+              properties:
+                content: {type: string, maxLength: 10000, description: Not empty.}
+            example: {content: Look for a running club nearby}
+      responses:
+        "201":
+          description: The new item.
+          content: {application/json: {schema: {$ref: "#/components/schemas/InboxItem"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_content]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/inbox/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [Inbox]
+      operationId: patchInboxItem
+      summary: Change or archive an inbox item
+      description: The content cannot change after the item was processed. The body may be 256 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content: {type: string, maxLength: 10000, description: Not empty.}
+                archived: {type: boolean}
+            example: {archived: true}
+      responses:
+        "200":
+          description: The item as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/InboxItem"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_processed]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_content]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/inbox/{id}/process:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [Inbox]
+      operationId: processInboxItem
+      summary: Turn an inbox item into something else
+      description: |
+        Creates the task, note, achievement or wish and marks the item as processed, both or neither.
+        `resultId` is the ID of what was created. The body may be 256 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, title]
+              additionalProperties: false
+              properties:
+                type: {$ref: "#/components/schemas/InboxResultType"}
+                title: {type: string, maxLength: 200, description: One line.}
+                content: {type: string, maxLength: 10000, description: The content of the item when left out.}
+            example: {type: task, title: Find a running club}
+      responses:
+        "200":
+          description: The processed item.
+          content: {application/json: {schema: {$ref: "#/components/schemas/InboxItem"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_processed, item_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_type, invalid_title, invalid_content, invalid_target]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/daily-logs:
+    get:
+      tags: [Daily logs]
+      operationId: listDailyLogs
+      summary: List daily logs
+      description: Only days with something stored, the earliest first. The range is at most 366 days.
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        "200":
+          description: The logs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dailyLogs]
+                additionalProperties: false
+                properties:
+                  dailyLogs:
+                    type: array
+                    items: {$ref: "#/components/schemas/DailyLog"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_range]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/daily-logs/today:
+    get:
+      tags: [Daily logs]
+      operationId: getTodayLog
+      summary: Get today's log
+      responses:
+        "200":
+          description: The log. It is empty while nothing is stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/DailyLog"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/daily-logs/{date}:
+    parameters:
+      - {name: date, in: path, required: true, schema: {type: string, format: date}}
+    get:
+      tags: [Daily logs]
+      operationId: getDailyLog
+      summary: Get the log of a day
+      responses:
+        "200":
+          description: The log. It is empty while nothing is stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/DailyLog"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [date_in_future]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Daily logs]
+      operationId: patchDailyLog
+      summary: Write the log of a day
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                mood: {type: [integer, "null"], minimum: 1, maximum: 5}
+                moodTags:
+                  type: array
+                  description: Replaces the whole list. A tag that repeats, ignoring case, is kept once.
+                  maxItems: 10
+                  items: {type: string, maxLength: 30}
+                note: {type: string, maxLength: 20000, description: Markdown.}
+                gratitude: {type: string, maxLength: 5000}
+            example:
+              mood: 4
+              moodTags: [calm]
+              note: A quiet day.
+      responses:
+        "200":
+          description: The log as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/DailyLog"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - date_in_future
+                      - invalid_mood
+                      - invalid_mood_tags
+                      - invalid_note
+                      - invalid_gratitude
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/notes:
+    get:
+      tags: [Notes]
+      operationId: listNotes
+      summary: List or search notes
+      description: The last changed first. Any value of `archived` other than `true` counts as `false`.
+      parameters:
+        - name: q
+          in: query
+          description: Only notes with these words in the title or body.
+          schema: {type: string, maxLength: 200}
+        - {$ref: "#/components/parameters/Archived"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of notes without their body.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes, nextCursor]
+                additionalProperties: false
+                properties:
+                  notes:
+                    type: array
+                    items: {$ref: "#/components/schemas/NoteSummary"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_query, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Notes]
+      operationId: createNote
+      summary: Create a note
+      description: The body may be 1 MiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/NoteInputFields"}]
+              required: [title]
+              unevaluatedProperties: false
+            example:
+              title: Running shoes
+              body: Compare two pairs.
+              frontmatter: {tags: [running]}
+      responses:
+        "201":
+          description: The new note.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Note"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_title, invalid_body, invalid_frontmatter]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/notes/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Notes]
+      operationId: getNote
+      summary: Get a note
+      responses:
+        "200":
+          description: The note.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Note"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Notes]
+      operationId: patchNote
+      summary: Change or archive a note
+      description: The body may be 1 MiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/NoteInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {title: Trail running shoes}
+      responses:
+        "200":
+          description: The note as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Note"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_title, invalid_body, invalid_frontmatter]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/timeline:
+    get:
+      tags: [Timeline]
+      operationId: listTimeline
+      summary: List what happened
+      description: |
+        The latest first. Something that was undone, such as a reopened task, is not shown. Both dates
+        are days of the user and are included.
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/TimelineItem"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_range, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/reviews:
+    get:
+      tags: [Reviews]
+      operationId: listReviews
+      summary: List stored reviews of one kind
+      description: The latest period first.
+      parameters:
+        - {name: kind, in: query, required: true, schema: {$ref: "#/components/schemas/ReviewKind"}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of reviews without their summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Review"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_kind, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/reviews/focus:
+    get:
+      tags: [Reviews]
+      operationId: getReviewFocus
+      summary: Get the current focus
+      description: The `nextFocus` in the reviews of last week, last month and last year.
+      responses:
+        "200":
+          description: The focus per period. Null when none was chosen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [week, month, year]
+                additionalProperties: false
+                properties:
+                  week: {$ref: "#/components/schemas/ReviewFocus"}
+                  month: {$ref: "#/components/schemas/ReviewFocus"}
+                  year: {$ref: "#/components/schemas/ReviewFocus"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/reviews/{kind}/{date}:
+    parameters:
+      - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/ReviewKind"}}
+      - name: date
+        in: path
+        required: true
+        description: Any date in the period. It selects the week, month or year that it falls in.
+        schema: {type: string, format: date}
+    get:
+      tags: [Reviews]
+      operationId: getReview
+      summary: Get a review with its summary
+      description: A period that has not started answers `422 date_in_future`.
+      responses:
+        "200":
+          description: The review. Its own text is empty while nothing is stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ReviewDetail"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [date_in_future]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Reviews]
+      operationId: patchReview
+      summary: Write a review
+      description: The body may be 1 MiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content: {type: string, description: Markdown. At most 200 KiB.}
+                nextFocus: {type: string, maxLength: 200, description: One line. Empty clears it.}
+                completed: {type: boolean}
+            example:
+              content: A steady week.
+              nextFocus: Sleep before eleven
+              completed: true
+      responses:
+        "200":
+          description: The review as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ReviewDetail"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [date_in_future, invalid_content, invalid_next_focus]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/summaries/morning:
+    get:
+      tags: [Summaries]
+      operationId: getMorningSummary
+      summary: Preview the morning summary
+      description: |
+        What a message about today would say now: the focus, tasks, goals that end soon, the inbox and
+        the affirmation. Nothing is sent, and reading it changes nothing: the affirmation is the one
+        that `GET /api/affirmations/today` shows, but it does not count as shown.
+      responses:
+        "200":
+          description: The summary of today.
+          content: {application/json: {schema: {$ref: "#/components/schemas/MorningSummary"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/summaries/weekly:
+    get:
+      tags: [Summaries]
+      operationId: getWeeklySummary
+      summary: Preview the weekly summary
+      description: |
+        What a message about the last finished week would say now. Weeks start on Monday, so the week
+        before is finished on Monday at 03:00. Nothing is sent or stored.
+      responses:
+        "200":
+          description: The summary of the last finished week.
+          content: {application/json: {schema: {$ref: "#/components/schemas/WeeklySummary"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/achievements:
+    get:
+      tags: [Achievements]
+      operationId: listAchievements
+      summary: List achievements
+      description: The latest date first.
+      parameters:
+        - {name: year, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: areaId, in: query, schema: {type: string, format: uuid}}
+        - {name: source, in: query, schema: {type: string, enum: [auto, manual]}}
+        - {name: inCv, in: query, schema: {type: boolean}}
+        - {name: inPortfolio, in: query, schema: {type: boolean}}
+        - {name: posted, in: query, description: Whether it has a `linkedinPostedOn`., schema: {type: boolean}}
+        - {$ref: "#/components/parameters/Archived"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of achievements.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [achievements, nextCursor]
+                additionalProperties: false
+                properties:
+                  achievements:
+                    type: array
+                    items: {$ref: "#/components/schemas/Achievement"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_year
+                      - invalid_area_id
+                      - invalid_source
+                      - invalid_in_cv
+                      - invalid_in_portfolio
+                      - invalid_posted
+                      - invalid_archived
+                      - invalid_limit
+                      - invalid_cursor
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Achievements]
+      operationId: createAchievement
+      summary: Add an achievement by hand
+      description: |
+        The date is today when it is left out. `404` means that the area does not exist. The body may be
+        128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/AchievementInputFields"}]
+              required: [title]
+              unevaluatedProperties: false
+            example:
+              title: Finished a first 10 km race
+              date: "2027-05-09"
+              evidence:
+                - {label: Results, url: "https://example.com/results"}
+              inCv: false
+      responses:
+        "201":
+          description: The new achievement.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Achievement"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_description
+                      - invalid_date
+                      - date_in_future
+                      - invalid_area_id
+                      - invalid_evidence
+                      - invalid_linkedin_posted_on
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/achievements/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Achievements]
+      operationId: getAchievement
+      summary: Get an achievement
+      responses:
+        "200":
+          description: The achievement.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Achievement"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Achievements]
+      operationId: patchAchievement
+      summary: Change or archive an achievement
+      description: |
+        `404` can also mean the new area. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/AchievementInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {inPortfolio: true}
+      responses:
+        "200":
+          description: The achievement as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Achievement"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_description
+                      - invalid_date
+                      - date_in_future
+                      - invalid_area_id
+                      - invalid_evidence
+                      - invalid_linkedin_posted_on
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/affirmations:
+    get:
+      tags: [Manifesting]
+      operationId: listAffirmations
+      summary: List affirmations
+      description: The newest first.
+      parameters:
+        - {$ref: "#/components/parameters/Archived"}
+      responses:
+        "200":
+          description: The affirmations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [affirmations]
+                additionalProperties: false
+                properties:
+                  affirmations:
+                    type: array
+                    items: {$ref: "#/components/schemas/Affirmation"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_archived]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Manifesting]
+      operationId: createAffirmation
+      summary: Create an affirmation
+      description: The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              additionalProperties: false
+              properties:
+                content: {type: string, maxLength: 500, description: Not empty.}
+            example: {content: I finish what I start.}
+      responses:
+        "201":
+          description: The new affirmation.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Affirmation"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_content]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/affirmations/today:
+    get:
+      tags: [Manifesting]
+      operationId: getTodaysAffirmation
+      summary: Get today's affirmation
+      description: It stays the same during the day.
+      responses:
+        "200":
+          description: The affirmation. Null while there is none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, affirmation]
+                additionalProperties: false
+                properties:
+                  date: {type: string, format: date}
+                  affirmation:
+                    oneOf:
+                      - {$ref: "#/components/schemas/Affirmation"}
+                      - {type: "null"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/affirmations/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Manifesting]
+      operationId: getAffirmation
+      summary: Get an affirmation
+      responses:
+        "200":
+          description: The affirmation.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Affirmation"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Manifesting]
+      operationId: patchAffirmation
+      summary: Change or archive an affirmation
+      description: The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                content: {type: string, maxLength: 500, description: Not empty.}
+                archived: {type: boolean}
+            example: {archived: true}
+      responses:
+        "200":
+          description: The affirmation as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Affirmation"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_content]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/vision-items:
+    get:
+      tags: [Manifesting]
+      operationId: listVisionItems
+      summary: List the vision board
+      description: In their stored order.
+      parameters:
+        - {$ref: "#/components/parameters/Archived"}
+        - {name: areaId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The items.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/VisionItem"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_archived, invalid_area_id]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Manifesting]
+      operationId: createVisionItem
+      summary: Add to the vision board
+      description: |
+        `404` means that the area does not exist. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/VisionItemInputFields"}]
+              required: [title]
+              unevaluatedProperties: false
+            example:
+              title: A house near the sea
+              imageUrl: https://example.com/house.jpg
+      responses:
+        "201":
+          description: The new item.
+          content: {application/json: {schema: {$ref: "#/components/schemas/VisionItem"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_description
+                      - invalid_area_id
+                      - invalid_image_url
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/vision-items/order:
+    put:
+      tags: [Manifesting]
+      operationId: reorderVisionItems
+      summary: Change the order of the vision board
+      description: Takes the IDs of all items that are not archived. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Order"}
+            example:
+              ids: [019b0101-0000-7000-8000-000000000102, 019b0101-0000-7000-8000-000000000101]
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409": {$ref: "#/components/responses/OrderOutdated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/vision-items/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Manifesting]
+      operationId: getVisionItem
+      summary: Get an item of the vision board
+      responses:
+        "200":
+          description: The item.
+          content: {application/json: {schema: {$ref: "#/components/schemas/VisionItem"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Manifesting]
+      operationId: patchVisionItem
+      summary: Change or archive an item of the vision board
+      description: |
+        `404` can also mean the new area. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/VisionItemInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {imageUrl: null}
+      responses:
+        "200":
+          description: The item as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/VisionItem"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_description
+                      - invalid_area_id
+                      - invalid_image_url
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/wishlist:
+    get:
+      tags: [Manifesting]
+      operationId: listWishlist
+      summary: List wishes
+      description: Unfulfilled ones first, then the last fulfilled.
+      parameters:
+        - {$ref: "#/components/parameters/Archived"}
+        - {name: fulfilled, in: query, schema: {type: boolean}}
+      responses:
+        "200":
+          description: The wishes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Wish"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_archived, invalid_fulfilled]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Manifesting]
+      operationId: createWish
+      summary: Add a wish
+      description: |
+        `404` means that the reward goal does not exist. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/WishInputFields"}]
+              required: [title]
+              unevaluatedProperties: false
+            example:
+              title: Trail running watch
+              estimatedPrice: 249.5
+      responses:
+        "201":
+          description: The new wish.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Wish"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [goal_archived, goal_cancelled]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_description
+                      - invalid_url
+                      - invalid_estimated_price
+                      - invalid_reward_goal_id
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/wishlist/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Manifesting]
+      operationId: getWish
+      summary: Get a wish
+      responses:
+        "200":
+          description: The wish.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Wish"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Manifesting]
+      operationId: patchWish
+      summary: Change, fulfil or archive a wish
+      description: |
+        `409 reward_locked` means that the reward goal is not completed: a wish cannot be fulfilled
+        then, and a fulfilled wish cannot be linked to such a goal. `404` can also mean the new
+        reward goal. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/WishInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                fulfilled: {type: boolean}
+                archived: {type: boolean}
+            example: {fulfilled: true}
+      responses:
+        "200":
+          description: The wish as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Wish"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [goal_archived, goal_cancelled, reward_locked]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_title
+                      - invalid_description
+                      - invalid_url
+                      - invalid_estimated_price
+                      - invalid_reward_goal_id
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/wishlist/{id}/promote:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [Manifesting]
+      operationId: promoteWish
+      summary: Turn a wish into a goal
+      description: |
+        Works once per wish. The title and description come from the wish when they are left out. With
+        `progressType` `target`, `targetValue` does too, from the estimated price. `404` can also mean
+        the area. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [areaId, startDate, endDate, progressType]
+              additionalProperties: false
+              properties:
+                areaId: {type: string, format: uuid}
+                startDate: {type: string, format: date}
+                endDate: {type: string, format: date, description: Not before `startDate`.}
+                progressType: {$ref: "#/components/schemas/ProgressType"}
+                title: {type: string, maxLength: 200, description: One line.}
+                description: {type: string, maxLength: 10000, description: Markdown.}
+                targetValue: {$ref: "#/components/schemas/Amount"}
+                unit: {type: string, maxLength: 50, description: One line.}
+            example:
+              areaId: 019b0101-0000-7000-8000-000000000101
+              startDate: "2027-01-01"
+              endDate: "2027-06-30"
+              progressType: target
+      responses:
+        "200":
+          description: The wish. `promotedGoal` is the new goal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Wish"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_promoted, item_archived, item_fulfilled, area_archived]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_area_id
+                      - invalid_title
+                      - invalid_description
+                      - invalid_date
+                      - invalid_date_range
+                      - invalid_progress_type
+                      - invalid_target_value
+                      - invalid_unit
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/events:
+    get:
+      tags: [Live updates]
+      operationId: listenForChanges
+      summary: Listen for changes
+      description: |
+        Server-sent events, for `EventSource`. The response stays open. There is one event, `changed`,
+        and its data is always `{}`: something may have changed, so load what is on screen again.
+
+        The first event comes right after connecting and stands for everything that was missed before.
+        Later ones are at least a second apart, and changes in between are sent as one. A comment every
+        25 seconds keeps the connection open. The stream ends when the session has ended or the server
+        stops.
+
+        A user can have 10 open streams, and the server 200. At the limit of 10, a page with a stream
+        under the same `client` replaces its oldest one instead of being refused.
+      parameters:
+        - name: client
+          in: query
+          description: |
+            A random ID that the page chose for itself. It is in the query because `EventSource` cannot
+            send headers.
+          schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,64}$"}
+      responses:
+        "200":
+          description: The stream.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: ["no-store, no-transform"]}}
+            X-Accel-Buffering: {required: true, schema: {type: string, enum: ["no"]}}
+          content:
+            text/event-stream:
+              schema: {type: string}
+              example: "event: changed\ndata: {}\n\n: keep-alive\n\n"
+        "400":
+          description: The `client` has another form, or the query string cannot be parsed.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_client_id, invalid_query_string]}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossSite"}
+        "429":
+          description: The user has 10 open streams.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_streams]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503":
+          description: The server has 200 open streams, or is stopping.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [live_unavailable]}}
+  /api/search:
+    get:
+      tags: [Search and links]
+      operationId: search
+      summary: Search everything
+      description: |
+        Only items that are not archived, the best match first. There are no further pages: `hasMore`
+        means that the query should be more specific.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: {type: string, maxLength: 200}
+        - name: types
+          in: query
+          description: Only these types, separated by commas. All when left out.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items: {$ref: "#/components/schemas/SearchType"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: The matches.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, hasMore]
+                additionalProperties: false
+                properties:
+                  results:
+                    type: array
+                    items: {$ref: "#/components/schemas/SearchResult"}
+                  hasMore: {type: boolean}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_query, invalid_types, invalid_limit]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/links/{type}/{id}:
+    parameters:
+      - {name: type, in: path, required: true, schema: {$ref: "#/components/schemas/LinkType"}}
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Search and links]
+      operationId: getLinks
+      summary: Get the links from and to an item
+      description: |
+        Text links to an item with `[[type:id]]` or `[[type:id|label]]`. Links to items that do not exist
+        are left out.
+      responses:
+        "200":
+          description: The links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links, backlinks]
+                additionalProperties: false
+                properties:
+                  links:
+                    description: What the text of the item links to, in the order of the text.
+                    allOf: [{$ref: "#/components/schemas/LinkList"}]
+                  backlinks:
+                    description: What links to the item, the newest first.
+                    allOf: [{$ref: "#/components/schemas/LinkList"}]
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/settings/notifications:
+    get:
+      tags: [Settings]
+      operationId: getNotificationSettings
+      summary: Get the notification settings
+      responses:
+        "200":
+          description: The settings, or the defaults while nothing is stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/NotificationSettings"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Settings]
+      operationId: patchNotificationSettings
+      summary: Change the notification settings
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                quietHours: {$ref: "#/components/schemas/QuietHours"}
+                checkInTime: {$ref: "#/components/schemas/Clock"}
+                morningSummaryTime: {$ref: "#/components/schemas/MorningSummaryTime"}
+                telegramEnabled: {type: boolean}
+                webPushEnabled: {type: boolean}
+            example:
+              quietHours: {start: "22:00", end: "06:30"}
+              morningSummaryTime: null
+      responses:
+        "200":
+          description: The settings as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/NotificationSettings"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum:
+                      - invalid_quiet_hours
+                      - invalid_check_in_time
+                      - invalid_morning_summary_time
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations:
+    get:
+      tags: [Settings]
+      operationId: listIntegrations
+      summary: List connected services
+      description: Tokens are never returned. No service can be connected yet, so the list is empty for now.
+      responses:
+        "200":
+          description: The services that are or were connected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [integrations]
+                additionalProperties: false
+                properties:
+                  integrations:
+                    type: array
+                    items: {$ref: "#/components/schemas/Integration"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/{provider}/disconnect:
+    parameters:
+      - {name: provider, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [Settings]
+      operationId: disconnectIntegration
+      summary: Disconnect a service
+      description: Deletes the stored tokens.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "204":
+          description: Disconnected.
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/export:
+    get:
+      tags: [Data]
+      operationId: exportData
+      summary: Download everything
+      description: |
+        A zip with `data.json`, which `POST /api/import` can read back, and the texts as Markdown.
+        Nothing is sent before the file is complete, so a failure is still a JSON error.
+      responses:
+        "200":
+          description: The file.
+          headers:
+            Content-Disposition:
+              required: true
+              schema: {type: string, pattern: '^attachment; filename="viastra-export-[0-9]{4}-[0-9]{2}-[0-9]{2}\.zip"$'}
+            Content-Length: {required: true, schema: {type: integer}}
+          content:
+            application/zip: {}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossSite"}
+        "409":
+          description: An earlier export of this user is not finished.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [export_in_progress]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/import:
+    post:
+      tags: [Data]
+      operationId: importData
+      summary: Restore an export
+      description: |
+        Only for an account without data of its own. It checks the file and counts the rows, and
+        saves only when `dryRun` is `false`. All of it is saved or none. The time zone, language and
+        notification settings are restored too. The file may be 64 MiB, both as sent and unpacked.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+        - {name: dryRun, in: query, schema: {type: boolean, default: true}}
+      requestBody:
+        required: true
+        description: |
+          The file itself, without a form around it: the zip of an export or only its `data.json`.
+          The server looks at the content and ignores `Content-Type`.
+        content:
+          application/zip: {}
+          application/json: {}
+          application/octet-stream: {}
+      responses:
+        "200":
+          description: What was imported, or would be.
+          content: {application/json: {schema: {$ref: "#/components/schemas/DataImportResult"}}}
+        "400":
+          description: The upload broke off, or the query string cannot be parsed.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [upload_failed, invalid_query_string]}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: The account already has data, or an earlier import of this user is not finished.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [account_not_empty, import_in_progress]}}
+        "413":
+          description: The file is too large.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [file_too_large]}}
+        "422":
+          description: The file cannot be imported.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf: [{$ref: "#/components/schemas/Error"}]
+                    properties: {error: {enum: [invalid_dry_run, invalid_file, unsupported_format]}}
+                  - type: object
+                    required: [error, problems, hasMore]
+                    additionalProperties: false
+                    properties:
+                      error: {type: string, enum: [invalid_data]}
+                      problems:
+                        type: array
+                        maxItems: 100
+                        items: {$ref: "#/components/schemas/DataImportProblem"}
+                      hasMore: {type: boolean, description: More problems were found than are listed.}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503":
+          description: |
+            Try again later. `server_busy` means that two imports are already running, and
+            `import_timeout` that saving took longer than five minutes.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [server_busy, import_timeout]}}
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: viastra_session
+      description: Set by signing in with Google. Named `__Host-viastra_session` on https.
+    jobsToken:
+      type: http
+      scheme: bearer
+      description: The value of `JOBS_TOKEN`.
+
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ClientId:
+      name: X-Client-Id
+      in: header
+      description: |
+        The `client` that this page gave to `GET /api/events`, so that it is not told about its own
+        change. It is not checked: with an ID that no stream has, every page is told.
+      schema: {type: string}
+    Archived:
+      name: archived
+      in: query
+      description: Whether to list only archived items instead of only the others.
+      schema: {type: boolean, default: false}
+    Limit:
+      name: limit
+      in: query
+      description: The largest number of items on a page.
+      schema: {type: integer, minimum: 1, maximum: 100, default: 30}
+    Cursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` of the previous page.
+      schema: {type: string}
+
+  responses:
+    InvalidQueryString:
+      description: The query string cannot be parsed.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [invalid_query_string]}}
+    InvalidBody:
+      description: The body is not the expected JSON object, or the query string cannot be parsed.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [invalid_json, invalid_query_string]}}
+    Unauthenticated:
+      description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [unauthenticated]}}
+    CrossOrigin:
+      description: The request came from another origin.
+      content:
+        text/plain:
+          schema: {type: string}
+    CrossSite:
+      description: Another site started the request. Unlike most `GET` requests, this one is refused then.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [cross_site_request]}}
+    NotFound:
+      description: Not found.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [not_found]}}
+    OrderOutdated:
+      description: The list does not hold exactly the current IDs. Reload it and try again.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [order_outdated]}}
+    Internal:
+      description: A fault in the server.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [internal]}}
+
+  # Every object is closed, with additionalProperties or, around allOf, unevaluatedProperties.
+  # Schemas ending in Fields are left open because they are only used inside allOf.
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error: {type: string, description: A stable code.}
+    NextCursor:
+      type: [string, "null"]
+      description: Null on the last page.
+    Order:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      properties:
+        ids:
+          type: array
+          description: All current IDs in the new order, each once.
+          items: {type: string}
+
+    Health:
+      type: object
+      required: [status, database]
+      additionalProperties: false
+      properties:
+        status: {type: string, enum: [ok, degraded]}
+        database: {type: string, enum: [ok, unavailable]}
+    User:
+      type: object
+      required: [id, email, name, timeZone, locale]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: string}
+        timeZone: {type: string, description: An IANA name., examples: [Asia/Jakarta]}
+        locale: {type: string, enum: [id, en]}
+
+    AreaColor:
+      type: string
+      enum: [gray, red, orange, yellow, green, teal, blue, purple, pink]
+    AreaIcon:
+      type: string
+      enum: [graduation-cap, briefcase, heart-pulse, wallet, users, palette, handshake, circle]
+    AreaInputFields:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 50
+          description: One line. No other active area may have it, ignoring case.
+        color: {$ref: "#/components/schemas/AreaColor"}
+        icon: {$ref: "#/components/schemas/AreaIcon"}
+    Area:
+      type: object
+      required: [id, name, color, icon, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        color: {$ref: "#/components/schemas/AreaColor"}
+        icon: {$ref: "#/components/schemas/AreaIcon"}
+        archivedAt: {type: [string, "null"], format: date-time}
+
+    Amount:
+      type: number
+      exclusiveMinimum: 0
+      description: At most 12 digits before and 2 after the decimal point. Not a string.
+    ProgressType:
+      type: string
+      enum: [auto, manual, target]
+      description: |
+        How progress is calculated: `auto` from the milestones and their tasks, `manual` from
+        `manualProgress`, and `target` from the entries compared with `targetValue`.
+    GoalStatus:
+      type: string
+      enum: [active, paused, completed, cancelled]
+    GoalInputFields:
+      type: object
+      properties:
+        areaId: {type: string, format: uuid}
+        title: {type: string, maxLength: 200, description: One line.}
+        description: {type: string, maxLength: 10000, description: Markdown.}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date, description: Not before `startDate`.}
+        progressType: {$ref: "#/components/schemas/ProgressType"}
+        manualProgress: {type: integer, minimum: 0, maximum: 100, description: 0 at first.}
+        targetValue:
+          description: Required when `progressType` is `target`.
+          allOf: [{$ref: "#/components/schemas/Amount"}]
+        unit: {type: string, maxLength: 50, description: The unit of `targetValue`. One line., examples: [km]}
+    GoalFields:
+      type: object
+      required:
+        [id, areaId, title, description, startDate, endDate, status, progressType, manualProgress,
+         targetValue, unit, currentValue, progress, completedAt, archivedAt]
+      properties:
+        id: {type: string, format: uuid}
+        areaId: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        status: {$ref: "#/components/schemas/GoalStatus"}
+        progressType: {$ref: "#/components/schemas/ProgressType"}
+        manualProgress: {type: integer, minimum: 0, maximum: 100}
+        targetValue:
+          type: [number, "null"]
+          description: |
+            Null unless `progressType` is `target`. The stored value is kept, and comes back when the
+            goal gets that type again.
+        unit: {type: string, description: "Like `targetValue`, but empty instead of null."}
+        currentValue:
+          type: [number, "null"]
+          description: The sum of the entries that are not archived. Null unless `progressType` is `target`.
+        progress:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 100
+          description: Percent. Null for an `auto` goal without milestones.
+        completedAt: {type: [string, "null"], format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    Goal:
+      allOf: [{$ref: "#/components/schemas/GoalFields"}]
+      unevaluatedProperties: false
+    GoalDetail:
+      allOf: [{$ref: "#/components/schemas/GoalFields"}]
+      unevaluatedProperties: false
+      required: [milestones]
+      properties:
+        milestones:
+          type: array
+          description: In their stored order, with the archived ones last.
+          items: {$ref: "#/components/schemas/Milestone"}
+    MilestoneInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        dueDate: {type: [string, "null"], format: date}
+        celebrate: {type: boolean, description: Whether the app celebrates when it is completed.}
+    Milestone:
+      type: object
+      required: [id, goalId, title, dueDate, position, celebrate, completedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        goalId: {type: string, format: uuid}
+        title: {type: string}
+        dueDate: {type: [string, "null"], format: date}
+        position: {type: integer}
+        celebrate: {type: boolean}
+        completedAt: {type: [string, "null"], format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    GoalEntryInputFields:
+      type: object
+      properties:
+        value: {$ref: "#/components/schemas/Amount"}
+        note: {type: string, maxLength: 10000}
+        date: {type: string, format: date, description: Not in the future.}
+    GoalEntry:
+      type: object
+      required: [id, goalId, value, note, date, createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        goalId: {type: string, format: uuid}
+        value: {type: number}
+        note: {type: string}
+        date: {type: string, format: date}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    GoalImportWarning:
+      type: object
+      required: [line, code]
+      additionalProperties: false
+      properties:
+        line: {type: integer, minimum: 1}
+        code:
+          type: string
+          enum: [area_text_ignored, milestone_text_ignored, code_block_skipped, attribute_in_description]
+    GoalImportProblem:
+      type: object
+      required: [line, code]
+      additionalProperties: false
+      properties:
+        line: {type: integer, minimum: 1}
+        code:
+          type: string
+          enum:
+            - missing_frontmatter
+            - invalid_frontmatter
+            - invalid_format
+            - invalid_period
+            - unclosed_code_block
+            - unclosed_comment
+            - too_many_entries
+            - unknown_heading
+            - invalid_area_name
+            - area_archived
+            - goal_outside_area
+            - invalid_goal_title
+            - duplicate_goal
+            - invalid_description
+            - milestone_outside_goal
+            - invalid_milestone_title
+            - unknown_attribute
+            - duplicate_attribute
+            - invalid_progress
+            - missing_target
+            - invalid_target
+            - invalid_unit
+            - target_not_allowed
+            - invalid_due_date
+            - invalid_celebrate
+    GoalImportResult:
+      type: object
+      required: [dryRun, areas, warnings, summary]
+      additionalProperties: false
+      properties:
+        dryRun: {type: boolean}
+        areas:
+          type: array
+          items:
+            type: object
+            required: [name, status, goals]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              status: {type: string, enum: [existing, created]}
+              goals:
+                type: array
+                items:
+                  type: object
+                  required: [title, status, progressType, milestones]
+                  additionalProperties: false
+                  properties:
+                    title: {type: string}
+                    status:
+                      type: string
+                      enum: [created, skipped]
+                      description: Skipped when the area already has a goal with this title in the year of `period`.
+                    progressType: {$ref: "#/components/schemas/ProgressType"}
+                    milestones:
+                      type: array
+                      items:
+                        type: object
+                        required: [title, dueDate, celebrate]
+                        additionalProperties: false
+                        properties:
+                          title: {type: string}
+                          dueDate: {type: [string, "null"], format: date}
+                          celebrate: {type: boolean}
+        warnings:
+          type: array
+          items: {$ref: "#/components/schemas/GoalImportWarning"}
+        summary:
+          type: object
+          required: [areasCreated, goalsCreated, goalsSkipped, milestonesCreated]
+          additionalProperties: false
+          properties:
+            areasCreated: {type: integer}
+            goalsCreated: {type: integer}
+            goalsSkipped: {type: integer}
+            milestonesCreated: {type: integer}
+
+    TaskInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        notes: {type: string, description: Markdown. At most 200 KiB.}
+        areaId:
+          type: [string, "null"]
+          format: uuid
+          description: Not together with `milestoneId`, whose goal already has an area.
+        milestoneId: {type: [string, "null"], format: uuid}
+        dueDate:
+          type: [string, "null"]
+          format: date
+          description: In the years 2000 to 2099, like every date of a task.
+        recurrenceRule:
+          type: [string, "null"]
+          description: |
+            An RFC 5545 RRULE of at most 1024 bytes. The supported parts are `FREQ` (`DAILY`,
+            `WEEKLY`, `MONTHLY` or `YEARLY`), `INTERVAL`, `COUNT` or `UNTIL` (a date as `YYYYMMDD`),
+            `BYDAY`, `BYMONTHDAY` and `BYMONTH`. Any other part, such as `BYSETPOS` or `WKST`, is
+            refused. The week starts on Monday. The rule is stored in a short, uniform form, so it
+            can come back written differently: `INTERVAL=1` is left out, for example.
+
+            A recurring task needs `recurrenceStart` too and has no `dueDate` and no completion of
+            its own.
+          examples: ["FREQ=WEEKLY;BYDAY=MO,TH"]
+        recurrenceStart: {type: [string, "null"], format: date}
+        completed: {type: boolean}
+    Task:
+      type: object
+      required:
+        [id, areaId, milestoneId, title, notes, dueDate, recurrenceRule, recurrenceStart, completedAt,
+         createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        areaId: {type: [string, "null"], format: uuid}
+        milestoneId: {type: [string, "null"], format: uuid}
+        title: {type: string}
+        notes: {type: string}
+        dueDate: {type: [string, "null"], format: date}
+        recurrenceRule: {type: [string, "null"]}
+        recurrenceStart: {type: [string, "null"], format: date}
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+          description: Always null for a recurring task, whose occurrences are completed instead.
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    OccurrenceStatus:
+      type: string
+      enum: [open, done, skipped]
+    TaskOccurrence:
+      type: object
+      required: [task, date, status, completedAt]
+      additionalProperties: false
+      properties:
+        task: {$ref: "#/components/schemas/Task"}
+        date: {type: string, format: date}
+        status: {$ref: "#/components/schemas/OccurrenceStatus"}
+        completedAt: {type: [string, "null"], format: date-time}
+    TaskDay:
+      type: object
+      required: [date, dueTasks, occurrences, completedTasks, focus, overdueTasks]
+      additionalProperties: false
+      properties:
+        date: {type: string, format: date}
+        dueTasks:
+          type: array
+          description: Tasks due on this date.
+          items: {$ref: "#/components/schemas/Task"}
+        occurrences:
+          type: array
+          description: Recurring tasks that fall on this date.
+          items: {$ref: "#/components/schemas/TaskOccurrence"}
+        completedTasks:
+          type: array
+          description: Tasks completed during this day, whenever they were due.
+          items: {$ref: "#/components/schemas/Task"}
+        focus:
+          type: array
+          description: In the chosen order.
+          maxItems: 3
+          items: {$ref: "#/components/schemas/Task"}
+        overdueTasks:
+          type: array
+          description: Open tasks that were due earlier. Only filled when the date is today.
+          items: {$ref: "#/components/schemas/Task"}
+    Focus:
+      type: object
+      required: [date, focus]
+      additionalProperties: false
+      properties:
+        date: {type: string, format: date}
+        focus:
+          type: array
+          maxItems: 3
+          items: {$ref: "#/components/schemas/Task"}
+    ConsistencySummary:
+      type: object
+      required: [done, scheduled, percent]
+      additionalProperties: false
+      properties:
+        done: {type: integer}
+        scheduled: {type: integer, description: Done or missed. Skipped ones and those still open today do not count.}
+        percent: {type: [integer, "null"], description: Null when nothing was scheduled.}
+    Consistency:
+      type: object
+      required: [from, to, done, scheduled, percent, days, tasks]
+      additionalProperties: false
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date, description: Today.}
+        done: {type: integer}
+        scheduled: {type: integer, description: Done or missed. Skipped ones and those still open today do not count.}
+        percent: {type: [integer, "null"], description: Null when nothing was scheduled.}
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, done, scheduled]
+            additionalProperties: false
+            properties:
+              date: {type: string, format: date}
+              done: {type: integer}
+              scheduled: {type: integer}
+        tasks:
+          type: array
+          description: Only tasks with a counted occurrence, the oldest task first.
+          items:
+            type: object
+            required: [id, title, done, scheduled]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              done: {type: integer}
+              scheduled: {type: integer}
+
+    InboxResultType:
+      type: string
+      enum: [task, note, achievement, wishlist_item]
+    InboxItem:
+      type: object
+      required: [id, content, source, resultType, resultId, processedAt, createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        content: {type: string}
+        source:
+          type: string
+          enum: [app, telegram, mcp]
+          description: Always `app` today. The others are reserved.
+        resultType:
+          type: [string, "null"]
+          enum: [task, note, achievement, wishlist_item, null]
+          description: What the item became. Null until it is processed.
+        resultId: {type: [string, "null"], format: uuid}
+        processedAt: {type: [string, "null"], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+
+    DailyLog:
+      type: object
+      required: [id, date, mood, moodTags, note, gratitude, updatedAt]
+      additionalProperties: false
+      properties:
+        id: {type: [string, "null"], format: uuid, description: Null while nothing is stored for the day.}
+        date: {type: string, format: date}
+        mood: {type: [integer, "null"], minimum: 1, maximum: 5}
+        moodTags:
+          type: array
+          items: {type: string}
+        note: {type: string}
+        gratitude: {type: string}
+        updatedAt: {type: [string, "null"], format: date-time}
+
+    NoteInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        body: {type: string, description: Markdown. At most 200 KiB.}
+        frontmatter:
+          type: object
+          description: Any JSON object of at most 16 KiB. It is replaced as a whole.
+          additionalProperties: true
+    Note:
+      type: object
+      required: [id, title, body, frontmatter, createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        body: {type: string}
+        frontmatter: {type: object, additionalProperties: true}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    NoteSummary:
+      type: object
+      required: [id, title, excerpt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        excerpt: {type: string, description: The start of the body.}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+
+    TimelineItem:
+      type: object
+      required: [id, type, source, occurredAt, day, entityType, entityId, entityDate]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        type:
+          type: string
+          enum:
+            - task.completed
+            - milestone.completed
+            - goal.completed
+            - note.created
+            - achievement.created
+            - wishlist.fulfilled
+            - mood.recorded
+        source: {type: string, enum: [app]}
+        occurredAt: {type: string, format: date-time}
+        day: {type: string, format: date, description: The user's day that `occurredAt` belongs to.}
+        entityType:
+          type: string
+          enum: [task, milestone, goal, note, achievement, wishlist_item, daily_log]
+        entityId: {type: string, format: uuid}
+        entityDate:
+          type: [string, "null"]
+          format: date
+          description: The day of a daily log or of an occurrence of a recurring task.
+        title: {type: string, description: The title at that moment. Absent for `mood.recorded`.}
+        mood: {type: integer, minimum: 1, maximum: 5, description: Only for `mood.recorded`.}
+
+    ReviewKind:
+      type: string
+      enum: [weekly, monthly, yearly]
+    ReviewFields:
+      type: object
+      required: [id, kind, periodStart, periodEnd, content, nextFocus, completedAt, updatedAt]
+      properties:
+        id: {type: [string, "null"], format: uuid, description: Null while nothing is stored for the period.}
+        kind: {$ref: "#/components/schemas/ReviewKind"}
+        periodStart: {type: string, format: date, description: A Monday for a weekly review.}
+        periodEnd: {type: string, format: date, description: The last day of the period.}
+        content: {type: string, description: Markdown.}
+        nextFocus: {type: string}
+        completedAt: {type: [string, "null"], format: date-time}
+        updatedAt: {type: [string, "null"], format: date-time}
+    Review:
+      allOf: [{$ref: "#/components/schemas/ReviewFields"}]
+      unevaluatedProperties: false
+    ReviewDetail:
+      allOf: [{$ref: "#/components/schemas/ReviewFields"}]
+      unevaluatedProperties: false
+      required: [summary]
+      properties:
+        summary: {$ref: "#/components/schemas/ReviewSummary"}
+    ReviewFocus:
+      type: [object, "null"]
+      required: [focus, periodStart]
+      additionalProperties: false
+      properties:
+        focus: {type: string}
+        periodStart: {type: string, format: date, description: "The start of the current period, not of the review it comes from."}
+    ReviewSummary:
+      type: object
+      description: Calculated when it is read. Goal progress is the current one, also for past periods.
+      required: [areas, activity, mood, consistency, achievements, fulfilledWishes]
+      additionalProperties: false
+      properties:
+        areas:
+          type: array
+          description: Areas with active or paused goals.
+          items:
+            type: object
+            required: [id, name, goals]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              goals:
+                type: array
+                items: {$ref: "#/components/schemas/ReviewGoal"}
+        activity:
+          type: object
+          required:
+            [tasksCompleted, milestonesCompleted, goalsCompleted, notesCreated, completedGoals, completedMilestones]
+          additionalProperties: false
+          properties:
+            tasksCompleted: {type: integer}
+            milestonesCompleted: {type: integer}
+            goalsCompleted: {type: integer}
+            notesCreated: {type: integer}
+            completedGoals:
+              type: array
+              items: {$ref: "#/components/schemas/ReviewCompletedItem"}
+            completedMilestones:
+              type: array
+              items: {$ref: "#/components/schemas/ReviewCompletedItem"}
+        mood: {$ref: "#/components/schemas/ReviewMood"}
+        consistency: {$ref: "#/components/schemas/ConsistencySummary"}
+        achievements: {$ref: "#/components/schemas/ReviewDatedItems"}
+        fulfilledWishes: {$ref: "#/components/schemas/ReviewDatedItems"}
+        year:
+          type: object
+          description: Only on yearly reviews.
+          required: [goals, nextGoals, months]
+          additionalProperties: false
+          properties:
+            goals:
+              description: Goals whose period touches the year, with any status.
+              allOf: [{$ref: "#/components/schemas/ReviewYearGoals"}]
+            nextGoals:
+              description: Goals that start in the year after.
+              allOf: [{$ref: "#/components/schemas/ReviewYearGoals"}]
+            months:
+              type: array
+              description: Only the months that have started.
+              items:
+                type: object
+                required:
+                  [periodStart, mood, tasksCompleted, achievementCount, fulfilledWishCount, consistency]
+                additionalProperties: false
+                properties:
+                  periodStart: {type: string, format: date}
+                  mood: {$ref: "#/components/schemas/ReviewMood"}
+                  tasksCompleted: {type: integer}
+                  achievementCount: {type: integer}
+                  fulfilledWishCount: {type: integer}
+                  consistency: {$ref: "#/components/schemas/ConsistencySummary"}
+    ReviewGoal:
+      type: object
+      required: [id, title, status, progressType, progress]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        status: {type: string, enum: [active, paused]}
+        progressType: {$ref: "#/components/schemas/ProgressType"}
+        progress: {type: [integer, "null"], minimum: 0, maximum: 100}
+    ReviewCompletedItem:
+      type: object
+      required: [id, title]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+    ReviewMood:
+      type: object
+      required: [average, daysRecorded]
+      additionalProperties: false
+      properties:
+        average: {type: [number, "null"], description: Null when no mood was recorded.}
+        daysRecorded: {type: integer}
+    ReviewDatedItems:
+      type: object
+      required: [count, items]
+      additionalProperties: false
+      properties:
+        count: {type: integer}
+        items:
+          type: array
+          description: The latest first.
+          maxItems: 20
+          items:
+            type: object
+            required: [id, title, date]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              date: {type: string, format: date}
+    ReviewYearGoals:
+      type: object
+      required: [count, statuses, archivedCount, items]
+      additionalProperties: false
+      properties:
+        count: {type: integer, description: Without archived goals.}
+        statuses:
+          type: object
+          required: [active, paused, completed, cancelled]
+          additionalProperties: false
+          properties:
+            active: {type: integer}
+            paused: {type: integer}
+            completed: {type: integer}
+            cancelled: {type: integer}
+        archivedCount: {type: integer}
+        items:
+          type: array
+          description: The earliest to start first.
+          maxItems: 200
+          items:
+            type: object
+            required:
+              [id, title, status, progressType, progress, areaId, areaName, startDate, endDate, completedAt]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              status: {$ref: "#/components/schemas/GoalStatus"}
+              progressType: {$ref: "#/components/schemas/ProgressType"}
+              progress: {type: [integer, "null"], minimum: 0, maximum: 100}
+              areaId: {type: string, format: uuid}
+              areaName: {type: string}
+              startDate: {type: string, format: date}
+              endDate: {type: string, format: date}
+              completedAt: {type: [string, "null"], format: date-time}
+
+    SummaryFields:
+      type: object
+      required: [empty, title, body, short]
+      properties:
+        empty: {type: boolean, description: "There is nothing to report, so a sender may skip it. The texts are still filled."}
+        title:
+          type: string
+          description: |
+            Plain text in the user's language, like `body` and `short`. All three can quote what the
+            user wrote, so they must not be read as Markdown or HTML.
+        body:
+          type: string
+          description: With line breaks. A list names at most 5 items. With the title and a blank line it is at most 4096 UTF-16 units, the limit of Telegram.
+        short: {type: string, maxLength: 180, description: "One or two sentences, for a notification."}
+    MorningSummary:
+      allOf: [{$ref: "#/components/schemas/SummaryFields"}]
+      unevaluatedProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [date, focus, tasks, overdue, goals, inboxPending, affirmation]
+          additionalProperties: false
+          properties:
+            date: {type: string, format: date}
+            focus:
+              type: array
+              description: The focus of today with any status. These tasks are not in the other lists.
+              items: {$ref: "#/components/schemas/SummaryTask"}
+            tasks:
+              type: array
+              description: Tasks that are due or recur today and are still open.
+              items: {$ref: "#/components/schemas/SummaryTask"}
+            overdue:
+              type: array
+              description: Open tasks with an earlier due date.
+              items: {$ref: "#/components/schemas/SummaryTask"}
+            goals:
+              type: array
+              description: Active goals that end today or within 14 days, the closest first.
+              items:
+                type: object
+                required: [id, title, endDate, progress]
+                additionalProperties: false
+                properties:
+                  id: {type: string, format: uuid}
+                  title: {type: string}
+                  endDate: {type: string, format: date}
+                  progress: {type: [integer, "null"], minimum: 0, maximum: 100, description: Null for an `auto` goal without milestones.}
+            inboxPending: {type: integer, description: Inbox items that are not processed or archived.}
+            affirmation:
+              description: Null while there is none.
+              oneOf:
+                - {$ref: "#/components/schemas/Affirmation"}
+                - {type: "null"}
+    SummaryTask:
+      type: object
+      required: [id, title, status, dueDate]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        status: {$ref: "#/components/schemas/OccurrenceStatus"}
+        dueDate: {type: [string, "null"], format: date, description: Null for a recurring task or one without a date.}
+    WeeklySummary:
+      allOf: [{$ref: "#/components/schemas/SummaryFields"}]
+      unevaluatedProperties: false
+      required: [data]
+      description: "`empty` means that nothing was recorded in the week. What was only planned does not count."
+      properties:
+        data:
+          type: object
+          required: [periodStart, periodEnd, reviewCompleted, summary]
+          additionalProperties: false
+          properties:
+            periodStart: {type: string, format: date, description: A Monday.}
+            periodEnd: {type: string, format: date, description: The Sunday after it.}
+            reviewCompleted: {type: boolean, description: Whether the review of this week is completed.}
+            summary:
+              description: The same as in the review of this week.
+              allOf: [{$ref: "#/components/schemas/ReviewSummary"}]
+
+    EvidenceLink:
+      type: object
+      required: [label, url]
+      additionalProperties: false
+      properties:
+        label: {type: string, maxLength: 100, description: One line.}
+        url: {$ref: "#/components/schemas/WebAddress"}
+    WebAddress:
+      type: string
+      maxLength: 2000
+      pattern: "^https?://"
+      description: An http or https address without a user name or password.
+    AchievementInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        description: {type: string, maxLength: 10000, description: Markdown.}
+        date: {type: string, format: date, description: Not in the future.}
+        areaId: {type: [string, "null"], format: uuid}
+        evidence:
+          type: array
+          description: Replaces the whole list.
+          maxItems: 10
+          items: {$ref: "#/components/schemas/EvidenceLink"}
+        inCv: {type: boolean}
+        inPortfolio: {type: boolean}
+        linkedinPostedOn: {type: [string, "null"], format: date, description: Not in the future.}
+    Achievement:
+      type: object
+      required:
+        [id, title, description, date, areaId, source, goalId, milestoneId, evidence, inCv, inPortfolio,
+         linkedinPostedOn, createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        date: {type: string, format: date}
+        areaId: {type: [string, "null"], format: uuid}
+        source:
+          type: string
+          enum: [auto, manual]
+          description: "`auto` when it came from completing a goal or a milestone marked to celebrate."
+        goalId: {type: [string, "null"], format: uuid, description: Null for a manual achievement.}
+        milestoneId: {type: [string, "null"], format: uuid, description: Null unless it came from a milestone.}
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/EvidenceLink"}
+        inCv: {type: boolean}
+        inPortfolio: {type: boolean}
+        linkedinPostedOn: {type: [string, "null"], format: date}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+
+    Affirmation:
+      type: object
+      required: [id, content, createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        content: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    VisionItemInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        description: {type: string, maxLength: 10000, description: Markdown.}
+        areaId: {type: [string, "null"], format: uuid}
+        imageUrl:
+          type: [string, "null"]
+          maxLength: 2000
+          pattern: "^https?://"
+          description: An http or https address without a user name or password.
+    VisionItem:
+      type: object
+      required: [id, areaId, title, description, imageUrl, position, createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        areaId: {type: [string, "null"], format: uuid}
+        title: {type: string}
+        description: {type: string}
+        imageUrl: {type: [string, "null"]}
+        position: {type: integer}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    WishInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        description: {type: string, maxLength: 10000, description: Markdown.}
+        url:
+          type: [string, "null"]
+          maxLength: 2000
+          pattern: "^https?://"
+          description: An http or https address without a user name or password.
+        estimatedPrice:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          description: Without a currency. At most 12 digits before and 2 after the decimal point.
+        rewardGoalId:
+          type: [string, "null"]
+          format: uuid
+          description: The wish is locked until this goal is completed.
+    LinkedGoal:
+      type: [object, "null"]
+      required: [id, title, status, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        status: {$ref: "#/components/schemas/GoalStatus"}
+        archivedAt: {type: [string, "null"], format: date-time}
+    Wish:
+      type: object
+      required:
+        [id, title, description, url, estimatedPrice, rewardGoal, locked, promotedGoal, fulfilledAt,
+         createdAt, updatedAt, archivedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        url: {type: [string, "null"]}
+        estimatedPrice: {type: [number, "null"]}
+        rewardGoal: {$ref: "#/components/schemas/LinkedGoal"}
+        locked:
+          type: boolean
+          description: Whether the reward goal is not completed. Turns true again when that goal is reopened.
+        promotedGoal:
+          description: The goal that the wish became.
+          allOf: [{$ref: "#/components/schemas/LinkedGoal"}]
+        fulfilledAt: {type: [string, "null"], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+
+    SearchType:
+      type: string
+      enum:
+        - note
+        - goal
+        - milestone
+        - task
+        - inbox_item
+        - daily_log
+        - review
+        - achievement
+        - affirmation
+        - vision_item
+        - wishlist_item
+    SearchResult:
+      type: object
+      required: [type, id, title, snippet, date, kind, goalId, completed]
+      additionalProperties: false
+      properties:
+        type: {$ref: "#/components/schemas/SearchType"}
+        id: {type: string, format: uuid}
+        title:
+          type: [string, "null"]
+          description: Null for inbox items, daily logs, reviews and affirmations, which have none.
+        snippet: {type: string, description: Plain text around the match. Never render it as HTML.}
+        date:
+          type: [string, "null"]
+          format: date
+          description: |
+            The day of a daily log or achievement, the start of a review's period, or the due
+            date of a task or milestone.
+        kind: {type: [string, "null"], enum: [weekly, monthly, yearly, null], description: Only for reviews.}
+        goalId: {type: [string, "null"], format: uuid, description: Only for milestones.}
+        completed: {type: boolean, description: "Fulfilled, for a wish."}
+    LinkType:
+      type: string
+      enum: [note, goal, milestone, task, daily_log, review, achievement, vision_item, wishlist_item]
+    LinkList:
+      type: object
+      required: [items, hasMore]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [type, id, title, date, kind, goalId, archived]
+            additionalProperties: false
+            properties:
+              type: {$ref: "#/components/schemas/LinkType"}
+              id: {type: string, format: uuid}
+              title: {type: [string, "null"], description: Null for daily logs and reviews.}
+              date:
+                type: [string, "null"]
+                format: date
+                description: The day of a daily log or the start of a review's period.
+              kind: {type: [string, "null"], enum: [weekly, monthly, yearly, null], description: Only for reviews.}
+              goalId: {type: [string, "null"], format: uuid, description: Only for milestones.}
+              archived: {type: boolean, description: Also true for a milestone whose goal is archived.}
+        hasMore: {type: boolean}
+
+    Clock:
+      type: string
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      description: A time in the user's time zone.
+      examples: ["21:00"]
+    QuietHours:
+      type: [object, "null"]
+      description: Null when off. The period crosses midnight when `end` is before `start`.
+      required: [start, end]
+      additionalProperties: false
+      properties:
+        start: {$ref: "#/components/schemas/Clock"}
+        end: {$ref: "#/components/schemas/Clock"}
+    MorningSummaryTime:
+      type: [string, "null"]
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      description: A time in the user's time zone. Null when the summary is off.
+    NotificationSettings:
+      type: object
+      required: [quietHours, checkInTime, morningSummaryTime, telegramEnabled, webPushEnabled]
+      additionalProperties: false
+      properties:
+        quietHours: {$ref: "#/components/schemas/QuietHours"}
+        checkInTime: {$ref: "#/components/schemas/Clock"}
+        morningSummaryTime: {$ref: "#/components/schemas/MorningSummaryTime"}
+        telegramEnabled: {type: boolean}
+        webPushEnabled: {type: boolean}
+    Integration:
+      type: object
+      required: [provider, status, scopes, connectedAt, disconnectedAt]
+      additionalProperties: false
+      properties:
+        provider: {type: string}
+        status: {type: string, enum: [connected, disconnected, needs_reconnect]}
+        scopes:
+          type: array
+          items: {type: string}
+        connectedAt: {type: string, format: date-time}
+        disconnectedAt: {type: [string, "null"], format: date-time}
+
+    DataImportResult:
+      type: object
+      required: [dryRun, counts]
+      additionalProperties: false
+      properties:
+        dryRun: {type: boolean}
+        counts:
+          type: object
+          description: The number of rows per table.
+          required:
+            [areas, goals, milestones, goalProgressEntries, achievements, affirmations, visionItems,
+             wishlistItems, tasks, taskOccurrences, dailyFocus, notes, inboxItems, dailyLogs, reviews,
+             timelineEvents]
+          additionalProperties: false
+          properties:
+            areas: {type: integer}
+            goals: {type: integer}
+            milestones: {type: integer}
+            goalProgressEntries: {type: integer}
+            achievements: {type: integer}
+            affirmations: {type: integer}
+            visionItems: {type: integer}
+            wishlistItems: {type: integer}
+            tasks: {type: integer}
+            taskOccurrences: {type: integer}
+            dailyFocus: {type: integer}
+            notes: {type: integer}
+            inboxItems: {type: integer}
+            dailyLogs: {type: integer}
+            reviews: {type: integer}
+            timelineEvents: {type: integer}
+    DataImportProblem:
+      type: object
+      description: Where a problem is in the file. A part that does not apply is absent.
+      required: [code]
+      additionalProperties: false
+      properties:
+        table: {type: string}
+        row: {type: integer, minimum: 1}
+        id: {type: string, description: The ID of the row.}
+        field: {type: string}
+        code: {type: string, examples: [invalid_value]}
+    JobsResult:
+      type: object
+      required: [jobs]
+      additionalProperties: false
+      properties:
+        jobs:
+          type: array
+          items:
+            type: object
+            required: [name, status, durationMs]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              status:
+                type: string
+                enum: [ok, failed, timed_out, skipped, stuck]
+                description: "`skipped` when another run of the same job is not finished."
+              durationMs: {type: integer, minimum: 0}

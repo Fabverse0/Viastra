@@ -93,7 +93,7 @@ func optionalDate(raw string) (*time.Time, error) {
 		return nil, nil
 	}
 	date, err := time.Parse(time.DateOnly, raw)
-	if err != nil || date.Format(time.DateOnly) != raw {
+	if err != nil || date.Year() < 1 || date.Format(time.DateOnly) != raw {
 		return nil, errInvalidRange
 	}
 	return &date, nil
