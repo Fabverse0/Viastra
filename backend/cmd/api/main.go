@@ -34,6 +34,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/jobs"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
+	"github.com/Fabverse0/viastra/backend/internal/platform/webpush"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
 	"github.com/Fabverse0/viastra/backend/internal/search"
 	"github.com/Fabverse0/viastra/backend/internal/summaries"
@@ -148,11 +149,15 @@ func run() error {
 	})
 	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
+	pushClient := webpush.NewClient(cfg.PushKey, cfg.PushSubject, nil)
+	push := notifications.NewPush(pool, pushClient, authService, summaryService, dailyLogService, manifestingService, time.Now, logger)
+	notifications.NewPushHandler(push, authHandler.SessionID, logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
 	dataimport.NewHandler(dataimport.NewService(areaService, dataimport.Targets(), time.Now), logger).Register(router, authHandler.RequireUser)
 	integrationService := integrations.NewService(pool, cfg.IntegrationKeys)
 	integrations.NewHandler(integrationService, logger).Register(router, authHandler.RequireUser)
 	jobRunner := jobs.NewRunner(pool, logger,
+		jobs.Job{Name: "send_notifications", Run: push.SendDue},
 		jobs.Job{Name: "delete_expired_sessions", Run: authService.DeleteExpiredSessions},
 		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
 	)
