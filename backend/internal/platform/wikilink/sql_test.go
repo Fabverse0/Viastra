@@ -22,6 +22,7 @@ func TestStripLinkMarkers(t *testing.T) {
 		{link + `\]]`, link + `\]]`},
 		{link + "|a|b]]", "a|b"},
 		{"[[vision_item:0190ABCD-00EF-7ABC-8DEF-0000000000A1|Lari]]", "Lari"},
+		{"a [[vision_item:0190ABCD-00EF-7ABC-8DEF-0000000000A1]]b", "a b"},
 		{link + "|satu]]" + link + "]]" + link + "|dua]]", "satudua"},
 		{"[" + link + "|x]]]", "[x]"},
 		{"[[" + link + "|x]]]]", "[[x]]"},
