@@ -38,20 +38,14 @@ func affirmationFromRow(row manifestingdb.Affirmation) Affirmation {
 // todaysAffirmation remembers what it shows, so that the same one stays until the
 // next day and every affirmation gets its turn, however many are added meanwhile.
 func (s *Service) todaysAffirmation(ctx context.Context, user auth.User) (DailyAffirmation, error) {
-	loc, err := time.LoadLocation(user.TimeZone)
-	if err != nil {
-		return DailyAffirmation{}, fmt.Errorf("load time zone: %w", err)
-	}
 	now := s.now()
-	date := day.Of(now, loc)
-	start, _ := day.Range(date, loc)
-	daily := DailyAffirmation{Date: date.Format(time.DateOnly)}
-	row, err := s.queries.GetTodaysAffirmation(ctx, manifestingdb.GetTodaysAffirmationParams{UserID: user.ID, DayStart: pgTime(start)})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return daily, nil
-	}
+	date, start, row, err := s.pickAffirmation(ctx, user, now)
 	if err != nil {
 		return DailyAffirmation{}, err
+	}
+	daily := DailyAffirmation{Date: date.Format(time.DateOnly)}
+	if row == nil {
+		return daily, nil
 	}
 	if !row.LastShownAt.Valid || row.LastShownAt.Time.Before(start) {
 		if err := s.queries.MarkAffirmationShown(ctx, manifestingdb.MarkAffirmationShownParams{
@@ -60,9 +54,39 @@ func (s *Service) todaysAffirmation(ctx context.Context, user auth.User) (DailyA
 			return DailyAffirmation{}, err
 		}
 	}
-	affirmation := affirmationFromRow(row)
+	affirmation := affirmationFromRow(*row)
 	daily.Affirmation = &affirmation
 	return daily, nil
+}
+
+// PeekAffirmation is the affirmation of the user's day at an instant, the one the
+// app shows that day. It does not record a turn. It is nil when the user has none.
+func (s *Service) PeekAffirmation(ctx context.Context, user auth.User, at time.Time) (*Affirmation, error) {
+	_, _, row, err := s.pickAffirmation(ctx, user, at)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	affirmation := affirmationFromRow(*row)
+	return &affirmation, nil
+}
+
+// pickAffirmation returns the user's day at an instant, when it began, and its
+// affirmation, which is nil when there is none.
+func (s *Service) pickAffirmation(ctx context.Context, user auth.User, at time.Time) (date, start time.Time, row *manifestingdb.Affirmation, err error) {
+	loc, err := time.LoadLocation(user.TimeZone)
+	if err != nil {
+		return date, start, nil, fmt.Errorf("load time zone: %w", err)
+	}
+	date = day.Of(at, loc)
+	start, _ = day.Range(date, loc)
+	picked, err := s.queries.GetTodaysAffirmation(ctx, manifestingdb.GetTodaysAffirmationParams{UserID: user.ID, DayStart: pgTime(start)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return date, start, nil, nil
+	}
+	if err != nil {
+		return date, start, nil, err
+	}
+	return date, start, &picked, nil
 }
 
 func (s *Service) listAffirmations(ctx context.Context, userID pgtype.UUID, archived bool) ([]Affirmation, error) {
