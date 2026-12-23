@@ -3,7 +3,6 @@ package live
 import (
 	"context"
 	"net/http"
-	"regexp"
 
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -11,8 +10,6 @@ import (
 // clientHeader names the page that sends a change, so that it is not told about
 // its own change.
 const clientHeader = "X-Client-Id"
-
-var clientIDFormat = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 type unchangedKey struct{}
 
@@ -44,11 +41,8 @@ func (h *Handler) Announce(next http.Handler) http.Handler {
 			if status < 200 || status > 299 || unchanged {
 				return
 			}
-			clientID := r.Header.Get(clientHeader)
-			if !clientIDFormat.MatchString(clientID) {
-				clientID = ""
-			}
-			h.hub.Publish(h.currentUser(r.Context()), clientID)
+			// Not checked, because it is only compared with the checked IDs of streams.
+			h.hub.Publish(h.currentUser(r.Context()), r.Header.Get(clientHeader))
 		}()
 		next.ServeHTTP(ww, r.WithContext(context.WithValue(r.Context(), unchangedKey{}, &unchanged)))
 		returned = true

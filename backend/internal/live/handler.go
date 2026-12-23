@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -32,6 +33,8 @@ const (
 	// Well below the time the server has to shut down.
 	writeTimeout = 3 * time.Second
 )
+
+var clientIDFormat = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // Handler serves the event stream.
 type Handler struct {

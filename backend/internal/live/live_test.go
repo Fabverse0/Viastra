@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -98,7 +99,11 @@ func (a *app) checked() int {
 
 func (a *app) do(ctx context.Context, method, path, user string, header http.Header) *http.Response {
 	a.t.Helper()
-	req, err := http.NewRequestWithContext(ctx, method, "http://viastra.example"+path, nil)
+	scheme := "http"
+	if a.server.EnableHTTP2 {
+		scheme = "https"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, scheme+"://viastra.example"+path, nil)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -130,6 +135,7 @@ func (a *app) refused(user, query string, header http.Header) (int, string) {
 
 type client struct {
 	header http.Header
+	proto  int
 	leave  context.CancelFunc
 	mu     sync.Mutex
 	buffer bytes.Buffer
@@ -141,12 +147,12 @@ func (a *app) open(user, clientID string) *client {
 	a.t.Helper()
 	ctx, leave := context.WithCancel(a.t.Context())
 	res := a.do(ctx, http.MethodGet, eventsPath+"?client="+clientID, user, nil)
+	a.t.Cleanup(func() { _ = res.Body.Close() })
 	if res.StatusCode != http.StatusOK {
 		a.t.Fatalf("status = %d, want 200", res.StatusCode)
 	}
-	c := &client{header: res.Header, leave: leave}
+	c := &client{header: res.Header, proto: res.ProtoMajor, leave: leave}
 	go func() {
-		defer func() { _ = res.Body.Close() }()
 		chunk := make([]byte, 512)
 		for {
 			n, err := res.Body.Read(chunk)
@@ -344,6 +350,20 @@ func TestQuickChangesBecomeOneEvent(t *testing.T) {
 	})
 }
 
+// A write deadline that stays set breaks a silent HTTP/2 stream off.
+func TestStreamSurvivesSilenceOverHTTP2(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(t)
+		a.server.EnableHTTP2 = true
+		c := a.open("owner", "")
+		if c.proto != 2 {
+			t.Fatalf("HTTP version = %d, want 2", c.proto)
+		}
+		time.Sleep(heartbeatInterval + time.Second)
+		c.want(t, "stream", changedEvent+heartbeat, false)
+	})
+}
+
 func TestSilentStreamGetsHeartbeats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newApp(t)
@@ -420,7 +440,7 @@ func TestStreamLimits(t *testing.T) {
 		a.open("owner", "")
 
 		for i := a.openStreams(); i < maxStreams; i++ {
-			a.open("user"+string(rune('A'+i/maxStreamsPerUser)), "")
+			a.open(fmt.Sprintf("user%d", i/maxStreamsPerUser), "")
 		}
 		if status, code := a.refused("last", "", nil); status != 503 || code != "live_unavailable" {
 			t.Errorf("server full = %d %s", status, code)
@@ -547,6 +567,27 @@ func TestStuckClientHoldsUpNobody(t *testing.T) {
 		}
 		if got := a.openStreams(); got != 1 {
 			t.Errorf("open streams = %d, want only the healthy one", got)
+		}
+	})
+}
+
+// net/http writes the end of a response after the handler has returned.
+func TestEndOfStreamHasADeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(t)
+		w := &stuckWriter{header: http.Header{}}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, eventsPath, nil)
+			r.Header.Set("X-User", "owner")
+			a.router.ServeHTTP(w, r)
+		}()
+		time.Sleep(time.Second)
+		a.stop()
+		<-done
+		if got := time.Until(w.deadline); got != writeTimeout {
+			t.Errorf("deadline is %v away, want %v", got, writeTimeout)
 		}
 	})
 }

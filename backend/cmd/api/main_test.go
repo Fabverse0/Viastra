@@ -61,7 +61,12 @@ func (a *app) signIn(name string) string {
 	return token
 }
 
-func (a *app) send(method, path, token, body string) *http.Response {
+type response struct {
+	status int
+	body   io.ReadCloser // Closed when the test ends.
+}
+
+func (a *app) send(method, path, token, body string) response {
 	a.t.Helper()
 	// Only a stream that fails to do what a test expects reaches this limit.
 	ctx, cancel := context.WithTimeout(a.t.Context(), 20*time.Second)
@@ -76,7 +81,7 @@ func (a *app) send(method, path, token, body string) *http.Response {
 		a.t.Fatal(err)
 	}
 	a.t.Cleanup(func() { _ = res.Body.Close() })
-	return res
+	return response{status: res.StatusCode, body: res.Body}
 }
 
 type stream struct {
@@ -89,10 +94,10 @@ type stream struct {
 func (a *app) open(token string) stream {
 	a.t.Helper()
 	res := a.send(http.MethodGet, "/api/events", token, "")
-	if res.StatusCode != http.StatusOK {
-		a.t.Fatalf("status = %d, want 200", res.StatusCode)
+	if res.status != http.StatusOK {
+		a.t.Fatalf("status = %d, want 200", res.status)
 	}
-	s := stream{t: a.t, lines: bufio.NewScanner(res.Body), leave: res.Body.Close}
+	s := stream{t: a.t, lines: bufio.NewScanner(res.body), leave: res.body.Close}
 	s.wantChanged()
 	return s
 }
@@ -188,9 +193,9 @@ func TestChangeReachesTheOtherDevice(t *testing.T) {
 	a := newApp(t)
 	owner, other := a.open(a.signIn("owner")), a.open(a.signIn("other"))
 	res := a.send(http.MethodPost, "/api/notes", a.signIn("owner"), `{"title":"Secret title"}`)
-	if res.StatusCode != http.StatusCreated {
-		body, _ := io.ReadAll(res.Body)
-		t.Fatalf("status = %d, %s", res.StatusCode, body)
+	if res.status != http.StatusCreated {
+		body, _ := io.ReadAll(res.body)
+		t.Fatalf("status = %d, %s", res.status, body)
 	}
 	owner.wantChanged()
 	settle()
@@ -200,7 +205,7 @@ func TestChangeReachesTheOtherDevice(t *testing.T) {
 
 func TestOnlyARealImportIsAnnounced(t *testing.T) {
 	a := newApp(t)
-	exported, err := io.ReadAll(a.send(http.MethodGet, "/api/export", a.signIn("other"), "").Body)
+	exported, err := io.ReadAll(a.send(http.MethodGet, "/api/export", a.signIn("other"), "").body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,8 +222,8 @@ func TestOnlyARealImportIsAnnounced(t *testing.T) {
 			post := func(path, body string) {
 				t.Helper()
 				res := a.send(http.MethodPost, path, sender, body)
-				if text, _ := io.ReadAll(res.Body); res.StatusCode != http.StatusOK {
-					t.Fatalf("%s = %d %s", path, res.StatusCode, text)
+				if text, _ := io.ReadAll(res.body); res.status != http.StatusOK {
+					t.Fatalf("%s = %d %s", path, res.status, text)
 				}
 			}
 			token := a.signIn("owner")
@@ -258,8 +263,8 @@ func TestStreamEndsWithItsSession(t *testing.T) {
 			tt.end(token)
 			a.send(http.MethodPost, "/api/notes", a.signIn("owner"), `{"title":"After"}`)
 			page.wantEnd()
-			if res := a.send(http.MethodGet, "/api/events", token, ""); res.StatusCode != http.StatusUnauthorized {
-				t.Errorf("connecting again = %d, want 401", res.StatusCode)
+			if res := a.send(http.MethodGet, "/api/events", token, ""); res.status != http.StatusUnauthorized {
+				t.Errorf("connecting again = %d, want 401", res.status)
 			}
 		})
 	}
