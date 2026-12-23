@@ -43,6 +43,7 @@ jobs:
         env:
           # The backup tests run pg_dump and pg_restore inside the service.
           TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
