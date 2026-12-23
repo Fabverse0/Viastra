@@ -5,7 +5,8 @@
 //
 // Like Obsidian it skips code, though not code that is only indented, which looks
 // the same as text inside a list. A code span ends with its line. Reading takes one
-// pass, whatever the text.
+// pass, whatever the text. The database function strip_link_markers reads links
+// for search and previews, so a change of the syntax has to reach it too.
 package wikilink
 
 import (
@@ -19,10 +20,6 @@ import (
 )
 
 const maxTypeBytes = 32
-
-// Pattern matches a link in a PostgreSQL regular expression, with the label as its
-// first group. It tidies short previews and does not know about code.
-const Pattern = `\[\[[a-z_]+:[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?:\\?\|([^][\r\n]*))?\]\]`
 
 // A Link is one link as written. Whether its type and ID exist is not known here.
 type Link struct {

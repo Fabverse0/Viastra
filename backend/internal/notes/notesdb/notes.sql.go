@@ -91,19 +91,18 @@ func (q *Queries) GetNote(ctx context.Context, arg GetNoteParams) (GetNoteRow, e
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, title, left(regexp_replace(
-           CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END,
-           $1::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
+SELECT id, title, left(strip_link_markers(
+           CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END
+       ), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
-WHERE user_id = $2
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND (updated_at, id) < ($4::timestamptz, $5::uuid)
+WHERE user_id = $1
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND (updated_at, id) < ($3::timestamptz, $4::uuid)
 ORDER BY updated_at DESC, id DESC
-LIMIT $6::integer
+LIMIT $5::integer
 `
 
 type ListNotesParams struct {
-	LinkPattern     string
 	UserID          pgtype.UUID
 	Archived        bool
 	BeforeUpdatedAt pgtype.Timestamptz
@@ -123,7 +122,6 @@ type ListNotesRow struct {
 // because it would show a piece of its ID.
 func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNotesRow, error) {
 	rows, err := q.db.Query(ctx, listNotes,
-		arg.LinkPattern,
 		arg.UserID,
 		arg.Archived,
 		arg.BeforeUpdatedAt,
@@ -155,20 +153,19 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNot
 }
 
 const searchNotes = `-- name: SearchNotes :many
-SELECT id, title, left(regexp_replace(
-           CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END,
-           $1::text, '\1', 'g'), 200)::text AS excerpt, updated_at, archived_at
+SELECT id, title, left(strip_link_markers(
+           CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END
+       ), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
-WHERE user_id = $2
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND (updated_at, id) < ($4::timestamptz, $5::uuid)
-  AND search @@ $6::text::tsquery
+WHERE user_id = $1
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND (updated_at, id) < ($3::timestamptz, $4::uuid)
+  AND search @@ $5::text::tsquery
 ORDER BY updated_at DESC, id DESC
-LIMIT $7::integer
+LIMIT $6::integer
 `
 
 type SearchNotesParams struct {
-	LinkPattern     string
 	UserID          pgtype.UUID
 	Archived        bool
 	BeforeUpdatedAt pgtype.Timestamptz
@@ -187,7 +184,6 @@ type SearchNotesRow struct {
 
 func (q *Queries) SearchNotes(ctx context.Context, arg SearchNotesParams) ([]SearchNotesRow, error) {
 	rows, err := q.db.Query(ctx, searchNotes,
-		arg.LinkPattern,
 		arg.UserID,
 		arg.Archived,
 		arg.BeforeUpdatedAt,
