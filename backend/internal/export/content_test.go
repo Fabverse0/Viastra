@@ -349,6 +349,7 @@ func TestExportHoldsOnlyTheUsersOwnDataAndNoSecrets(t *testing.T) {
 	otherToken, other := a.signIn(t, "other")
 	a.seed(t, owner, "1")
 	a.seed(t, other, "2")
+	a.exec(t, `INSERT INTO integrations (user_id, provider, scopes, access_token) SELECT id, 'github', '{repo}', 'sealed' FROM users`)
 
 	for _, test := range []struct {
 		token   string
@@ -367,7 +368,7 @@ func TestExportHoldsOnlyTheUsersOwnDataAndNoSecrets(t *testing.T) {
 		if !strings.Contains(d.json, test.own) {
 			t.Error("the user's own rows are missing")
 		}
-		secrets := []string{test.token, hash, "google-", "googleId", "google_id", "tokenHash", "token_hash", "sessions", "user_id", "userId"}
+		secrets := []string{test.token, hash, "google-", "googleId", "google_id", "tokenHash", "token_hash", "sessions", "integrations", "accessToken", "access_token", "user_id", "userId"}
 		for name, text := range d.files {
 			for _, forbidden := range append(secrets, test.foreign...) {
 				if strings.Contains(text, forbidden) {

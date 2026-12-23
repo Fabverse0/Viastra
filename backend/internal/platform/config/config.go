@@ -9,7 +9,12 @@ import (
 	"os"
 	"strings"
 	"unicode"
+
+	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
 )
+
+// A shorter jobs token could be guessed, because nothing limits the attempts.
+const minJobsTokenLength = 32
 
 type Config struct {
 	Env      string
@@ -22,6 +27,10 @@ type Config struct {
 	GoogleClientSecret string
 	// AllowedEmails lists, in lower case, the only accounts that may sign in.
 	AllowedEmails []string
+	// IntegrationKeys is nil when none are set. Tokens then cannot be stored.
+	IntegrationKeys *secret.Keyring
+	// JobsToken is empty when unset. The jobs endpoint then does not exist.
+	JobsToken secret.Text
 }
 
 // Load reads the process environment and reports every invalid setting at once.
@@ -68,7 +77,28 @@ func Load() (Config, error) {
 		cfg.AllowedEmails = append(cfg.AllowedEmails, strings.ToLower(email))
 	}
 
+	// Both are optional. Their errors never quote the value.
+	if list := os.Getenv("INTEGRATION_ENCRYPTION_KEYS"); list != "" {
+		keys, err := secret.ParseKeys(list)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("INTEGRATION_ENCRYPTION_KEYS: %w", err))
+		}
+		cfg.IntegrationKeys = keys
+	}
+	if token := os.Getenv("JOBS_TOKEN"); token != "" {
+		if len(token) < minJobsTokenLength || strings.ContainsFunc(token, notInBearerToken) {
+			errs = append(errs, fmt.Errorf("JOBS_TOKEN must be at least %d characters, only letters, digits and -._~+/=", minJobsTokenLength))
+		}
+		cfg.JobsToken = secret.New(token)
+	}
+
 	return cfg, errors.Join(errs...)
+}
+
+// notInBearerToken reports characters that an Authorization header cannot carry
+// in a token (RFC 6750). Such a token would never match.
+func notInBearerToken(r rune) bool {
+	return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("-._~+/=", r)
 }
 
 func checkBaseURL(value, env string) error {
