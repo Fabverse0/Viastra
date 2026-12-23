@@ -31,11 +31,15 @@ Manifesting berisi visi, afirmasi harian, vision board, dan wishlist. Item wishl
 12. **Perkiraan harga menjadi target tabungan.** Goal bertipe `target` memakai harga item kalau `targetValue` tidak dikirim. Harga disimpan sebagai desimal persis dengan batas yang sama dengan target goal, dan tidak punya mata uang.
 13. **Timeline hanya mencatat wishlist yang terpenuhi dan pembatalannya** (ADR 0005). Membuat keinginan baru tidak dicatat, supaya Timeline tetap berisi hal yang terjadi.
 
+### Review
+
+14. **Review memuat wishlist yang terwujud di periodenya** (ADR 0006), lewat `summary.fulfilledWishes` yang berisi jumlah lengkap dan paling banyak 20 yang terbaru. Sumbernya `fulfilled_at` di item, bukan Timeline, jadi yang dibatalkan hilang dan yang diarsipkan tidak dihitung, sama seperti pencapaian. Periodenya mengikuti batas hari pukul 03.00. Tanggalnya dihitung dari waktu terwujud dengan zona waktu pengguna saat review dibuka.
+
 ### Modul lain
 
-14. **Inbox bisa dipilah menjadi pencapaian dan wishlist.** Pencapaiannya bertanggal hari ini menurut batas hari pengguna, dan menulis peristiwa seperti pencapaian manual lainnya. Karena itu fungsi pembuat di `inbox` menerima pengguna lengkap dengan zona waktunya.
-15. **Ketiga jenis data bisa dicari** (ADR 0009). Afirmasi tidak punya judul, dan wishlist yang terpenuhi ditandai `completed`.
-16. **Ekspor** menulis afirmasi sebagai satu daftar, serta satu file per item visi dan wishlist. Status terkunci tidak disertakan, karena dihitung dari goal.
+15. **Inbox bisa dipilah menjadi pencapaian dan wishlist.** Pencapaiannya bertanggal hari ini menurut batas hari pengguna, dan menulis peristiwa seperti pencapaian manual lainnya. Karena itu fungsi pembuat di `inbox` menerima pengguna lengkap dengan zona waktunya.
+16. **Ketiga jenis data bisa dicari** (ADR 0009). Afirmasi tidak punya judul, dan wishlist yang terpenuhi ditandai `completed`.
+17. **Ekspor** menulis afirmasi sebagai satu daftar, serta satu file per item visi dan wishlist. Status terkunci tidak disertakan, karena dihitung dari goal.
 
 ## Alternatif yang tidak dipilih
 
@@ -50,5 +54,5 @@ Manifesting berisi visi, afirmasi harian, vision board, dan wishlist. Item wishl
 - `GET /api/affirmations/today` menulis waktu tampil sekali sehari. Hari saat aplikasi tidak dibuka tidak memakan giliran siapa pun. Pindah zona waktu bisa mengganti hari, sehingga afirmasinya ikut berganti.
 - Gambar dimuat browser dari server lain, yang bisa melihat alamat IP pengguna. Tampilan sebaiknya memakai `referrerpolicy="no-referrer"`.
 - Goal hasil promosi tidak otomatis menandai item terpenuhi saat selesai. Pengguna menandainya sendiri.
-- Review belum menghitung wishlist yang terpenuhi.
+- Review lama bisa berubah setelah item dibatalkan terwujudnya, diarsipkan, atau zona waktu diganti. Item yang dibatalkan lalu ditandai lagi pindah ke periode penandaan yang baru.
 - Membatalkan migration 00015 menghapus semua data manifesting. Item Inbox yang sudah menjadi pencapaian atau wishlist kembali menunggu dipilah, walaupun pencapaiannya masih ada. Peristiwa Timeline tetap ada, karena tabelnya hanya bisa ditambah. Versi aplikasi yang lama tidak mengenal peristiwa wishlist, jadi menampilkan yang terpenuhi maupun yang dibatalkan.

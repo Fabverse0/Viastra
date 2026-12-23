@@ -13,21 +13,20 @@ import (
 
 const searchActiveNotes = `-- name: SearchActiveNotes :many
 SELECT id, title, updated_at, title_match, rank,
-       ts_headline('simple', regexp_replace(replace(body, '<', E'\x03'), $1::text, '\1', 'g'), $2::text::tsquery, $3::text)::text AS snippet
+       ts_headline('simple', strip_link_markers(replace(body, '<', E'\x03')), $1::text::tsquery, $2::text)::text AS snippet
 FROM (
     SELECT id, title, body, updated_at,
-           (to_tsvector('simple', title) @@ $2::text::tsquery)::boolean AS title_match,
-           ts_rank(search, $2::text::tsquery)::real AS rank
+           (to_tsvector('simple', title) @@ $1::text::tsquery)::boolean AS title_match,
+           ts_rank(search, $1::text::tsquery)::real AS rank
     FROM notes
-    WHERE user_id = $4 AND archived_at IS NULL
-      AND search @@ $2::text::tsquery
+    WHERE user_id = $3 AND archived_at IS NULL
+      AND search @@ $1::text::tsquery
     ORDER BY title_match DESC, rank DESC, updated_at DESC, id DESC
-    LIMIT $5::integer
+    LIMIT $4::integer
 ) AS matches
 `
 
 type SearchActiveNotesParams struct {
-	LinkPattern     string
 	Query           string
 	HeadlineOptions string
 	UserID          pgtype.UUID
@@ -46,7 +45,6 @@ type SearchActiveNotesRow struct {
 // Snippets are made after the limit, so only returned rows need one.
 func (q *Queries) SearchActiveNotes(ctx context.Context, arg SearchActiveNotesParams) ([]SearchActiveNotesRow, error) {
 	rows, err := q.db.Query(ctx, searchActiveNotes,
-		arg.LinkPattern,
 		arg.Query,
 		arg.HeadlineOptions,
 		arg.UserID,

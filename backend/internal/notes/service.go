@@ -17,7 +17,6 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/notes/notesdb"
 	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
-	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
@@ -58,7 +57,7 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery)
 	// One extra row shows whether another page follows.
 	params := notesdb.ListNotesParams{
 		UserID: userID, Archived: query.archived, MaxRows: int32(query.limit) + 1, //nolint:gosec // At most maxLimit.
-		BeforeUpdatedAt: query.after.updatedAt, BeforeID: query.after.id, LinkPattern: wikilink.Pattern,
+		BeforeUpdatedAt: query.after.updatedAt, BeforeID: query.after.id,
 	}
 	var rows []notesdb.ListNotesRow
 	var err error
@@ -76,7 +75,7 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, query listQuery)
 		var found []notesdb.SearchNotesRow
 		found, err = s.queries.SearchNotes(ctx, notesdb.SearchNotesParams{
 			UserID: params.UserID, Archived: params.Archived, MaxRows: params.MaxRows,
-			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, LinkPattern: params.LinkPattern, Query: parsed,
+			BeforeUpdatedAt: params.BeforeUpdatedAt, BeforeID: params.BeforeID, Query: parsed,
 		})
 		for _, row := range found {
 			rows = append(rows, notesdb.ListNotesRow(row))

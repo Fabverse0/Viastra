@@ -97,7 +97,7 @@ func newTestApp(t *testing.T) *testApp {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
-	reviewService := reviews.NewService(db, now, areaService, goalService, timelineService, logService, taskService, achievementService)
+	reviewService := reviews.NewService(db, now, areaService, goalService, timelineService, logService, taskService, achievementService, manifestingService)
 	reviews.NewHandler(reviewService, logger).Register(router, guard)
 	search.NewHandler(search.NewService(db, map[string]search.Source{
 		search.TypeNote:         noteService.Search,

@@ -20,6 +20,9 @@ const (
 	// ts_headline drops what looks like an HTML tag, such as the end of List<int>.
 	// Queries therefore give it this character for "<", and Snippet turns it back.
 	lessThan = '\x03'
+	// The database function strip_link_markers puts this around the label of a
+	// link, to keep it a word of its own.
+	labelBreak = "\x04"
 )
 
 // HeadlineOptions makes ts_headline return the input that Snippet expects.
@@ -83,7 +86,8 @@ func prefixLast(query string, phrase bool) string {
 // Snippet turns the result of ts_headline into one short line of plain text
 // that includes the first match.
 func Snippet(headline string) string {
-	line := []rune(strings.Join(strings.Fields(headline), " "))
+	// Gone before the spaces are joined, so that it leaves no double space.
+	line := []rune(strings.Join(strings.Fields(strings.ReplaceAll(headline, labelBreak, "")), " "))
 	text := make([]rune, 0, len(line))
 	match := -1
 	for _, r := range line {

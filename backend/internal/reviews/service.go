@@ -60,12 +60,13 @@ type Service struct {
 	dailylog     moodReader
 	tasks        consistencyReader
 	achievements achievementReader
+	wishes       wishReader
 }
 
-func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader, achievements achievementReader) *Service {
+func NewService(pool *pgxpool.Pool, now func() time.Time, areas areaReader, goals goalReader, timeline activityReader, dailylog moodReader, tasks consistencyReader, achievements achievementReader, wishes wishReader) *Service {
 	return &Service{
 		pool: pool, queries: reviewsdb.New(pool), now: now, areas: areas, goals: goals, timeline: timeline, dailylog: dailylog, tasks: tasks,
-		achievements: achievements,
+		achievements: achievements, wishes: wishes,
 	}
 }
 

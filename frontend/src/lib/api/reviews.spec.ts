@@ -35,7 +35,11 @@ const detail: ReviewDetail = {
 		},
 		mood: { average: null, daysRecorded: 0 },
 		consistency: { done: 5, scheduled: 6, percent: 83 },
-		achievements: { count: 1, items: [{ id: 'example', title: 'Won', date: '2026-12-20' }] }
+		achievements: { count: 1, items: [{ id: 'example', title: 'Won', date: '2026-12-20' }] },
+		fulfilledWishes: {
+			count: 1,
+			items: [{ id: 'wish', title: 'Keyboard', date: '2026-12-19' }]
+		}
 	}
 };
 
@@ -84,6 +88,7 @@ it('gets a yearly review with its goals and months', async () => {
 						mood: { average: 4, daysRecorded: 2 },
 						tasksCompleted: 3,
 						achievementCount: 1,
+						fulfilledWishCount: 1,
 						consistency: { done: 0, scheduled: 0, percent: null }
 					}
 				]

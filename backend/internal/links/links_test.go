@@ -75,7 +75,7 @@ func newApp(t *testing.T) *app {
 	dailylog.NewHandler(dailyLogService, logger).Register(router, requireUser)
 	taskService := tasks.NewService(db, areaService, time.Now)
 	achievementService := achievements.NewService(db, areaService, time.Now)
-	reviewService := reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService)
+	reviewService := reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService, manifesting.NewService(db, areaService, time.Now))
 	reviews.NewHandler(reviewService, logger).Register(router, requireUser)
 	manifestingService := manifesting.NewService(db, areaService, time.Now)
 

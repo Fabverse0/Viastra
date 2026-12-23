@@ -10,6 +10,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -45,13 +46,20 @@ type achievementReader interface {
 	CountByMonth(context.Context, pgtype.UUID, int) ([12]int64, error)
 }
 
+type wishReader interface {
+	SummarizeFulfilled(ctx context.Context, userID pgtype.UUID, from, until time.Time, loc *time.Location) (manifesting.FulfilledSummary, error)
+	CountFulfilled(context.Context, pgtype.UUID, []time.Time) ([]int64, error)
+}
+
 type Summary struct {
 	Areas        []AreaSummary              `json:"areas"`
 	Activity     timeline.ActivitySummary   `json:"activity"`
 	Mood         dailylog.MoodSummary       `json:"mood"`
 	Consistency  tasks.ConsistencySummary   `json:"consistency"` // Capped at today while the period runs.
 	Achievements achievements.PeriodSummary `json:"achievements"`
-	Year         *YearSummary               `json:"year,omitempty"` // Yearly reviews only.
+	// Wishes that were fulfilled in the period and still are.
+	FulfilledWishes manifesting.FulfilledSummary `json:"fulfilledWishes"`
+	Year            *YearSummary                 `json:"year,omitempty"` // Yearly reviews only.
 }
 
 type AreaSummary struct {
@@ -96,7 +104,14 @@ func (s *Service) summarize(ctx context.Context, userID pgtype.UUID, kind string
 	if err != nil {
 		return Summary{}, err
 	}
-	return Summary{Areas: areas, Activity: activity, Mood: mood, Consistency: consistency, Achievements: achieved, Year: year}, nil
+	wishes, err := s.wishes.SummarizeFulfilled(ctx, userID, from, until, loc)
+	if err != nil {
+		return Summary{}, err
+	}
+	return Summary{
+		Areas: areas, Activity: activity, Mood: mood, Consistency: consistency, Achievements: achieved,
+		FulfilledWishes: wishes, Year: year,
+	}, nil
 }
 
 func (s *Service) summarizeAreas(ctx context.Context, userID pgtype.UUID) ([]AreaSummary, error) {
