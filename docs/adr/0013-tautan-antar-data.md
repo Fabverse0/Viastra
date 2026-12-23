@@ -60,7 +60,7 @@ Seperti di Obsidian, catatan bisa menyebut data lain, dan setiap halaman menampi
 - Migration 00018 menulis ulang ketiga tabel dan menahan baca tulisnya selama berjalan. Dengan 2.000 catatan, 730 log, dan 60 review butuh sekitar 2 detik. Ditambah 20 catatan berisi 200 KB tautan, 7 sampai 16 detik pada database yang dipakai bersama.
 - Teks yang disimpan langsung ke database, tanpa lewat modulnya, tidak punya tautan sampai disimpan ulang. Hal yang sama berlaku setelah migration 00016 dibatalkan lalu dijalankan lagi.
 - Mencari frasa dalam tanda kutip bisa melewati tautan. Untuk `ingin lihat [[goal:…|lari pagi]]`, `"lihat lari"` ketemu.
-- Merapikan cuplikan pencarian memakan sekitar 0,03 sampai 0,05 ms per tautan, sekitar sepertiga dari sebelumnya. Catatan biasa tidak terasa, tetapi 20 catatan yang masing-masing berisi 200 KB tautan butuh 2 sampai 3 detik.
+- Merapikan cuplikan pencarian memakan sekitar 0,03 sampai 0,05 ms per tautan, sekitar sepertiga dari sebelumnya. Catatan biasa tidak terasa, tetapi 20 catatan yang masing-masing berisi 200 KB tautan butuh 2 sampai 3,5 detik.
 - Impor `data.json` nanti harus memanggil `links.Save` untuk setiap teks.
 
 Pengurainya sengaja sederhana. Akibatnya:
