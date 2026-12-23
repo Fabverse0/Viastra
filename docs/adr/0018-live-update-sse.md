@@ -33,7 +33,7 @@ Viastra bisa terbuka di laptop dan HP sekaligus. Perubahan di satu tempat harus 
 
 ### Menerbitkan
 
-5. **Penerbitnya dipasang di `RequireUser`**, bukan di tiap modul, jadi rute baru otomatis tercakup. Setiap permintaan selain GET, HEAD, dan OPTIONS yang dijawab 2xx menerbitkan satu perubahan. Test di `cmd/api` memeriksa semua rute program yang sebenarnya. Rute yang mengubah data di luar `RequireUser` membuat test itu gagal sampai dicatat sebagai pengecualian.
+5. **Penerbitnya dipasang di `RequireUser`**, bukan di tiap modul, jadi rute baru otomatis tercakup. Kalau dipasang setelah ada rute yang didaftarkan, server menolak menyala, karena rute itu tidak akan menerbitkan apa pun. Setiap permintaan selain GET, HEAD, dan OPTIONS yang dijawab 2xx menerbitkan satu perubahan. Test di `cmd/api` memeriksa semua rute program yang sebenarnya. Rute yang mengubah data di luar `RequireUser` membuat test itu gagal sampai dicatat sebagai pengecualian.
 6. **Handler yang panic** tidak menerbitkan apa pun, kecuali kalau jawaban 2xx sudah telanjur dikirim.
 7. **Pratinjau impor tidak menerbitkan.** Handler impor menandainya dengan `live.Unchanged`. Selain itu, permintaan yang ternyata tidak mengubah apa-apa tetap menerbitkan, karena muat ulang yang percuma tidak merugikan.
 8. **Yang tidak diterbitkan:**
@@ -43,7 +43,7 @@ Viastra bisa terbuka di laptop dan HP sekaligus. Perubahan di satu tempat harus 
 
 ### Aliran
 
-9. **Hub ada di memori**, dipisah per pengguna. Setiap aliran hanya menyimpan satu tanda "ada perubahan". Penerbit tidak pernah menunggu, dan perubahan yang menumpuk menjadi satu. Jarak antarperistiwa minimal 1 detik.
+9. **Hub ada di memori**, dipisah per pengguna. Setiap aliran hanya menyimpan satu tanda "ada perubahan". Penerbit tidak pernah menunggu, dan perubahan yang menumpuk menjadi satu. Jarak antarperistiwa minimal 1 detik, dihitung sejak peristiwa pertama, supaya halaman yang baru tersambung tidak dimuat dua kali. Perubahan selama jeda dikirim begitu jedanya selesai.
 10. **Sesi diperiksa sebelum setiap peristiwa dikirim.** Sesi yang dicabut, dihapus, atau kedaluwarsa tidak pernah menerima peristiwa lagi, dan alirannya ditutup. Aliran yang sepi diperiksa setiap 30 menit. Lebih sering dari itu akan membuat Neon terus menyala. Kalau databasenya tidak bisa ditanya, aliran juga ditutup. Pemeriksaan ini tidak memperpanjang sesi, karena cookie-nya tidak bisa ikut diperpanjang.
 11. **Koneksi database tidak dipegang** selama aliran terbuka, hanya selama satu query pemeriksaan.
 12. **Heartbeat** berupa komentar SSE setiap 25 detik. Cloudflare memutus koneksi yang diam 100 detik. Setiap penulisan dibatasi 3 detik, jadi klien yang tidak membaca akan dilepas. Batas itu dihapus lagi setelah peristiwa terkirim, karena batas yang lewat saat aliran sedang sepi akan memutus aliran HTTP/2.
@@ -52,10 +52,12 @@ Viastra bisa terbuka di laptop dan HP sekaligus. Perubahan di satu tempat harus 
 15. **Header** `Cache-Control: no-store, no-transform` dan `X-Accel-Buffering: no` mencegah proxy menahan atau mengompres aliran.
 16. **Log** mencatat aliran sebagai `event stream closed` dengan `open_ms`, supaya durasi berjam-jam tidak dikira permintaan yang lambat. ID klien tidak ikut tercatat.
 
+17. **Saat pengguna sudah punya 10 aliran**, halaman yang membuka aliran baru menggantikan alirannya sendiri yang paling lama, yaitu yang ID kliennya sama. HP dengan jaringan buruk bisa meninggalkan beberapa koneksi mati, dan tanpa aturan ini ia ditolak karena sisanya sendiri. Halaman lain, termasuk yang tanpa ID, tetap mendapat 429. Aturan ini hanya berlaku di batas itu. Kalau selalu berlaku, dua `connectLive` di satu halaman akan saling memutus tanpa henti.
+
 ### Klien
 
-17. **`connectLive` hanya tersambung selama halamannya terlihat.** Ini sesuai aturan "SSE hanya aktif saat aplikasi dibuka", jadi tab yang terlupakan tidak menahan server tetap hidup. Saat terlihat lagi, halaman tersambung ulang dan otomatis dimuat ulang.
-18. **Sambungan yang ditolak diperiksa lewat `/api/me`**, karena `EventSource` tidak memberi tahu status HTTP. Kalau jawabannya 401, klien berhenti dan memanggil `onSignedOut`. Selain itu klien mencoba lagi dengan jeda 5 detik yang terus berlipat sampai 5 menit.
+18. **`connectLive` hanya tersambung selama halamannya terlihat.** Ini sesuai aturan "SSE hanya aktif saat aplikasi dibuka", jadi tab yang terlupakan tidak menahan server tetap hidup. Saat terlihat lagi, halaman tersambung ulang dan otomatis dimuat ulang.
+19. **Sambungan yang ditolak diperiksa lewat `/api/me`**, karena `EventSource` tidak memberi tahu status HTTP. Kalau jawabannya 401, klien berhenti dan memanggil `onSignedOut`. Selain itu klien mencoba lagi dengan jeda 5 detik yang terus berlipat sampai 5 menit.
 
 ## Batas koneksi browser
 
@@ -83,5 +85,5 @@ Saat deploy, server lama dan baru bisa hidup bersamaan sebentar. Perangkat yang 
 - Logout di satu tab menutup aliran lain dari sesi yang sama pada peristiwa berikutnya, atau paling lama sekitar 30 menit. Selama itu alirannya tidak menerima apa pun. Keluar dari semua perangkat langsung menutup semua aliran, kecuali milik halaman yang menekannya kalau halaman itu tidak menutupnya sendiri.
 - Halaman yang sedang dipakai mengetik juga menerima `changed`. Tampilan harus menjaga isian yang belum disimpan saat memuat ulang.
 - Kalau jawaban sebuah perubahan hilang di jaringan, halaman pengirim tidak akan diberi tahu bahwa perubahannya tersimpan. Setelah gagal menyimpan, tampilan sebaiknya memuat ulang.
-- Perangkat yang mati mendadak tetap dihitung sebagai aliran sampai sistem operasi menyadari koneksinya putus, yang bisa memakan beberapa menit.
+- Perangkat yang mati mendadak tetap dihitung sebagai aliran sampai sistem operasi menyadari koneksinya putus, yang bisa memakan beberapa menit. Halaman yang sama bisa menggantikan sisa alirannya sendiri (nomor 17), tetapi halaman yang dimuat ulang punya ID baru, jadi tidak bisa.
 - Penerus `/api` di Cloudflare Pages Functions harus mengalirkan jawaban apa adanya. Ini baru bisa dicoba saat deploy.
