@@ -7,6 +7,7 @@ export type ApiOptions = {
 
 type RequestOptions = ApiOptions & {
 	method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
+	/** Sent as JSON, except for a Blob, which is sent as it is. */
 	body?: object;
 	query?: Record<string, string | number | boolean | undefined>;
 	timeoutMs?: number;
@@ -62,9 +63,10 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 	const search = query.size > 0 ? `?${query}` : '';
 	const timeout = AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS);
 	const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-	let body: string | undefined;
+	const raw = options.body instanceof Blob ? options.body : undefined;
+	let body: string | Blob | undefined;
 	try {
-		body = options.body === undefined ? undefined : JSON.stringify(options.body);
+		body = raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
 	} catch {
 		throw new ApiError('invalid_request');
 	}
@@ -76,7 +78,7 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 		const response = await fetchFn(`/api${path}${search}`, {
 			method: options.method ?? 'GET',
 			signal,
-			headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+			headers: body === undefined || raw ? undefined : { 'Content-Type': 'application/json' },
 			body
 		});
 		status = response.status;
