@@ -6,6 +6,7 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -13,7 +14,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -24,7 +24,11 @@ import (
 )
 
 const (
-	partialSuffix = ".partial"
+	// How costly it is to turn the passphrase into a key, when writing and at
+	// most when reading. It is age's own default, so the age program agrees.
+	scryptWorkFactor = 18
+	timeLayout       = "20060102T150405Z"
+	partialSuffix    = ".partial"
 	// A backup takes far less than this, so an older partial file was left by a
 	// process that died.
 	stalePartialAge = 24 * time.Hour
@@ -35,6 +39,9 @@ var (
 	backupName   = regexp.MustCompile(`^viastra-\d{8}T\d{6}Z-[A-Z2-7]{6}\.dump\.age$`)
 	databaseName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 )
+
+// The new backup is fine, but it is no reason to remove one that holds data.
+var errNoUsers = errors.New("the database has no users, so no older backup was removed")
 
 // Backup works on one folder of backups.
 type Backup struct {
@@ -50,8 +57,8 @@ type Backup struct {
 }
 
 // Create writes a new backup of database, checks it, and only then removes the
-// oldest ones. It returns a path whenever the new backup is good, even if
-// removing old ones failed.
+// oldest ones. It returns a path whenever the new backup is good, even if an
+// error says that old ones were not removed.
 func (b Backup) Create(ctx context.Context, database string) (string, error) {
 	if err := checkDatabaseName(database); err != nil {
 		return "", err
@@ -59,7 +66,7 @@ func (b Backup) Create(ctx context.Context, database string) (string, error) {
 	if err := os.MkdirAll(b.Dir, 0o700); err != nil {
 		return "", fmt.Errorf("create backup folder: %w", err)
 	}
-	name := "viastra-" + time.Now().UTC().Format("20060102T150405Z") + "-" + rand.Text()[:6] + ".dump.age"
+	name := "viastra-" + time.Now().UTC().Format(timeLayout) + "-" + rand.Text()[:6] + ".dump.age"
 	if err := b.checkIgnored(ctx, name); err != nil {
 		return "", err
 	}
@@ -78,6 +85,14 @@ func (b Backup) Create(ctx context.Context, database string) (string, error) {
 		return "", fmt.Errorf("save backup: %w", err)
 	}
 
+	// A fresh or wiped database must not push out the backups that still hold data.
+	users, err := b.query(ctx, database, "SELECT count(*) FROM users")
+	if err != nil {
+		return path, fmt.Errorf("count users, so no older backup was removed: %w", err)
+	}
+	if users == "0" {
+		return path, errNoUsers
+	}
 	if err := b.prune(name); err != nil {
 		return path, fmt.Errorf("remove old backups: %w", err)
 	}
@@ -107,9 +122,7 @@ func (b Backup) dump(ctx context.Context, w io.Writer, database string) error {
 	if err != nil {
 		return err
 	}
-	if b.workFactor != 0 {
-		recipient.SetWorkFactor(b.workFactor)
-	}
+	recipient.SetWorkFactor(cmp.Or(b.workFactor, scryptWorkFactor))
 	out := &writeRecorder{w: w}
 	encrypted, err := age.Encrypt(out, recipient)
 	if err != nil {
@@ -148,6 +161,8 @@ func (b Backup) read(ctx context.Context, path string, stdout io.Writer, program
 	if err != nil {
 		return err
 	}
+	// A file asking for more could use gigabytes of memory.
+	identity.SetMaxWorkFactor(scryptWorkFactor)
 	file, err := os.Open(path) //nolint:gosec // The user names the backup to read.
 	if err != nil {
 		return err
@@ -176,6 +191,10 @@ func (b Backup) read(ctx context.Context, path string, stdout io.Writer, program
 func (b Backup) Restore(ctx context.Context, path, database string) (err error) {
 	if err := checkDatabaseName(database); err != nil {
 		return err
+	}
+	// New databases are copied from the templates, and psql and others use postgres.
+	if database == "postgres" || database == "template0" || database == "template1" {
+		return fmt.Errorf("database %s belongs to PostgreSQL, restore into another name", database)
 	}
 	// A bad file is found before a database is created for it.
 	if err := b.Check(ctx, path); err != nil {
@@ -233,8 +252,10 @@ func (b Backup) Latest() (string, error) {
 	return "", fmt.Errorf("there is no backup in %s", b.Dir)
 }
 
-// prune removes all but the newest Keep backups. The one just made always stays,
-// even if the clock once ran ahead and older files look newer.
+// prune removes backups older than the one just made, until Keep are left of
+// those and it. Newer ones are never touched: they come from a backup running at
+// the same time, or from a clock that ran ahead, and counting them could remove
+// every good backup.
 func (b Backup) prune(current string) error {
 	entries, err := os.ReadDir(b.Dir)
 	if err != nil {
@@ -243,11 +264,13 @@ func (b Backup) prune(current string) error {
 	var older, stale []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.Type().IsRegular() || name == current {
+		if !entry.Type().IsRegular() {
 			continue
 		}
 		if backupName.MatchString(name) {
-			older = append(older, name)
+			if name < current {
+				older = append(older, name)
+			}
 			continue
 		}
 		if base, ok := strings.CutSuffix(name, partialSuffix); ok && backupName.MatchString(base) {
@@ -268,8 +291,23 @@ func (b Backup) prune(current string) error {
 	return errors.Join(errs...)
 }
 
-// checkIgnored refuses a folder inside the repository whose backups git would
-// pick up, because the repository is public.
+// FutureDated names the backups dated after now, made while the clock was wrong.
+func (b Backup) FutureDated() []string {
+	now := time.Now().UTC().Format(timeLayout)
+	// A folder that cannot be read has nothing to warn about.
+	entries, _ := os.ReadDir(b.Dir)
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if backupName.MatchString(name) && strings.TrimPrefix(name, "viastra-")[:len(now)] > now {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// checkIgnored refuses a folder inside the repository unless git confirms that
+// it ignores the backups there, because the repository is public.
 func (b Backup) checkIgnored(ctx context.Context, name string) error {
 	if b.RepoDir == "" {
 		return nil
@@ -278,12 +316,14 @@ func (b Backup) checkIgnored(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	// A folder outside the repository, or on another drive, cannot be committed.
+	if inside, err := filepath.Rel(b.RepoDir, dir); err != nil || !filepath.IsLocal(inside) {
+		return nil
+	}
 	for _, file := range []string{name, name + partialSuffix} {
-		cmd := exec.CommandContext(ctx, "git", "-C", b.RepoDir, "check-ignore", "--quiet", filepath.Join(dir, file)) //nolint:gosec // Our own file name.
-		// Exit status 1 means "not ignored". Any other failure means the folder
-		// is outside the repository, or there is no git to commit the file with.
-		if exit, ok := errors.AsType[*exec.ExitError](cmd.Run()); ok && exit.ExitCode() == 1 {
-			return fmt.Errorf("%s is in the repository but git does not ignore it, choose another BACKUP_DIR", dir)
+		err := runCommand(ctx, nil, io.Discard, "git check-ignore", "git", "-C", b.RepoDir, "check-ignore", "--quiet", filepath.Join(dir, file))
+		if err != nil {
+			return fmt.Errorf("%s is in the project and git does not confirm that it ignores backups there, choose another BACKUP_DIR: %w", dir, err)
 		}
 	}
 	return nil

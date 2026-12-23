@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/Fabverse0/viastra/backend/internal/platform/backup"
@@ -87,6 +88,9 @@ func run(ctx context.Context, args []string, out io.Writer, postgres func(projec
 				"README.md explains how to switch.\n", args[1])
 		}
 	}
+	if err != nil && ctx.Err() != nil {
+		return fmt.Errorf("cancelled: %w", err)
+	}
 	return err
 }
 
@@ -98,8 +102,17 @@ func create(ctx context.Context, b backup.Backup, settings backup.Settings, out 
 	path, err := b.Create(ctx, database)
 	if path != "" {
 		_, _ = fmt.Fprintln(out, "Backup created and checked:", path)
+		warnFutureDated(b, out)
 	}
 	return err
+}
+
+func warnFutureDated(b backup.Backup, out io.Writer) {
+	if names := b.FutureDated(); len(names) > 0 {
+		_, _ = fmt.Fprintf(out, "Warning: backups dated in the future, from a wrong clock: %s\n"+
+			"They count as the newest, so check without a file name picks one, and they are\n"+
+			"not removed. Rename or delete them.\n", strings.Join(names, ", "))
+	}
 }
 
 func check(ctx context.Context, b backup.Backup, args []string, out io.Writer) error {
@@ -112,6 +125,7 @@ func check(ctx context.Context, b backup.Backup, args []string, out io.Writer) e
 			return err
 		}
 		path = latest
+		warnFutureDated(b, out)
 	}
 	if err := b.Check(ctx, path); err != nil {
 		return err

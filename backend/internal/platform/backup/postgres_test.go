@@ -87,6 +87,16 @@ func (s server) exists(t *testing.T, database string) bool {
 // seeded creates a database with every migration and some data.
 func (s server) seeded(t *testing.T) string {
 	t.Helper()
+	name := s.migrated(t)
+	if _, err := s.connect(t, name).Exec(t.Context(), seed); err != nil {
+		t.Fatalf("insert test data: %v", err)
+	}
+	return name
+}
+
+// migrated creates a database with every migration and no data.
+func (s server) migrated(t *testing.T) string {
+	t.Helper()
 	name := s.name(t)
 	if _, err := s.admin.Exec(t.Context(), "CREATE DATABASE "+name); err != nil {
 		t.Fatalf("create test database: %v", err)
@@ -101,9 +111,6 @@ func (s server) seeded(t *testing.T) string {
 	}
 	if _, err := provider.Up(t.Context()); err != nil {
 		t.Fatalf("run migrations: %v", err)
-	}
-	if _, err := conn.Exec(t.Context(), seed); err != nil {
-		t.Fatalf("insert test data: %v", err)
 	}
 	return name
 }
@@ -297,6 +304,21 @@ func TestRealFailuresLeaveNoFile(t *testing.T) {
 		}
 		noFiles(t, testBackup(t.TempDir(), interrupted), ctx, source, "create backup")
 	})
+}
+
+func TestRealNewDatabaseKeepsOldBackups(t *testing.T) {
+	s := realServer(t)
+	b := testBackup(t.TempDir(), s.postgres)
+	b.Keep = 2
+	for _, old := range oldBackups {
+		writeFile(t, filepath.Join(b.Dir, old), "x")
+	}
+
+	path, err := b.Create(t.Context(), s.migrated(t))
+	wantError(t, err, "no users")
+	if got := files(t, b.Dir); path == "" || len(got) != len(oldBackups)+1 {
+		t.Errorf("folder holds %v", got)
+	}
 }
 
 type writerFunc func([]byte) (int, error)
