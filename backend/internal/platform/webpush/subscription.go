@@ -39,13 +39,13 @@ var (
 )
 
 // A Subscription is where and how one browser takes messages. Whoever knows the
-// endpoint has the address of the device, so it is a secret.
+// endpoint has the address of the device, so nothing in it is ever printed.
 type Subscription struct {
 	Endpoint secret.Text
 	// P256dh is the browser's public key as an uncompressed point.
-	P256dh []byte
+	P256dh secret.Text
 	// Auth is the secret that the browser shares only with this server.
-	Auth []byte
+	Auth secret.Text
 }
 
 // NewSubscription checks what a browser sent. The keys are in base64url.
@@ -65,7 +65,7 @@ func NewSubscription(endpoint, p256dh, auth string) (Subscription, error) {
 	if err != nil || len(shared) != authLength {
 		return Subscription{}, ErrInvalidKeys
 	}
-	return Subscription{Endpoint: secret.New(endpoint), P256dh: point, Auth: shared}, nil
+	return Subscription{Endpoint: secret.New(endpoint), P256dh: secret.New(string(point)), Auth: secret.New(string(shared))}, nil
 }
 
 // parseEndpoint returns the address to call. Requests are made from its result, so

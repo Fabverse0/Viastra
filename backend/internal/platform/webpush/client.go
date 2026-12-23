@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
+	"net/http/httptrace"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,8 +23,13 @@ const (
 	maxAnswerHeader = 64 << 10
 )
 
-// ErrGone means that the subscription no longer exists. It never comes back.
-var ErrGone = errors.New("push subscription is gone")
+var (
+	// ErrGone means that the subscription no longer exists. It never comes back.
+	ErrGone = errors.New("push subscription is gone")
+	// ErrUnconfirmed means that the message was handed over but no answer came, so it
+	// may have arrived.
+	ErrUnconfirmed = errors.New("push service did not answer")
+)
 
 // A RejectedError means that the same request would fail again.
 type RejectedError struct {
@@ -54,8 +61,10 @@ type Message struct {
 
 type Client struct {
 	signer *signer
-	http   *http.Client
-	slots  chan struct{}
+	// Not a http.Client: that would follow redirects, although only the endpoint itself
+	// was checked, and it quotes what it cannot read of an answer in its errors.
+	transport http.RoundTripper
+	slots     chan struct{}
 }
 
 // NewClient returns nil without a key, and a nil Client is not Available. subject
@@ -71,14 +80,9 @@ func NewClient(key *Key, subject string, transport http.RoundTripper) *Client {
 		transport = network
 	}
 	return &Client{
-		signer: &signer{key: key, subject: subject, now: time.Now, headers: map[string]signedHeader{}},
-		slots:  make(chan struct{}, maxParallel),
-		http: &http.Client{
-			Transport: transport,
-			Timeout:   requestTimeout,
-			// Only the endpoint itself was checked, not where it points.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		signer:    &signer{key: key, subject: subject, now: time.Now, headers: map[string]signedHeader{}},
+		transport: transport,
+		slots:     make(chan struct{}, maxParallel),
 	}
 }
 
@@ -93,14 +97,15 @@ func (c *Client) PublicKey() string {
 }
 
 // Send returns nil once the push service took the message. It returns ErrGone or a
-// *RejectedError when trying again is of no use. After any other error it may be
-// tried again. No error holds the endpoint.
+// *RejectedError when trying again is of no use, and ErrUnconfirmed when the message
+// may have arrived. After any other error it certainly did not. No error holds the
+// endpoint.
 func (c *Client) Send(ctx context.Context, to Subscription, message Message) error {
 	endpoint, err := parseEndpoint(to.Endpoint.Reveal())
 	if err != nil {
 		return err
 	}
-	body, err := encrypt(to.P256dh, to.Auth, message.Payload)
+	body, err := encrypt([]byte(to.P256dh.Reveal()), []byte(to.Auth.Reveal()), message.Payload)
 	if err != nil {
 		return err
 	}
@@ -115,6 +120,12 @@ func (c *Client) Send(ctx context.Context, to Subscription, message Message) err
 	case <-ctx.Done():
 		return fmt.Errorf("wait to call %s: %w", endpoint.Host, ctx.Err())
 	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	var written atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) { written.Store(info.Err == nil) },
+	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+endpoint.Host, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("call %s: %w", endpoint.Host, err)
@@ -126,11 +137,14 @@ func (c *Client) Send(ctx context.Context, to Subscription, message Message) err
 	req.Header.Set("TTL", strconv.FormatInt(int64(message.TTL/time.Second), 10))
 	req.Header.Set("Urgency", string(message.Urgency))
 	req.Header.Set("Topic", message.Topic)
-	res, err := c.http.Do(req)
+	res, err := c.transport.RoundTrip(req)
 	if err != nil {
-		// Its text starts with the whole URL.
-		if wrapped, ok := errors.AsType[*url.Error](err); ok {
-			err = wrapped.Err
+		// A malformed answer is quoted, and it can repeat the address.
+		if strings.Contains(err.Error(), endpoint.EscapedPath()) {
+			err = errors.New("unreadable answer")
+		}
+		if written.Load() {
+			return fmt.Errorf("call %s: %w: %w", endpoint.Host, ErrUnconfirmed, err)
 		}
 		return fmt.Errorf("call %s: %w", endpoint.Host, err)
 	}

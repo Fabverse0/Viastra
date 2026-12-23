@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"sync"
 	"time"
+
+	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
 )
 
 const (
@@ -28,8 +30,14 @@ type signer struct {
 }
 
 type signedHeader struct {
-	value  string
+	value secret.Text // A push service lets whoever has it send.
+	// Without a monotonic reading, which stands still while a server is suspended.
 	signed time.Time
+}
+
+func (h signedHeader) usable(now time.Time) bool {
+	age := now.Sub(h.signed)
+	return age >= 0 && age < tokenReuse
 }
 
 // authorization returns the header for one push service, such as
@@ -37,13 +45,13 @@ type signedHeader struct {
 func (s *signer) authorization(origin string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now()
-	if header, ok := s.headers[origin]; ok && now.Sub(header.signed) < tokenReuse {
-		return header.value, nil
+	now := s.now().Round(0)
+	if header, ok := s.headers[origin]; ok && header.usable(now) {
+		return header.value.Reveal(), nil
 	}
 	// Microsoft and Apple have many hosts, so old entries must not pile up.
 	for other, header := range s.headers {
-		if now.Sub(header.signed) >= tokenReuse {
+		if !header.usable(now) {
 			delete(s.headers, other)
 		}
 	}
@@ -52,7 +60,7 @@ func (s *signer) authorization(origin string) (string, error) {
 		return "", err
 	}
 	value := "vapid t=" + token + ", k=" + s.key.Public()
-	s.headers[origin] = signedHeader{value: value, signed: now}
+	s.headers[origin] = signedHeader{value: secret.New(value), signed: now}
 	return value, nil
 }
 

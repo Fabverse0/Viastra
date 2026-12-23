@@ -7,13 +7,18 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,6 +39,11 @@ func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f
 
 func answer(status int, header http.Header, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}
+}
+
+// sent marks a request as written, as a network transport does.
+func sent(r *http.Request) {
+	httptrace.ContextClientTrace(r.Context()).WroteRequest(httptrace.WroteRequestInfo{})
 }
 
 func newClient(t *testing.T, f transport) (*Client, Subscription) {
@@ -129,6 +139,13 @@ func TestAuthorizationIsSignedForOnePushService(t *testing.T) {
 	if again != header || other == header {
 		t.Error("a token must be kept for its own push service only")
 	}
+	// The clock of the server was ahead and is right again.
+	now = now.Add(-time.Hour)
+	if corrected, _ := client.signer.authorization("https://web.push.apple.com"); corrected == header {
+		t.Error("a token from the future is still used")
+	} else {
+		header = corrected
+	}
 	now = now.Add(tokenReuse)
 	if renewed, _ := client.signer.authorization("https://web.push.apple.com"); renewed == header || len(client.signer.headers) != 1 {
 		t.Errorf("%d tokens are kept after their time", len(client.signer.headers))
@@ -181,6 +198,121 @@ func TestSendHidesTheEndpointInErrors(t *testing.T) {
 	wantNoEndpoint(t, fmt.Errorf("%+v %#v %v", to, to, []Subscription{to}))
 }
 
+// A net/http client quotes a Location that it cannot parse.
+func TestSendHidesWhatAnAnswerQuotes(t *testing.T) {
+	client, to := newClient(t, func(*http.Request) (*http.Response, error) {
+		return answer(http.StatusFound, http.Header{"Location": {testEndpoint + "%zz"}}, ""), nil
+	})
+	err := client.Send(t.Context(), to, Message{})
+	if _, rejected := errors.AsType[*RejectedError](err); !rejected {
+		t.Errorf("error = %v, want a refusal", err)
+	}
+	wantNoEndpoint(t, err)
+
+	client, to = newClient(t, func(*http.Request) (*http.Response, error) {
+		return nil, fmt.Errorf("malformed HTTP response %q", testEndpoint)
+	})
+	err = client.Send(t.Context(), to, Message{})
+	if err == nil {
+		t.Error("a malformed answer counts as success")
+	}
+	wantNoEndpoint(t, err)
+}
+
+// Only a request that was written completely may have arrived.
+func TestSendTellsWhetherAMessageMayHaveArrived(t *testing.T) {
+	for name, tt := range map[string]struct {
+		transport   transport
+		unconfirmed bool
+	}{
+		"no connection": {func(*http.Request) (*http.Response, error) { return nil, errors.New("refused") }, false},
+		"no answer":     {func(r *http.Request) (*http.Response, error) { sent(r); return nil, context.DeadlineExceeded }, true},
+		"overloaded":    {func(r *http.Request) (*http.Response, error) { sent(r); return answer(503, nil, ""), nil }, false},
+		"too many":      {func(r *http.Request) (*http.Response, error) { sent(r); return answer(429, nil, ""), nil }, false},
+		"failed to finish": {func(r *http.Request) (*http.Response, error) {
+			httptrace.ContextClientTrace(r.Context()).WroteRequest(httptrace.WroteRequestInfo{Err: io.ErrClosedPipe})
+			return nil, io.ErrClosedPipe
+		}, false},
+	} {
+		client, to := newClient(t, tt.transport)
+		if err := client.Send(t.Context(), to, Message{}); err == nil || errors.Is(err, ErrUnconfirmed) != tt.unconfirmed {
+			t.Errorf("%s: error = %v, want unconfirmed = %t", name, err, tt.unconfirmed)
+		}
+	}
+}
+
+// The same with the transport of net/http, over both versions of HTTP.
+func TestSendOverARealConnection(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		received := make(chan struct{})
+		silent := httptest.NewUnstartedServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			close(received)
+			<-r.Context().Done()
+		}))
+		silent.EnableHTTP2 = http2
+		silent.StartTLS()
+		t.Cleanup(silent.Close)
+		network := &http.Transport{
+			ForceAttemptHTTP2: http2,
+			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // The certificate is for another name.
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return new(net.Dialer).DialContext(ctx, "tcp", silent.Listener.Addr().String())
+			},
+		}
+		t.Cleanup(network.CloseIdleConnections)
+		client, to := newClient(t, network.RoundTrip)
+		ctx, cancel := context.WithCancel(t.Context())
+		go func() { <-received; cancel() }()
+		if err := client.Send(ctx, to, Message{Payload: []byte("hello")}); !errors.Is(err, ErrUnconfirmed) || !errors.Is(err, context.Canceled) {
+			t.Errorf("http2 = %t: error without an answer = %v, want ErrUnconfirmed", http2, err)
+		}
+		if err := client.Send(ctx, to, Message{}); err == nil || errors.Is(err, ErrUnconfirmed) {
+			t.Errorf("http2 = %t: error of a request that never left = %v", http2, err)
+		}
+	}
+}
+
+func TestNothingPrintsWhatIsSecret(t *testing.T) {
+	client, to := newClient(t, nil)
+	if _, err := client.signer.authorization("https://fcm.googleapis.com"); err != nil {
+		t.Fatal(err)
+	}
+	header := client.signer.headers["https://fcm.googleapis.com"]
+	var printed strings.Builder
+	for _, value := range []any{to, &to, []Subscription{to}, client, client.signer, *client.signer.key, client.signer.headers, header} {
+		fmt.Fprintf(&printed, "%v %+v %#v %s %x\n", value, value, value, value, value)
+		encoded, err := json.Marshal(value)
+		if err != nil && !strings.Contains(err.Error(), "unsupported type") {
+			t.Fatal(err)
+		}
+		printed.Write(encoded)
+		slog.New(slog.NewTextHandler(&printed, nil)).Info("text", "value", value)
+		slog.New(slog.NewJSONHandler(&printed, nil)).Info("json", "value", value)
+	}
+	point, shared := []byte(to.P256dh.Reveal()), []byte(to.Auth.Reveal())
+	for _, secret := range []string{
+		"device-secret", fmt.Sprintf("%x", "device-secret"), "vapid t=", fmt.Sprintf("%x", "vapid t="), "eyJ",
+		fmt.Sprintf("%v", point[:8])[1:20], fmt.Sprintf("%x", point), base64.StdEncoding.EncodeToString(point),
+		fmt.Sprintf("%v", shared)[1:20], fmt.Sprintf("%x", shared), base64.StdEncoding.EncodeToString(shared),
+	} {
+		if strings.Contains(printed.String(), secret) {
+			t.Errorf("%q was printed", secret)
+		}
+	}
+}
+
+// A server that was suspended must notice how much time really went by.
+func TestTokensAreAgedByTheWallClock(t *testing.T) {
+	client, _ := newClient(t, nil)
+	if _, err := client.signer.authorization("https://fcm.googleapis.com"); err != nil {
+		t.Fatal(err)
+	}
+	if signed := client.signer.headers["https://fcm.googleapis.com"].signed; signed != signed.Round(0) {
+		t.Errorf("signed = %v has a monotonic reading", signed)
+	}
+}
+
 func wantNoEndpoint(t *testing.T, err error) {
 	t.Helper()
 	for ; err != nil; err = errors.Unwrap(err) {
@@ -196,7 +328,7 @@ func TestSendChecksTheEndpointAgain(t *testing.T) {
 		t.Error("the endpoint was called")
 		return answer(http.StatusCreated, nil, ""), nil
 	})
-	key, err := ecdh.P256().NewPublicKey(to.P256dh)
+	key, err := ecdh.P256().NewPublicKey([]byte(to.P256dh.Reveal()))
 	if err != nil || len(key.Bytes()) != pointSize {
 		t.Fatal(err)
 	}

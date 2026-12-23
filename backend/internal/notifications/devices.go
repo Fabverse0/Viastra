@@ -178,7 +178,7 @@ func (p *Push) register(ctx context.Context, userID, sessionID pgtype.UUID, subs
 		}
 		row, err = q.SaveDevice(ctx, notificationsdb.SaveDeviceParams{
 			UserID: userID, SessionID: sessionID, Endpoint: endpoint,
-			P256dh: subscription.P256dh, AuthSecret: subscription.Auth, Browser: browser, Platform: platform,
+			P256dh: []byte(subscription.P256dh.Reveal()), AuthSecret: []byte(subscription.Auth.Reveal()), Browser: browser, Platform: platform,
 		})
 		return err
 	})
@@ -200,7 +200,9 @@ func (p *Push) remove(ctx context.Context, userID, id pgtype.UUID) error {
 }
 
 func subscriptionOf(row notificationsdb.PushSubscription) webpush.Subscription {
-	return webpush.Subscription{Endpoint: secret.New(row.Endpoint), P256dh: row.P256dh, Auth: row.AuthSecret}
+	return webpush.Subscription{
+		Endpoint: secret.New(row.Endpoint), P256dh: secret.New(string(row.P256dh)), Auth: secret.New(string(row.AuthSecret)),
+	}
 }
 
 // The order matters: most browsers also name the ones they descend from.
