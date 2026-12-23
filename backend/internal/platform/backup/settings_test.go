@@ -59,19 +59,51 @@ func TestLoadDefaultsWithoutDotenv(t *testing.T) {
 }
 
 func TestLoadRefusesBadSettings(t *testing.T) {
-	const short = "fifteen-chars!!"
+	const short, long = "fifteen-chars!!", "a-long-enough-secret"
+	good := "BACKUP_PASSPHRASE=" + testPassphrase + "\n"
 	for dotenv, want := range map[string]string{ //nolint:gosec // Made-up passphrases.
-		"":                           "BACKUP_PASSPHRASE is required",
-		"BACKUP_PASSPHRASE=":         "BACKUP_PASSPHRASE is required",
-		"BACKUP_PASSPHRASE=" + short: "at least 16 characters",
-		"BACKUP_PASSPHRASE=" + testPassphrase + "\nBACKUP_KEEP=0":    "BACKUP_KEEP",
-		"BACKUP_PASSPHRASE=" + testPassphrase + "\nBACKUP_KEEP=many": "BACKUP_KEEP",
+		"":                             "BACKUP_PASSPHRASE is required",
+		"BACKUP_PASSPHRASE=":           "BACKUP_PASSPHRASE is required",
+		"BACKUP_PASSPHRASE=" + short:   "at least 16 characters",
+		good + "BACKUP_KEEP=1":         "at least 2",
+		good + "BACKUP_KEEP=many":      "at least 2",
+		good + "BACKUP_KEEP=5 # a few": "BACKUP_KEEP in .env: remove the comment",
+		// Read as written, these would not be what the password manager holds.
+		"BACKUP_PASSPHRASE=" + long + " # note":     "remove the comment",
+		"BACKUP_PASSPHRASE=" + long + "\t# note":    "remove the comment",
+		"BACKUP_PASSPHRASE= # " + long:              "remove the comment",
+		"BACKUP_PASSPHRASE=\"" + long:               "close the quote",
+		"BACKUP_PASSPHRASE='" + long + "\"":         "close the quote",
+		"BACKUP_PASSPHRASE=\"" + long + "\" # note": "close the quote",
+		"BACKUP_PASSPHRASE=\"" + long + "\" \"x\"":  "close the quote",
+		"BACKUP_PASSPHRASE=\"":                      "close the quote",
 	} {
 		_, err := Load(project(t, dotenv), noEnv)
 		wantError(t, err, want)
-		if strings.Contains(err.Error(), short) {
+		if strings.Contains(err.Error(), short) || strings.Contains(err.Error(), long) {
 			t.Errorf("error shows the value: %v", err)
 		}
+	}
+}
+
+func TestLoadTakesAValueAsWritten(t *testing.T) {
+	for written, want := range map[string]string{
+		"no-space#is-no-comment":     "no-space#is-no-comment",
+		"'quoted # is no comment'":   "quoted # is no comment",
+		"  spaces around are cut  ":  "spaces around are cut",
+		`"it's one quote of a kind"`: "it's one quote of a kind",
+	} {
+		s, err := Load(project(t, "BACKUP_PASSPHRASE="+written+"\n"), noEnv)
+		if err != nil || s.Passphrase != want {
+			t.Errorf("%s: passphrase = %q, %v, want %q", written, s.Passphrase, err, want)
+		}
+	}
+	// A line that the environment overrides does not matter.
+	_, err := Load(project(t, "BACKUP_PASSPHRASE=\"never closed\n"), func(key string) string {
+		return map[string]string{"BACKUP_PASSPHRASE": testPassphrase}[key]
+	})
+	if err != nil {
+		t.Errorf("load: %v", err)
 	}
 }
 
@@ -92,22 +124,16 @@ func TestDatabaseMustBeTheComposeOne(t *testing.T) {
 			t.Errorf("error shows the password: %v", err)
 		}
 	}
+	for _, key := range []string{"host", "hostaddr", "port", "dbname", "database", "user", "service"} {
+		url := "postgres://viastra:" + password + "@127.0.0.1:5434/viastra?sslmode=disable&" + key + "=other"
+		_, err := Settings{databaseURL: url, postgresPort: "5434"}.Database()
+		wantError(t, err, "must not set "+key)
+	}
 	for _, host := range []string{"localhost", "127.0.0.1", "[::1]"} {
 		s := Settings{databaseURL: "postgresql://u@" + host + ":5434/viastra_2", postgresPort: "5434"}
 		if database, err := s.Database(); err != nil || database != "viastra_2" {
 			t.Errorf("%s: database = %q, %v", host, database, err)
 		}
-	}
-}
-
-func TestRedactHidesBothSecrets(t *testing.T) {
-	s := Settings{Passphrase: testPassphrase, databaseURL: "postgres://viastra:hunter2pass@localhost:5434/viastra"} //nolint:gosec // Made up.
-	got := s.Redact("line 3: " + testPassphrase + " and hunter2pass")
-	if want := "line 3: [hidden] and [hidden]"; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-	if got := (Settings{}).Redact("unchanged"); got != "unchanged" {
-		t.Errorf("got %q", got)
 	}
 }
 

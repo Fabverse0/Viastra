@@ -87,10 +87,7 @@ func run(ctx context.Context, args []string, out io.Writer, postgres func(projec
 				"README.md explains how to switch.\n", args[1])
 		}
 	}
-	if err != nil {
-		return errors.New(settings.Redact(err.Error()))
-	}
-	return nil
+	return err
 }
 
 func create(ctx context.Context, b backup.Backup, settings backup.Settings, out io.Writer) error {

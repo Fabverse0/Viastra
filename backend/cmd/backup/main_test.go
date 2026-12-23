@@ -77,22 +77,6 @@ func TestCreateThenCheckTheNewest(t *testing.T) {
 	}
 }
 
-func TestErrorsHideSecrets(t *testing.T) {
-	dir := project(t)
-	// As docker compose does when it cannot read a line of .env.
-	talkative := func(context.Context, io.Reader, io.Writer, string, ...string) error {
-		return errors.New("bad line: " + passphrase + " " + password)
-	}
-	var out bytes.Buffer
-	err := run(t.Context(), []string{"-project", dir, "create"}, &out, fake(talkative))
-	if err == nil || !strings.Contains(err.Error(), "bad line: [hidden] [hidden]") {
-		t.Fatalf("error = %v", err)
-	}
-	if out.Len() != 0 {
-		t.Errorf("unexpected output: %s", out.String())
-	}
-}
-
 func TestWrongUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{},

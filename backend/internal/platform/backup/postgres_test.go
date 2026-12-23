@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -313,6 +314,23 @@ func TestComposeSaysWhenPostgresIsNotRunning(t *testing.T) {
 	wantError(t, err, "not running")
 	if errors.Unwrap(err) != nil {
 		t.Errorf("unexpected cause: %v", err)
+	}
+}
+
+func TestComposeNeverRepeatsDotenv(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker is not installed")
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, composeFile),
+		"name: backup-test-"+strings.ToLower(rand.Text())+"\nservices:\n  postgres:\n    image: postgres:19.0-alpine3.25\n")
+	// Compose quotes such a line in its complaint.
+	writeFile(t, filepath.Join(dir, ".env"), "GOOGLE_CLIENT_SECRET='GOCSPX-made-up\n")
+
+	err := Compose(dir)(t.Context(), nil, io.Discard, "pg_dump")
+	wantError(t, err, "could not look up")
+	if strings.Contains(err.Error(), "GOCSPX") {
+		t.Errorf("error shows a line of .env: %v", err)
 	}
 }
 

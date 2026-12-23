@@ -32,7 +32,9 @@ func Compose(dir string) Postgres {
 		err := runCommand(ctx, nil, &id, "docker compose", "docker",
 			"compose", "--file", filepath.Join(dir, composeFile), "ps", "--quiet", "postgres")
 		if err != nil {
-			return err
+			// Compose's own message can quote a line of .env, secrets included.
+			return errors.New("docker compose could not look up the postgres container. " +
+				"Is Docker running? `docker compose ps` in the project folder shows why")
 		}
 		container := strings.TrimSpace(id.String())
 		if container == "" {
