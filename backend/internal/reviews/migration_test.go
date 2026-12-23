@@ -62,6 +62,10 @@ func TestYearlyReviewMigrationDownKeepsReviews(t *testing.T) {
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23514" {
 		t.Fatalf("down migration with a yearly review: error = %v, want a check violation", err)
 	}
+	// The migrations above the failed one did go down, and a review needs their tables.
+	if _, err := provider.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if got := a.detail(t, http.MethodGet, year2026, ""); got.Content != "Keep me" {
 		t.Fatalf("review after the failed down migration = %+v", got.Review)
 	}

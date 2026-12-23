@@ -19,6 +19,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
@@ -58,7 +59,8 @@ func newTestApp(t *testing.T) *testApp {
 	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	now := func() time.Time { return a.now }
 	service := NewService(pool, now, areaService, goalService, timeline.NewService(pool), dailylog.NewService(pool, now),
-		tasks.NewService(pool, areaService, now), achievements.NewService(pool, areaService, now))
+		tasks.NewService(pool, areaService, now), achievements.NewService(pool, areaService, now),
+		manifesting.NewService(pool, areaService, now))
 	NewHandler(service, logger).Register(router, authHandler.RequireUser)
 	a.token, a.user = a.signIn(t, "owner")
 	return a

@@ -32,9 +32,11 @@ func TestPrefixLastOfPhrase(t *testing.T) {
 func TestSnippet(t *testing.T) {
 	long := strings.Repeat("kata ", 100)
 	for name, tt := range map[string]struct{ headline, want string }{
-		"empty":            {"", ""},
-		"one line":         {" satu\n\n\tdua  \x02tiga\x07 ", "satu dua tiga"},
-		"less than":        {"a \x03 b \x03i>\x02c", "a < b <i>c"},
+		"empty":     {"", ""},
+		"one line":  {" satu\n\n\tdua  \x02tiga\x07 ", "satu dua tiga"},
+		"less than": {"a \x03 b \x03i>\x02c", "a < b <i>c"},
+		// What separates the words around a label leaves no trace.
+		"separators":       {"satu \x04 dua\x04tiga \x04\x02empat\x04", "satu duatiga empat"},
 		"no match":         {long, strings.TrimSpace(long[:200])},
 		"match at the end": {strings.Repeat("é", 300) + " \x02akhir", strings.Repeat("é", 194) + " akhir"},
 		"match in between": {strings.Repeat("a", 300) + "\x02b" + strings.Repeat("c", 300), strings.Repeat("a", 50) + "b" + strings.Repeat("c", 149)},

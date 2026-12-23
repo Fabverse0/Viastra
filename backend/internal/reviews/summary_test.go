@@ -2,9 +2,12 @@ package reviews
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 )
 
 func TestReviewSummaryAreasAndMood(t *testing.T) {
@@ -133,6 +136,67 @@ func TestReviewSummaryAchievements(t *testing.T) {
 		SELECT $1, 'manual', 'Many', '2026-12-16' FROM generate_series(1, 25)`, a.user)
 	got = a.detail(t, http.MethodGet, path, "").Summary.Achievements
 	if got.Count != 27 || len(got.Items) != 20 || got.Items[0].Title != "Last day" {
+		t.Fatalf("count = %d with %d items, first = %+v", got.Count, len(got.Items), got.Items[0])
+	}
+}
+
+func wishTitles(wishes []manifesting.FulfilledWish) []string {
+	titles := make([]string, 0, len(wishes))
+	for _, wish := range wishes {
+		titles = append(titles, wish.Title+" "+wish.Date)
+	}
+	return titles
+}
+
+func TestReviewSummaryFulfilledWishes(t *testing.T) {
+	a := newTestApp(t)
+	_, other := a.signIn(t, "other")
+	add := func(user pgtype.UUID, title, fulfilledAt string, archived bool) {
+		t.Helper()
+		a.exec(t, `INSERT INTO wishlist_items (user_id, title, fulfilled_at, archived_at)
+			VALUES ($1, $2, NULLIF($3::text, '')::timestamptz, CASE WHEN $4 THEN now() END)`,
+			user, title, fulfilledAt, archived)
+	}
+	// The week of 14 December starts at 03.00 in Jakarta, which is 20:00 UTC the day before.
+	add(a.user, "Too early", "2026-12-13T19:59:59Z", false)
+	add(a.user, "At start", "2026-12-13T20:00:00Z", false)
+	add(a.user, "Before three", "2026-12-17T19:59:59Z", false)
+	add(a.user, "Last moment", "2026-12-20T19:59:59Z", false)
+	add(a.user, "Next period", "2026-12-20T20:00:00Z", false)
+	add(a.user, "Open", "", false)
+	add(a.user, "Archived", "2026-12-15T05:00:00Z", true)
+	add(other, "Other user", "2026-12-15T05:00:00Z", false)
+
+	path := reviewsPath + "/weekly/2026-12-14"
+	check := func(when string, want ...string) {
+		t.Helper()
+		got := a.detail(t, http.MethodGet, path, "").Summary.FulfilledWishes
+		if got.Count != int64(len(want)) || !slices.Equal(wishTitles(got.Items), want) {
+			t.Fatalf("%s: %d fulfilled wishes %v, want %v", when, got.Count, wishTitles(got.Items), want)
+		}
+		for _, item := range got.Items {
+			if !item.ID.Valid {
+				t.Fatalf("%s: wish without an ID: %+v", when, item)
+			}
+		}
+	}
+	check("Jakarta", "Last moment 2026-12-20", "Before three 2026-12-17", "At start 2026-12-14")
+
+	// The days move with the time zone. New York starts them at 08:00 UTC.
+	a.exec(t, "UPDATE users SET time_zone = 'America/New_York' WHERE id = $1", a.user)
+	check("New York", "Next period 2026-12-20", "Last moment 2026-12-20", "Before three 2026-12-17")
+	a.exec(t, "UPDATE users SET time_zone = 'Asia/Jakarta' WHERE id = $1", a.user)
+
+	a.exec(t, "UPDATE wishlist_items SET fulfilled_at = NULL WHERE title = 'Before three'")
+	check("after undoing", "Last moment 2026-12-20", "At start 2026-12-14")
+	a.exec(t, "UPDATE wishlist_items SET archived_at = now() WHERE title = 'Last moment'")
+	check("after archiving", "At start 2026-12-14")
+
+	a.exec(t, `INSERT INTO wishlist_items (user_id, title, fulfilled_at)
+		SELECT $1, 'Many', '2026-12-16T05:00:00Z' FROM generate_series(1, 25)`, a.user)
+	a.exec(t, "UPDATE wishlist_items SET archived_at = NULL WHERE title = 'Last moment'")
+	got := a.detail(t, http.MethodGet, path, "").Summary.FulfilledWishes
+	if got.Count != 27 || len(got.Items) != 20 || got.Items[0].Title != "Last moment" {
 		t.Fatalf("count = %d with %d items, first = %+v", got.Count, len(got.Items), got.Items[0])
 	}
 }

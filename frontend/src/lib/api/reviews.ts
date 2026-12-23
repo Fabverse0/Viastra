@@ -42,6 +42,8 @@ export type ReviewSummary = {
 	consistency: ConsistencySummary;
 	/** Counts all of them, but lists at most 20, the latest first. */
 	achievements: { count: number; items: { id: string; title: string; date: string }[] };
+	/** Wishes fulfilled in the period, listed like achievements. */
+	fulfilledWishes: { count: number; items: { id: string; title: string; date: string }[] };
 	/** Only on yearly reviews. */
 	year?: ReviewYearSummary;
 };
@@ -69,6 +71,7 @@ export type ReviewMonthSummary = {
 	mood: ReviewSummary['mood'];
 	tasksCompleted: number;
 	achievementCount: number;
+	fulfilledWishCount: number;
 	consistency: ConsistencySummary;
 };
 

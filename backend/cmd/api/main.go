@@ -115,7 +115,7 @@ func run() error {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
-	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService, achievementService)
+	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService, achievementService, manifestingService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
 	searchService := search.NewService(pool, map[string]search.Source{
 		search.TypeNote:         noteService.Search,

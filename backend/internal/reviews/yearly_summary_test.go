@@ -115,6 +115,11 @@ func TestYearlySummaryMonths(t *testing.T) {
 		       ($1, 'manual', 'Archived', '2027-01-02', now()), ($2, 'manual', 'Other', '2027-01-02', NULL)`, a.user, other)
 	a.exec(t, `INSERT INTO tasks (user_id, title, recurrence_rule, recurrence_start) VALUES
 		($1, 'Daily', 'FREQ=DAILY', '2027-01-30'), ($2, 'Other', 'FREQ=DAILY', '2027-01-01')`, a.user, other)
+	a.exec(t, `INSERT INTO wishlist_items (user_id, title, fulfilled_at, archived_at)
+		VALUES ($1, 'Old year', '2026-12-31T19:59:59Z', NULL), ($1, 'January', '2026-12-31T20:00:00Z', NULL),
+		       ($1, 'Late January', '2027-01-31T19:59:59Z', NULL), ($1, 'February', '2027-01-31T20:00:00Z', NULL),
+		       ($1, 'March', '2027-03-01T05:00:00Z', NULL), ($1, 'Open', NULL, NULL),
+		       ($1, 'Archived', '2027-02-10T05:00:00Z', now()), ($2, 'Other', '2027-02-10T05:00:00Z', NULL)`, a.user, other)
 	a.exec(t, `INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status, completed_at)
 		SELECT user_id, id, '2027-01-31', 'done', now() FROM tasks WHERE title = 'Daily'`)
 
@@ -124,13 +129,13 @@ func TestYearlySummaryMonths(t *testing.T) {
 		t.Fatalf("months = %+v", months)
 	}
 	for i, want := range []struct {
-		tasks, achievements, days int64
-		mood                      float64
-		done, scheduled           int
+		tasks, achievements, wishes, days int64
+		mood                              float64
+		done, scheduled                   int
 	}{
-		{2, 1, 2, 4.5, 1, 2},
-		{1, 2, 0, 0, 0, 28},
-		{0, 0, 1, 2, 0, 9}, // Today is not missed yet.
+		{2, 1, 2, 2, 4.5, 1, 2},
+		{1, 2, 1, 0, 0, 0, 28},
+		{0, 0, 1, 1, 2, 0, 9}, // Today is not missed yet.
 	} {
 		got := months[i]
 		mood := 0.0
@@ -138,15 +143,16 @@ func TestYearlySummaryMonths(t *testing.T) {
 			mood = *got.Mood.Average
 		}
 		if got.TasksCompleted != want.tasks || got.AchievementCount != want.achievements ||
-			got.Mood.DaysRecorded != want.days || mood != want.mood ||
+			got.FulfilledWishCount != want.wishes || got.Mood.DaysRecorded != want.days || mood != want.mood ||
 			got.Consistency.Done != want.done || got.Consistency.Scheduled != want.scheduled {
 			t.Errorf("month %d = %+v, mood %v, want %+v", i+1, got, mood, want)
 		}
 	}
-	if summary.Activity.TasksCompleted != 3 || summary.Achievements.Count != 3 || summary.Mood.DaysRecorded != 3 ||
+	if summary.Activity.TasksCompleted != 3 || summary.Achievements.Count != 3 ||
+		summary.FulfilledWishes.Count != 4 || summary.Mood.DaysRecorded != 3 ||
 		summary.Consistency.Done != 1 || summary.Consistency.Scheduled != 39 {
-		t.Fatalf("totals: activity %+v, achievements %d, mood %+v, consistency %+v",
-			summary.Activity, summary.Achievements.Count, summary.Mood, summary.Consistency)
+		t.Fatalf("totals: activity %+v, achievements %d, wishes %d, mood %+v, consistency %+v",
+			summary.Activity, summary.Achievements.Count, summary.FulfilledWishes.Count, summary.Mood, summary.Consistency)
 	}
 }
 
@@ -176,6 +182,17 @@ func TestYearlyMonthsMatchMonthlyReviews(t *testing.T) {
 				event("goal", "goal.completed", time.Date(2027, month, 15, 12, 0, 0, 0, loc))
 				event("note", "note.created", time.Date(2027, month, 15, 12, 0, 0, 0, loc))
 			}
+			// One wish at the first moment of each month and one at its last second.
+			wish := func(at time.Time) {
+				t.Helper()
+				a.exec(t, "INSERT INTO wishlist_items (user_id, title, fulfilled_at) VALUES ($1, 'Wish', $2)", a.user, at)
+			}
+			for month := time.January; month <= time.December; month++ {
+				wish(time.Date(2027, month, 1, 3, 0, 0, 0, loc))
+				wish(time.Date(2027, month+1, 1, 2, 59, 59, 0, loc))
+			}
+			wish(time.Date(2027, 1, 1, 2, 59, 59, 0, loc))
+			wish(time.Date(2028, 1, 1, 3, 0, 0, 0, loc))
 			event("task", "task.completed", time.Date(2027, 1, 1, 2, 59, 59, 0, loc))
 			event("task", "task.completed", time.Date(2028, 1, 1, 3, 0, 0, 0, loc))
 			a.exec(t, `INSERT INTO daily_logs (user_id, log_date, mood)
@@ -212,9 +229,10 @@ func TestYearlyMonthsMatchMonthlyReviews(t *testing.T) {
 				monthly := a.detail(t, http.MethodGet, reviewsPath+"/monthly/"+start, "").Summary
 				want := MonthSummary{
 					PeriodStart: start, Mood: monthly.Mood, TasksCompleted: monthly.Activity.TasksCompleted,
-					AchievementCount: monthly.Achievements.Count, Consistency: monthly.Consistency,
+					AchievementCount: monthly.Achievements.Count, FulfilledWishCount: monthly.FulfilledWishes.Count,
+					Consistency: monthly.Consistency,
 				}
-				if got.TasksCompleted != 3 || !reflect.DeepEqual(got, want) {
+				if got.TasksCompleted != 3 || got.FulfilledWishCount != 2 || !reflect.DeepEqual(got, want) {
 					t.Errorf("month %s = %+v, monthly review shows %+v", start, got, want)
 				}
 			}
@@ -245,6 +263,9 @@ func TestYearlySummaryEmptyAccountAndShorterPeriods(t *testing.T) {
 			t.Fatalf("empty goals = %+v", list)
 		}
 	}
+	if wishes := got.Summary.FulfilledWishes; wishes.Items == nil || len(wishes.Items) != 0 || wishes.Count != 0 {
+		t.Fatalf("empty wishes = %+v", wishes)
+	}
 	if len(year.Months) != 12 || year.Months[0].Mood.Average != nil ||
 		year.Months[0].Consistency != (tasks.ConsistencySummary{}) {
 		t.Fatalf("empty months = %+v", year.Months)
@@ -254,7 +275,7 @@ func TestYearlySummaryEmptyAccountAndShorterPeriods(t *testing.T) {
 		if err := json.Unmarshal(a.request(t, a.token, http.MethodGet, path, "").Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if _, found := body.Summary["year"]; found || len(body.Summary) != 5 {
+		if _, found := body.Summary["year"]; found || len(body.Summary) != 6 {
 			t.Fatalf("%s summary has other fields: %v", path, body.Summary)
 		}
 	}
