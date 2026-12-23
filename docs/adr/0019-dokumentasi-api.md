@@ -23,7 +23,7 @@ API-nya sudah punya puluhan operasi, dan satu-satunya penjelasannya adalah kode 
 ## Menambah endpoint
 
 1. Daftarkan route-nya seperti biasa. `go test ./cmd/api -run TestDocsListEveryRoute` gagal dan menyebut route yang belum tercatat.
-2. Tulis operasinya di `docs/api/openapi.yaml` di bawah `paths`. Contoh terdekat biasanya endpoint lain di modul yang sama. Pakai ulang `components`, dan tutup setiap objek baru.
+2. Tulis operasinya di `docs/api/openapi.yaml` di bawah `paths`. Contoh terdekat biasanya endpoint lain di modul yang sama. Pakai ulang `components`, dan tutup setiap objek baru. Operasi yang mengubah data pengguna juga merujuk parameter `ClientId` (ADR 0018); test menyebutnya kalau lupa.
 3. Kirim permintaannya di `openapi_contract_test.go`: `p.ok` untuk yang berhasil dan `p.refused` untuk setiap kode error. Error umum (belum login, situs lain, query atau JSON rusak, ID yang bukan ID, database mati) sudah dikirim otomatis ke semua operasi.
 4. Jalankan `go test ./cmd/api -run TestDocs` dengan `TEST_DATABASE_URL`. Pesannya menyebut apa yang belum cocok.
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -34,6 +36,7 @@ const (
 	docsFile    = "../../../docs/api/openapi.yaml"
 	docsSchemas = "#/components/schemas/"
 	docsCookie  = "viastra_session="
+	docsClient  = "X-Client-Id"
 )
 
 var docsJobsToken = strings.Repeat("a", 32)
@@ -62,7 +65,7 @@ func docsLoad(t *testing.T) *openapi3.T {
 }
 
 // docsRouter has every setting, because a route may exist only with one of them.
-func docsRouter(t *testing.T, pool *pgxpool.Pool) chi.Router {
+func docsRouter(stopping context.Context, t *testing.T, pool *pgxpool.Pool) chi.Router {
 	t.Helper()
 	cfg := config.Config{
 		Env: "development", LogLevel: slog.LevelError, HTTPAddr: "unused", DatabaseURL: "unused",
@@ -74,7 +77,7 @@ func docsRouter(t *testing.T, pool *pgxpool.Pool) chi.Router {
 			t.Errorf("give config.Config.%s a value in docsRouter: a route that needs it would be missed", field.Name)
 		}
 	}
-	router, err := newRouter(t.Context(), cfg, slog.New(slog.DiscardHandler), pool)
+	router, err := newRouter(stopping, cfg, slog.New(slog.DiscardHandler), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +125,10 @@ func TestDocsFileIsValid(t *testing.T) {
 			t.Errorf("%s needs a summary and an operationId of its own (%q, also %q)", name, operation.OperationID, other)
 		}
 		ids[operation.OperationID] = name
+		signedInWrite := !strings.HasPrefix(name, "GET ") && operation.Security == nil
+		if named := operation.Parameters.GetByInAndName("header", docsClient) != nil; named != signedInWrite {
+			t.Errorf("%s has the parameter ClientId: %v, want %v, because only the writes of a signed-in user are announced", name, named, signedInWrite)
+		}
 	}
 }
 
@@ -129,7 +136,7 @@ func TestDocsListEveryRoute(t *testing.T) {
 	pool := docsUnusedPool(t)
 	operations := docsOperations(docsLoad(t))
 	routes := make(map[string]bool)
-	err := chi.Walk(docsRouter(t, pool), func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+	err := chi.Walk(docsRouter(t.Context(), t, pool), func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		routes[method+" "+path] = true
 		return nil
 	})
@@ -272,7 +279,7 @@ func docsExpect(t *testing.T, doc *openapi3.T) docsCoverage {
 	c := docsCoverage{documented: make(map[string]bool), seen: make(map[string]bool)}
 	for name, operation := range docsOperations(doc) {
 		for _, parameter := range operation.Parameters {
-			c.documented[docsNote(name, "?"+parameter.Value.Name)] = true
+			c.documented[docsNote(name, parameter.Value.In, parameter.Value.Name)] = true
 		}
 		if operation.RequestBody != nil {
 			if media := operation.RequestBody.Value.Content["application/json"]; media.Schema != nil {
@@ -338,7 +345,18 @@ type docsCall struct {
 	session            string
 	header             http.Header
 	upload             io.Reader // Replaces body with a file.
+	stream             bool      // Leaves after the first event.
 }
+
+// A docsListener reads a stream and calls heard for every event.
+type docsListener struct {
+	*httptest.ResponseRecorder
+	heard func()
+}
+
+func (l docsListener) Flush() { l.ResponseRecorder.Flush(); l.heard() }
+
+func (docsListener) SetWriteDeadline(time.Time) error { return nil }
 
 func (a *docsApp) send(t *testing.T, call docsCall) *httptest.ResponseRecorder {
 	t.Helper()
@@ -350,10 +368,21 @@ func (a *docsApp) send(t *testing.T, call docsCall) *httptest.ResponseRecorder {
 		maps.Copy(r.Header, call.header)
 		if call.session != "" {
 			r.Header.Set("Cookie", docsCookie+call.session)
+			if call.method != http.MethodGet {
+				r.Header.Set(docsClient, "0123456789abcdef")
+			}
 		}
 		return r
 	}
 	recorder := httptest.NewRecorder()
+	if call.stream {
+		r := newRequest(nil)
+		ctx, leave := context.WithCancel(r.Context())
+		defer leave()
+		a.router.ServeHTTP(docsListener{recorder, leave}, r.WithContext(ctx))
+		a.check(t, call, r, recorder)
+		return recorder
+	}
 	if call.upload != nil {
 		a.router.ServeHTTP(recorder, newRequest(call.upload))
 		// The file documents no schema for an upload, only that there must be one.
@@ -396,8 +425,11 @@ func (a *docsApp) check(t *testing.T, call docsCall, r *http.Request, got *httpt
 		if err := openapi3filter.ValidateRequest(t.Context(), input); err != nil {
 			t.Errorf("the server accepted %s %s with %q, but docs/api/openapi.yaml does not allow it: %v", r.Method, call.path, call.body, err)
 		}
+		if r.Header.Get(docsClient) != "" {
+			a.coverage.seen[docsNote(name, "header", docsClient)] = true
+		}
 		for key := range r.URL.Query() {
-			a.coverage.seen[docsNote(name, "?"+key)] = true
+			a.coverage.seen[docsNote(name, "query", key)] = true
 			if operation.Parameters.GetByInAndName("query", key) == nil {
 				t.Errorf("docs/api/openapi.yaml: %s has no query parameter %q", name, key)
 			}

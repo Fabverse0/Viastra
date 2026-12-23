@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,9 +13,11 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/integrations"
@@ -79,7 +82,7 @@ func (p docsPerson) pages(t *testing.T, path string) {
 func TestDocsMatchTheServer(t *testing.T) {
 	pool := dbtest.New(t)
 	doc := docsLoad(t)
-	app := &docsApp{router: docsRouter(t, pool), doc: doc, coverage: docsExpect(t, doc)}
+	app := &docsApp{router: docsRouter(t.Context(), t, pool), doc: doc, coverage: docsExpect(t, doc)}
 	session, userID := docsSignIn(t, pool, docsEmails[0])
 	p := docsPerson{app, session}
 
@@ -91,11 +94,13 @@ func TestDocsMatchTheServer(t *testing.T) {
 		}
 	}
 
+	openapi3filter.RegisterBodyDecoder("text/event-stream", openapi3filter.PlainBodyDecoder)
 	days := docsToday(t, time.Now())
 	docsAccount(t, p, days)
 	docsPlanning(t, p, days)
 	docsWriting(t, p, days)
 	docsLookingBack(t, p, days)
+	docsListening(t, p, pool)
 	docsMoveData(t, p, pool)
 	docsCommonErrors(t, p, days)
 	docsLeave(t, p)
@@ -669,6 +674,40 @@ func docsLookingBack(t *testing.T, p docsPerson, days docsDays) {
 	p.refused(t, 422, "invalid_cursor", "GET", "/api/timeline?cursor=x", "")
 }
 
+// docsListening covers the event stream.
+func docsListening(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
+	const events = "/api/events"
+	listen := docsCall{method: "GET", path: events + "?client=a-page_with-an-ID", session: p.session, stream: true}
+	if got := p.send(t, listen); got.Code != 200 || got.Body.String() != "event: changed\ndata: {}\n\n" {
+		t.Errorf("GET %s = %d %q, want one event", events, got.Code, got.Body)
+	}
+	p.refused(t, 400, "invalid_client_id", "GET", events+"?client=short", "")
+	foreign := docsCall{method: "GET", path: events, session: p.session, header: http.Header{"Sec-Fetch-Site": {"cross-site"}}}
+	docsWantError(t, events+" from another site", p.send(t, foreign), 403, "cross_site_request")
+
+	ctx, leave := context.WithCancel(t.Context())
+	var pages sync.WaitGroup
+	for range 10 {
+		answered := make(chan struct{})
+		once := sync.OnceFunc(func() { close(answered) })
+		pages.Go(func() {
+			defer once()
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, events, nil)
+			r.Header.Set("Cookie", docsCookie+p.session)
+			p.router.ServeHTTP(docsListener{httptest.NewRecorder(), once}, r)
+		})
+		<-answered
+	}
+	p.refused(t, 429, "too_many_streams", "GET", events, "")
+	leave()
+	pages.Wait()
+
+	stopping, stop := context.WithCancel(t.Context())
+	stop()
+	stopped := docsPerson{&docsApp{router: docsRouter(stopping, t, pool), doc: p.doc, coverage: p.coverage}, p.session}
+	stopped.refused(t, 503, "live_unavailable", "GET", events, "")
+}
+
 // docsMoveData covers the export and the import.
 func docsMoveData(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	exported := p.send(t, docsCall{method: "GET", path: "/api/export", session: p.session})
@@ -780,7 +819,7 @@ func (docsBrokenUpload) Read([]byte) (int, error) { return 0, errors.New("connec
 func docsCommonErrors(t *testing.T, p docsPerson, days docsDays) {
 	closed := docsUnusedPool(t)
 	closed.Close()
-	offline := &docsApp{router: docsRouter(t, closed), doc: p.doc, coverage: p.coverage}
+	offline := &docsApp{router: docsRouter(t.Context(), t, closed), doc: p.doc, coverage: p.coverage}
 	exists := func(parameter string) string {
 		return map[string]string{"date": days.at(0), "kind": "weekly", "type": "note", "provider": "one"}[parameter]
 	}

@@ -41,7 +41,8 @@ info:
     ## Requests from other sites
     A request that is not `GET`, `HEAD` or `OPTIONS` is refused with 403 when the browser says
     that it comes from another origin (`Sec-Fetch-Site` or `Origin`). Clients that send neither
-    header, such as curl, are let through.
+    header, such as curl, are let through. `GET /api/export` and `GET /api/events` are refused in
+    the same way, but with the JSON error `cross_site_request`.
 
     ## Request bodies
     A body is one JSON object of at most 64 KiB, unless the operation states another limit.
@@ -66,6 +67,11 @@ info:
     The user's day starts at **03:00 in their own time zone**. Anything before that belongs to
     the day before. This decides what "today" means everywhere, including which dates are in
     the future.
+
+    ## Live updates
+    A page that stays open can listen to `GET /api/events` to hear that data may have changed on
+    another device. Every write by a signed-in user that succeeds is announced there, except the
+    preview of an import. With `X-Client-Id`, the page that sends the write is not told about it.
 
     ## Archiving
     Nothing is deleted. `{"archived": true}` in a `PATCH` hides an item from lists, and
@@ -107,6 +113,8 @@ tags:
     description: Achievements, added by hand or from completed goals and milestones.
   - name: Manifesting
     description: Affirmations, the vision board and the wishlist.
+  - name: Live updates
+    description: Hearing about changes made on other devices.
   - name: Search and links
     description: Finding items and how they refer to each other.
   - name: Settings
@@ -241,6 +249,8 @@ paths:
       tags: [Account]
       operationId: signOutEverywhere
       summary: Sign out in every browser
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       responses:
         "204":
           description: All sessions of the user have ended.
@@ -265,6 +275,8 @@ paths:
       tags: [Account]
       operationId: patchCurrentUser
       summary: Change the time zone or language
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -323,6 +335,8 @@ paths:
       tags: [Areas]
       operationId: createArea
       summary: Create an area
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -363,6 +377,8 @@ paths:
       operationId: reorderAreas
       summary: Change the order of the areas
       description: Takes the IDs of all areas that are not archived.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -386,6 +402,8 @@ paths:
       operationId: patchArea
       summary: Change or archive an area
       description: An area with active or paused goals cannot be archived.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -458,6 +476,8 @@ paths:
       operationId: createGoal
       summary: Create a goal
       description: The new goal is active. `404` means that the area does not exist.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -519,6 +539,8 @@ paths:
         Missing areas are created. A goal is skipped when its area already has one with the same
         title, ignoring case, that starts in the year of `period`, even if that one is archived. So
         the same document can be imported again. The body may be 1.2 MiB, and the document 200 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -595,6 +617,8 @@ paths:
       description: |
         Completing a goal adds an achievement. `409` applies to moving, reopening and restoring a goal,
         because its area must be active then. `404` can also mean the new area.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -685,6 +709,8 @@ paths:
       description: |
         Only for an active or paused goal of type `target` that is not archived. Otherwise it
         answers `409 goal_not_loggable`. The date is today when it is left out.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -732,6 +758,8 @@ paths:
       tags: [Goals]
       operationId: patchGoalEntry
       summary: Change or archive a progress entry
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -771,6 +799,8 @@ paths:
       tags: [Goals]
       operationId: createMilestone
       summary: Add a milestone
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -807,6 +837,8 @@ paths:
       operationId: reorderMilestones
       summary: Change the order of the milestones
       description: Takes the IDs of all milestones of the goal that are not archived.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -831,6 +863,8 @@ paths:
       operationId: patchMilestone
       summary: Change, complete or archive a milestone
       description: Completing a milestone marked to celebrate adds an achievement.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -911,6 +945,8 @@ paths:
       description: |
         The body may be 1 MiB. `404` can mean the area or milestone. `invalid_task_link` means that both
         were given, and `invalid_recurrence` that the rule does not go with the other fields.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1020,6 +1056,8 @@ paths:
         A task that does not recur yet needs `recurrenceStart` together with its rule. When the rule
         of a recurring task changes after it has started, the new rule starts today, unless
         `recurrenceStart` is sent too. `"recurrenceRule": null` also clears `recurrenceStart`.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1074,6 +1112,8 @@ paths:
       description: |
         The date must follow from the rule of the task, or have been changed before. A future
         occurrence can be skipped but not done.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1118,6 +1158,8 @@ paths:
       description: |
         Replaces the whole list. Only for today and tomorrow. `404` means that the date is not one or
         that a task does not exist.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1190,6 +1232,8 @@ paths:
       operationId: createInboxItem
       summary: Save a thought
       description: The body may be 256 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1224,6 +1268,8 @@ paths:
       operationId: patchInboxItem
       summary: Change or archive an inbox item
       description: The content cannot change after the item was processed. The body may be 256 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1268,6 +1314,8 @@ paths:
       description: |
         Creates the task, note, achievement or wish and marks the item as processed, both or neither.
         `resultId` is the ID of what was created. The body may be 256 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1375,6 +1423,8 @@ paths:
       tags: [Daily logs]
       operationId: patchDailyLog
       summary: Write the log of a day
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1462,6 +1512,8 @@ paths:
       operationId: createNote
       summary: Create a note
       description: The body may be 1 MiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1509,6 +1561,8 @@ paths:
       operationId: patchNote
       summary: Change or archive a note
       description: The body may be 1 MiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1663,6 +1717,8 @@ paths:
       operationId: patchReview
       summary: Write a review
       description: The body may be 1 MiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1784,6 +1840,8 @@ paths:
       description: |
         The date is today when it is left out. `404` means that the area does not exist. The body may be
         128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1851,6 +1909,8 @@ paths:
       summary: Change or archive an achievement
       description: |
         `404` can also mean the new area. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -1930,6 +1990,8 @@ paths:
       operationId: createAffirmation
       summary: Create an affirmation
       description: The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2000,6 +2062,8 @@ paths:
       operationId: patchAffirmation
       summary: Change or archive an affirmation
       description: The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2065,6 +2129,8 @@ paths:
       summary: Add to the vision board
       description: |
         `404` means that the area does not exist. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2111,6 +2177,8 @@ paths:
       operationId: reorderVisionItems
       summary: Change the order of the vision board
       description: Takes the IDs of all items that are not archived. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2147,6 +2215,8 @@ paths:
       summary: Change or archive an item of the vision board
       description: |
         `404` can also mean the new area. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2224,6 +2294,8 @@ paths:
       summary: Add a wish
       description: |
         `404` means that the reward goal does not exist. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2288,6 +2360,8 @@ paths:
         `409 reward_locked` means that the reward goal is not completed: a wish cannot be fulfilled
         then, and a fulfilled wish cannot be linked to such a goal. `404` can also mean the new
         reward goal. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2340,6 +2414,8 @@ paths:
         Works once per wish. The title and description come from the wish when they are left out. With
         `progressType` `target`, `targetValue` does too, from the estimated price. `404` can also mean
         the area. The body may be 128 KiB.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2396,6 +2472,63 @@ paths:
                       - invalid_unit
         "500": {$ref: "#/components/responses/Internal"}
 
+  /api/events:
+    get:
+      tags: [Live updates]
+      operationId: listenForChanges
+      summary: Listen for changes
+      description: |
+        Server-sent events, for `EventSource`. The response stays open. There is one event, `changed`,
+        and its data is always `{}`: something may have changed, so load what is on screen again.
+
+        The first event comes right after connecting and stands for everything that was missed before.
+        Later ones are at least a second apart, and changes in between are sent as one. A comment every
+        25 seconds keeps the connection open. The stream ends when the session has ended or the server
+        stops.
+
+        A user can have 10 open streams, and the server 200. At the limit of 10, a page with a stream
+        under the same `client` replaces its oldest one instead of being refused.
+      parameters:
+        - name: client
+          in: query
+          description: |
+            A random ID that the page chose for itself. It is in the query because `EventSource` cannot
+            send headers.
+          schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,64}$"}
+      responses:
+        "200":
+          description: The stream.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: ["no-store, no-transform"]}}
+            X-Accel-Buffering: {required: true, schema: {type: string, enum: ["no"]}}
+          content:
+            text/event-stream:
+              schema: {type: string}
+              example: "event: changed\ndata: {}\n\n: keep-alive\n\n"
+        "400":
+          description: The `client` has another form, or the query string cannot be parsed.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_client_id, invalid_query_string]}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossSite"}
+        "429":
+          description: The user has 10 open streams.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_streams]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503":
+          description: The server has 200 open streams, or is stopping.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [live_unavailable]}}
   /api/search:
     get:
       tags: [Search and links]
@@ -2490,6 +2623,8 @@ paths:
       tags: [Settings]
       operationId: patchNotificationSettings
       summary: Change the notification settings
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       requestBody:
         required: true
         content:
@@ -2556,6 +2691,8 @@ paths:
       operationId: disconnectIntegration
       summary: Disconnect a service
       description: Deletes the stored tokens.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
       responses:
         "204":
           description: Disconnected.
@@ -2585,13 +2722,7 @@ paths:
             application/zip: {}
         "400": {$ref: "#/components/responses/InvalidQueryString"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
-        "403":
-          description: Another site started the download. Unlike other `GET` requests, this one is refused.
-          content:
-            application/json:
-              schema:
-                allOf: [{$ref: "#/components/schemas/Error"}]
-                properties: {error: {enum: [cross_site_request]}}
+        "403": {$ref: "#/components/responses/CrossSite"}
         "409":
           description: An earlier export of this user is not finished.
           content:
@@ -2610,6 +2741,7 @@ paths:
         saves only when `dryRun` is `false`. All of it is saved or none. The time zone, language and
         notification settings are restored too. The file may be 64 MiB, both as sent and unpacked.
       parameters:
+        - {$ref: "#/components/parameters/ClientId"}
         - {name: dryRun, in: query, schema: {type: boolean, default: true}}
       requestBody:
         required: true
@@ -2694,6 +2826,13 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ClientId:
+      name: X-Client-Id
+      in: header
+      description: |
+        The `client` that this page gave to `GET /api/events`, so that it is not told about its own
+        change. It is not checked: with an ID that no stream has, every page is told.
+      schema: {type: string}
     Archived:
       name: archived
       in: query
@@ -2737,6 +2876,13 @@ components:
       content:
         text/plain:
           schema: {type: string}
+    CrossSite:
+      description: Another site started the request. Unlike most `GET` requests, this one is refused then.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [cross_site_request]}}
     NotFound:
       description: Not found.
       content:
