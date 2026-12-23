@@ -41,8 +41,8 @@ Ada empat hal yang membuatnya tidak sederhana. Servernya memanggil alamat yang d
     | Yang terjadi | Yang dilakukan |
     | --- | --- |
     | 404, 410 | Perangkat ditandai `gone` dan tidak dikirimi lagi |
-    | 429, 5xx, atau koneksi gagal sebelum pesannya selesai terkirim | Boleh dicoba lagi pada panggilan berikutnya |
-    | Pesan sudah keluar, tetapi jawabannya tidak datang | Tidak pasti, jadi tidak diulang |
+    | 429, 5xx, atau koneksi gagal sebelum isi pesannya mulai dikirim | Boleh dicoba lagi pada panggilan berikutnya |
+    | Isi pesan sudah mulai dikirim, tetapi jawabannya tidak datang | Tidak pasti, jadi tidak diulang |
     | 3xx dan 4xx lain | Perangkat ditandai `rejected` dan dicoba lagi sehari kemudian |
 
     Penolakan bisa berasal dari kesalahan di server yang lalu diperbaiki, jadi `rejected` tidak berlaku selamanya. Jedanya 20 jam, bukan 24, supaya notifikasi yang dikirim setiap hari di jam yang sama tidak melewatkan satu hari karena selisih beberapa menit. Kedua tanda hilang kalau perangkatnya mendaftar lagi atau sebuah pesan diterima. Job dinyatakan gagal hanya pada penolakan pertama, supaya peringatan cron tidak berbunyi terus.
