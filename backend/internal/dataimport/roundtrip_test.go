@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // What may differ after a round trip: the profile, which stays that of the account,
@@ -79,21 +81,43 @@ func TestImportRestoresTheWholeExport(t *testing.T) {
 	}
 }
 
+// Only one value is valid in these columns, and it is the default.
+var singleValued = map[string]bool{"timeline_events.source": true}
+
 // checkSeed makes sure that every column, also one that a later migration adds, has a
-// value to lose. Without it the comparison would pass for a column that is dropped.
+// value to lose, which is neither null nor the default. Without it the comparison would
+// pass for a column that is dropped.
 func (a account) checkSeed(t *testing.T) {
 	t.Helper()
-	for _, table := range a.userTables(t) {
-		var empty []string
-		if err := a.db.QueryRow(t.Context(), `
-			SELECT array_agg(a.attname::text) FROM pg_attribute a
-			WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
-			  AND a.attname::text <> ALL (SELECT jsonb_object_keys(jsonb_strip_nulls(to_jsonb(t))) FROM `+table+` t WHERE user_id = $2)`,
-			table, a.user).Scan(&empty); err != nil {
-			t.Fatal(err)
+	rows, err := a.db.Query(t.Context(), `
+		SELECT c.relname, a.attname, COALESCE(pg_get_expr(d.adbin, d.adrelid), 'NULL')
+		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+		LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum AND a.attgenerated = ''
+		WHERE c.relname = ANY ($1) AND c.relnamespace = current_schema()::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
+		ORDER BY 1, 2`, append(a.userTables(t), "users"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Table, Name, Default string }])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range columns {
+		name, owner := column.Table+"."+column.Name, "user_id"
+		if notRestored[column.Table] || singleValued[name] {
+			continue
 		}
-		if table != "sessions" && len(empty) > 0 {
-			t.Errorf("the seed has no value in %s %q, so losing it would go unnoticed", table, empty)
+		if column.Table == "users" {
+			owner = "id"
+		}
+		var filled bool
+		query := fmt.Sprintf("SELECT EXISTS (SELECT 1 FROM %s WHERE %s = $1 AND %s IS DISTINCT FROM (%s) AND %[3]s IS NOT NULL)",
+			column.Table, owner, column.Name, column.Default)
+		if err := a.db.QueryRow(t.Context(), query, a.user).Scan(&filled); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !filled && name != "users.archived_at" {
+			t.Errorf("the seed has only the default in %s, so losing it would go unnoticed", name)
 		}
 	}
 }

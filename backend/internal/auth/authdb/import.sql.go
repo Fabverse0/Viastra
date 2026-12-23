@@ -11,6 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const keepUser = `-- name: KeepUser :exec
+SELECT id FROM users WHERE id = $1 FOR KEY SHARE
+`
+
+// The lock that adding a row of the user takes as well.
+func (q *Queries) KeepUser(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, keepUser, id)
+	return err
+}
+
 const lockUser = `-- name: LockUser :exec
 SELECT id FROM users WHERE id = $1 FOR UPDATE
 `

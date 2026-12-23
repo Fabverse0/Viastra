@@ -12,15 +12,7 @@ import (
 
 // Import writes the inbox of an export to an account without any items. Everything an
 // item can become must have been imported before.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := inboxdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	rows := archive.Read(in, archive.Table[exportedItem]{
 		Name: "inboxItems", Kind: "inbox_item", Nullable: []string{"resultType", "resultId", "processedAt", "archivedAt"},
 	}, func(row *exportedItem) (stored inboxdb.RestoreItemsParams, err error) {
@@ -49,9 +41,16 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.ID, row.UserID, row.Content = in.ID(row.ID), userID, in.Text(row.Content)
 		return inboxdb.RestoreItemsParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := inboxdb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		_, err = q.RestoreItems(ctx, rows)
+		return err
 	}
-	_, err = q.RestoreItems(ctx, rows)
-	return err
 }

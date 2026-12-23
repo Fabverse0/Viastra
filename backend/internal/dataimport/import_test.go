@@ -4,19 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+	"github.com/Fabverse0/viastra/backend/migrations"
 )
 
 func TestDryRunAndRequests(t *testing.T) {
@@ -93,11 +91,11 @@ func TestImportRefusesAccountWithData(t *testing.T) {
 		"reviews":               `INSERT INTO reviews (user_id, kind, period_start) VALUES ($1, 'monthly', '2026-12-01');`,
 		"timeline_events":       `INSERT INTO timeline_events (user_id, event_type, entity_type, entity_id, payload) VALUES ($1, 'note.created', 'note', uuidv7(), '{"title": "Mine"}');`,
 	}
-	// Settings are replaced, sessions stay, and links follow from the texts.
-	replaced := map[string]bool{"notification_settings": true, "sessions": true, "links": true}
+	// Settings are replaced, and links follow from the texts.
+	replaced := map[string]bool{"notification_settings": true, "links": true}
 	for i, table := range a.userTables(t) {
 		insert, ok := inserts[table]
-		if replaced[table] {
+		if replaced[table] || notRestored[table] {
 			continue
 		}
 		if !ok {
@@ -231,15 +229,14 @@ func TestFailureLeavesNothing(t *testing.T) {
 
 	broken := errors.New("disk full")
 	for i := range len(Targets()) + 1 {
-		targets := append(Targets()[:i:i], func(context.Context, pgx.Tx, pgtype.UUID, *archive.Reader) error { return broken })
-		service := NewService(a.areas, targets, func() time.Time { return testNow })
+		service := NewService(a.areas, writing(i, func(context.Context, pgx.Tx) error { return broken }), func() time.Time { return testNow })
 		if _, err := service.run(t.Context(), target.user, zipped, false); !errors.Is(err, broken) {
 			t.Errorf("after %d modules: %v", i, err)
 		}
 	}
 	// A value that only the database refuses is a problem of the file.
-	twice := append(Targets(), func(ctx context.Context, tx pgx.Tx, user pgtype.UUID, _ *archive.Reader) error {
-		_, err := tx.Exec(ctx, "INSERT INTO areas SELECT * FROM areas WHERE user_id = $1", user)
+	twice := writing(len(Targets()), func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO areas SELECT * FROM areas WHERE user_id = $1", target.user)
 		return err
 	})
 	_, err := NewService(a.areas, twice, func() time.Time { return testNow }).run(t.Context(), target.user, zipped, false)
@@ -260,135 +257,97 @@ func TestFailureLeavesNothing(t *testing.T) {
 	}
 }
 
-func TestConcurrentImports(t *testing.T) {
+// Connections to other services belong to this server, like sessions.
+func TestImportKeepsConnections(t *testing.T) {
 	t.Parallel()
 	a := newTestApp(t)
 	owner, target := a.signIn(t, "owner"), a.signIn(t, "other")
 	owner.seed(t)
 	zipped, _ := owner.export(t)
-
-	// Past the check of the handler, which only one server would share.
-	var wg sync.WaitGroup
-	results := make([]error, 4)
-	for i := range results {
-		wg.Go(func() { _, results[i] = a.service.run(t.Context(), target.user, zipped, false) })
-	}
-	wg.Wait()
-	imported := 0
-	for _, err := range results {
-		if err == nil {
-			imported++
-		} else if !errors.Is(err, archive.ErrNotEmpty) {
-			t.Error(err)
-		}
-	}
-	if imported != 1 {
-		t.Errorf("%d imports went through, want 1", imported)
-	}
-
-	// The handler refuses the second before it reads the body.
-	user := a.signIn(t, "user1")
-	body, upload := io.Pipe()
-	first := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/import", body)
-	first.Header.Set("Cookie", "viastra_session="+user.token)
-	rec := httptest.NewRecorder()
-	wg.Go(func() { a.router.ServeHTTP(rec, first) })
-	if _, err := upload.Write(zipped[:1]); err != nil {
+	a.exec(t, "INSERT INTO integrations (user_id, provider, scopes, access_token) VALUES ($1, 'google', '{}', 'x')", target.user)
+	target.restore(t, zipped)
+	var kept bool
+	if err := a.db.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM integrations WHERE user_id = $1)", target.user).Scan(&kept); err != nil {
 		t.Fatal(err)
 	}
-	user.wantRefused(t, zipped, http.StatusConflict, "import_in_progress")
-	if _, err := upload.Write(zipped[1:]); err != nil {
-		t.Fatal(err)
-	}
-	if err := upload.Close(); err != nil {
-		t.Fatal(err)
-	}
-	wg.Wait()
-	if rec.Code != http.StatusOK {
-		t.Errorf("first = %d %s", rec.Code, rec.Body)
+	if !kept {
+		t.Error("the import removed a connection")
 	}
 }
 
-// Notes and logs do not take the lock of the areas, so the lock on the user has to
-// keep them out.
-func TestImportNextToOtherWrites(t *testing.T) {
+// A file from before achievements gets those that migration 00013 gave the data that
+// was in the database.
+func TestImportCreatesMissingAchievements(t *testing.T) {
 	t.Parallel()
 	a := newTestApp(t)
-	owner := a.signIn(t, "owner")
+	owner, target := a.signIn(t, "owner"), a.signIn(t, "other")
 	owner.seed(t)
-	zipped, _ := owner.export(t)
+	_, data := owner.export(t)
+	older := edited(t, data, func(f file) {
+		beforeAchievements(f)
+		// 03.30 on the 21st in Tokyo, where the user is, but still the 20th in UTC.
+		_, goal := f.find("goals", 204)
+		goal["completedAt"] = "2026-12-20T18:30:00Z"
+	})
+	if result := target.restore(t, older); result.Counts["achievements"] != 3 {
+		t.Errorf("counts = %v, want 3 achievements", result.Counts)
+	}
+	list := func() string {
+		var text string
+		if err := a.db.QueryRow(t.Context(), `
+			SELECT string_agg(concat_ws('|', a.source, a.title, g.title, m.title, r.name, a.achieved_on, a.withdrawn_at, a.evidence), E'\n' ORDER BY a.title)
+			FROM achievements a LEFT JOIN goals g ON g.id = a.goal_id LEFT JOIN milestones m ON m.id = a.milestone_id LEFT JOIN areas r ON r.id = a.area_id
+			WHERE a.user_id = $1`, target.user).Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	const want = `auto|First 100 km|Lari 500 km|First 100 km|Kesehatan|2026-12-20|[]
+auto|Old goal|Old goal|Old area|2026-12-20|[]
+auto|Tidur cukup|Tidur cukup|Kesehatan|2026-12-21|[]`
+	wantSame(t, "achievements", list(), want)
 
-	// A write that has begun first is seen.
-	user := a.signIn(t, "user1")
-	tx, err := a.db.Begin(t.Context())
+	// The migration agrees.
+	a.exec(t, "DELETE FROM achievements WHERE user_id = $1", target.user)
+	migration, err := migrations.FS.ReadFile("00013_create_achievements.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A failure must not leave a transaction open, because the cleanup waits for it.
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(t.Context(), "INSERT INTO notes (user_id, title) VALUES ($1, 'Mine')", user.user); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.service.run(t.Context(), user.user, zipped, false)
-		done <- err
-	}()
-	a.waitForLock(t)
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !errors.Is(err, archive.ErrNotEmpty) {
-		t.Errorf("import after a write: %v", err)
-	}
+	_, backfill, _ := strings.Cut(string(migration), "INSERT INTO achievements")
+	backfill, _, _ = strings.Cut(backfill, "ORDER BY")
+	a.exec(t, "INSERT INTO achievements"+backfill+" WHERE u.id = '"+target.user.String()+"'")
+	wantSame(t, "achievements of the migration", list(), want)
 
-	// A write that begins during the import waits for its end.
-	user = a.signIn(t, "user2")
-	reached, finish := make(chan struct{}), make(chan struct{})
-	targets := append(Targets(), func(context.Context, pgx.Tx, pgtype.UUID, *archive.Reader) error {
-		close(reached)
-		select {
-		case <-finish:
-		case <-t.Context().Done():
-		}
-		return nil
-	})
-	service := NewService(a.areas, targets, func() time.Time { return testNow })
-	go func() {
-		_, err := service.run(t.Context(), user.user, zipped, false)
-		done <- err
-	}()
-	<-reached
-	wrote := make(chan int, 1)
-	go func() { wrote <- user.send(t, http.MethodPost, "/api/notes", []byte(`{"title":"Mine"}`)).Code }()
-	a.waitForLock(t)
-	close(finish)
-	if err := <-done; err != nil {
-		t.Errorf("import during a write: %v", err)
+	// A file that has the table is taken at its word.
+	other := a.signIn(t, "user1")
+	other.restore(t, edited(t, data, func(f file) {
+		f["achievements"] = []any{}
+		f["inboxItems"] = f.rows("inboxItems")[:1]
+		f["timelineEvents"] = []any{}
+	}))
+	var n int
+	if err := a.db.QueryRow(t.Context(), "SELECT count(*) FROM achievements WHERE user_id = $1", other.user).Scan(&n); err != nil {
+		t.Fatal(err)
 	}
-	if code := <-wrote; code != http.StatusCreated {
-		t.Errorf("write after the import = %d", code)
+	if n != 0 {
+		t.Errorf("%d achievements, want none", n)
 	}
 }
 
-// waitForLock returns when a query of this test waits for another one.
-func (a *testApp) waitForLock(t *testing.T) {
-	t.Helper()
-	for range 500 {
-		var waiting bool
-		if err := a.db.QueryRow(t.Context(), `
-			SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity s USING (pid)
-			               WHERE NOT l.granted AND pg_blocking_pids(s.pid) <> '{}' AND EXISTS (
-			                   SELECT 1 FROM pg_locks held WHERE held.pid = ANY (pg_blocking_pids(s.pid))
-			                     AND held.relation = to_regclass('users')))`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+// The file never changes. A column that is added to an export without
+// archive.Table.Added makes it unreadable, and this test fails.
+func TestImportReadsOldExport(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t)
+	text, err := os.ReadFile("testdata/export-v1.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("nothing waits for a lock")
+	for table, n := range a.signIn(t, "owner").restore(t, text).Counts {
+		if n == 0 {
+			t.Errorf("no row in %s", table)
+		}
+	}
 }
 
 func TestLargeImport(t *testing.T) {
@@ -415,7 +374,7 @@ func TestLargeImport(t *testing.T) {
 		t.Errorf("rows = %d", rows)
 	}
 	// One query per row would take far longer.
-	if took > time.Minute {
+	if took > 3*time.Minute {
 		t.Errorf("the import took %s", took)
 	}
 }

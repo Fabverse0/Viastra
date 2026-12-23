@@ -22,6 +22,30 @@ func (q *Queries) HasData(ctx context.Context, userID pgtype.UUID) (bool, error)
 	return exists, err
 }
 
+const newIDs = `-- name: NewIDs :many
+SELECT uuidv7()::uuid AS id FROM generate_series(1, $1::integer)
+`
+
+func (q *Queries) NewIDs(ctx context.Context, count int32) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, newIDs, count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 type RestoreAchievementsParams struct {
 	ID               pgtype.UUID
 	UserID           pgtype.UUID

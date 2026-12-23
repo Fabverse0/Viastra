@@ -15,15 +15,7 @@ import (
 
 // Import writes the tasks, their touched occurrences and the daily focus of an export
 // to an account without any. Areas and goals must have been imported before.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := tasksdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	tasks := archive.Read(in, archive.Table[exportedTask]{
 		Name: "tasks", Kind: links.TypeTask,
 		Nullable: []string{"areaId", "milestoneId", "dueDate", "recurrenceRule", "recurrenceStart", "completedAt", "archivedAt"},
@@ -107,15 +99,22 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.UserID = userID
 		return tasksdb.RestoreFocusParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
-	}
-	if _, err := q.RestoreTasks(ctx, tasks); err != nil {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := tasksdb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		if _, err := q.RestoreTasks(ctx, tasks); err != nil {
+			return err
+		}
+		if _, err := q.RestoreOccurrences(ctx, occurrences); err != nil {
+			return err
+		}
+		_, err = q.RestoreFocus(ctx, focus)
 		return err
 	}
-	if _, err := q.RestoreOccurrences(ctx, occurrences); err != nil {
-		return err
-	}
-	_, err = q.RestoreFocus(ctx, focus)
-	return err
 }

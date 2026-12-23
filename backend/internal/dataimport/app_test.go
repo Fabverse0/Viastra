@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -25,12 +27,14 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/export"
+	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
+	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
@@ -46,6 +50,7 @@ type testApp struct {
 	db      *pgxpool.Pool
 	auth    *auth.Service
 	areas   *areas.Service
+	guard   func(http.Handler) http.Handler
 	router  http.Handler
 	service *Service
 	logs    *bytes.Buffer
@@ -119,14 +124,38 @@ func newTestApp(t *testing.T) *testApp {
 		links.TypeWishlistItem: manifestingService.LookUpWishlist,
 	}), logger).Register(router, guard)
 	notifications.NewHandler(notifications.NewService(db), logger).Register(router, guard)
+	goalimport.NewHandler(goalimport.NewService(areaService), logger).Register(router, guard)
 	export.NewHandler(export.NewService(db, export.Sources(goalService)), now, logger).Register(router, guard)
 	service := NewService(areaService, Targets(), now)
 	NewHandler(service, logger).Register(router, guard)
-	return &testApp{db: db, auth: authService, areas: areaService, router: router, service: service, logs: logs}
+	return &testApp{db: db, auth: authService, areas: areaService, guard: guard, router: router, service: service, logs: logs}
+}
+
+// notRestored lists the tables that neither count as data nor come from a file. Both
+// belong to this server.
+var notRestored = map[string]bool{"sessions": true, "integrations": true}
+
+// importing replaces the import by one with other targets or limits.
+func (a account) importing(targets []Target, change func(h *Handler)) account {
+	app := *a.testApp
+	handler := NewHandler(NewService(a.areas, targets, func() time.Time { return testNow }), slog.New(slog.NewTextHandler(a.logs, nil)))
+	if change != nil {
+		change(handler)
+	}
+	router := chi.NewRouter()
+	handler.Register(router, a.guard)
+	app.router = router
+	return account{testApp: &app, name: a.name, token: a.token, user: a.user}
+}
+
+// writing returns the targets with a write added after the first n.
+func writing(n int, write archive.Write) []Target {
+	return slices.Insert(Targets(), n, func(pgtype.UUID, *archive.Reader) archive.Write { return write })
 }
 
 type account struct {
 	*testApp
+	name  string
 	token string
 	user  pgtype.UUID
 }
@@ -141,7 +170,7 @@ func (a *testApp) signIn(t *testing.T, name string) account {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return account{testApp: a, token: token, user: user.ID}
+	return account{testApp: a, name: name, token: token, user: user.ID}
 }
 
 func (a *testApp) exec(t *testing.T, sql string, args ...any) {
@@ -170,14 +199,14 @@ func (a account) get(t *testing.T, path string) string {
 }
 
 // export returns the zip and the data.json inside it.
-func (a account) export(t *testing.T) (archive []byte, data string) {
+func (a account) export(t *testing.T) (zipped []byte, data string) {
 	t.Helper()
 	rec := a.send(t, http.MethodGet, "/api/export", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("export = %d %s", rec.Code, rec.Body)
 	}
-	archive = rec.Body.Bytes()
-	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	zipped = rec.Body.Bytes()
+	reader, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +218,7 @@ func (a account) export(t *testing.T) (archive []byte, data string) {
 	if err := errors.Join(err, file.Close()); err != nil {
 		t.Fatal(err)
 	}
-	return archive, string(text)
+	return zipped, string(text)
 }
 
 func (a account) restore(t *testing.T, body []byte) Result {
@@ -242,14 +271,14 @@ func (a account) dump(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
 	for _, table := range append(a.userTables(t), "users") {
-		if table == "sessions" {
+		if notRestored[table] {
 			continue
 		}
 		// The database computes search vectors from the other columns, IDs in links included.
 		row, owner, order := "to_jsonb(t) - 'user_id' - 'search'", "user_id", "(to_jsonb(t) - 'user_id')::text"
 		switch table {
 		case "users":
-			row, owner = "jsonb_build_object('time_zone', time_zone, 'locale', locale)", "id"
+			row, owner = "to_jsonb(t) - '{id,google_id,email,name,created_at,updated_at}'::text[]", "id"
 		case "timeline_events":
 			row, order = "jsonb_set("+row+", '{event_order}', to_jsonb(rank() OVER (ORDER BY event_order)))", "event_order"
 		case "links":

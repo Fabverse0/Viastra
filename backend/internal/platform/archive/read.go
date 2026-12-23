@@ -3,12 +3,14 @@ package archive
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"reflect"
 	"regexp"
 	"slices"
@@ -16,18 +18,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 )
 
-// Limits of a file that is read back. Exports have none of them, so they are far
-// above what a person writes in years.
+// Limits of a file that is read back. They bound the memory of an import. Exports have
+// none of them, so they are far above what a person writes in years: 100,000 events
+// need about 27 MB.
 const (
-	maxDataBytes  = 256 << 20
-	maxZipEntries = 200_000
-	maxRows       = 500_000
+	maxDataBytes  = 64 << 20
+	maxZipEntries = 50_000
+	// An export has fewer than 20.
+	maxMembers = 64
+	maxRows    = 300_000
 	// The longest valid row, a note, needs about 1.3 MB when JSON escapes all of it.
 	maxRowBytes = 2 << 20
 	maxProblems = 100
@@ -106,7 +112,10 @@ func Extract(upload []byte) ([]byte, error) {
 		return nil, ErrInvalidFile
 	}
 	// The size in the zip is only a claim. What counts is what comes out.
-	data, err := io.ReadAll(io.LimitReader(content, maxDataBytes+1))
+	claimed := int(min(found.UncompressedSize64, maxDataBytes)) //nolint:gosec // At most maxDataBytes.
+	out := bytes.NewBuffer(make([]byte, 0, claimed+bytes.MinRead))
+	_, err = out.ReadFrom(io.LimitReader(content, maxDataBytes+1))
+	data := out.Bytes()
 	if len(data) > maxDataBytes {
 		return nil, ErrTooLarge
 	}
@@ -116,9 +125,16 @@ func Extract(upload []byte) ([]byte, error) {
 	return data, content.Close()
 }
 
+// A Write stores the rows that a module has read, once the whole file is known to be
+// fine. It returns ErrNotEmpty when the user already has data in one of its tables.
+type Write func(ctx context.Context, tx pgx.Tx) error
+
 // Reader is an export on its way back into an account. Each module reads its own
 // tables, after the modules whose rows they refer to.
 type Reader struct {
+	// Zone is the time zone of the profile in the file, or UTC while that is unknown.
+	Zone *time.Location
+
 	now     time.Time
 	members map[string]member
 	counts  map[string]int
@@ -145,15 +161,19 @@ type rowRef struct {
 // Facts is what the rows of other tables need to know about a row they refer to.
 type Facts struct {
 	Archived bool
-	Achieved bool        // Goals and milestones: it gives an achievement.
-	GoalID   pgtype.UUID // Milestones only, as a new ID.
+
+	// Goals and milestones only. The IDs are new ones.
+	AchievedAt pgtype.Timestamptz // Null while it gives no achievement.
+	Title      string
+	AreaID     pgtype.UUID
+	GoalID     pgtype.UUID // The goal of a milestone.
 }
 
-// Open checks the format and finds the tables. Syntax errors, repeated names, broken
+// Open checks the format and finds the tables. Syntax errors, repeated tables, broken
 // UTF-8 and excessive nesting all stop here. Only then does it return problems.
 func Open(data []byte, now time.Time) (*Reader, []Problem, error) {
 	in := &Reader{
-		now: now, members: map[string]member{}, counts: map[string]int{}, known: map[rowRef]*Facts{},
+		Zone: time.UTC, now: now, members: map[string]member{}, counts: map[string]int{}, known: map[rowRef]*Facts{},
 	}
 	in.columns = in.unmarshalers()
 	// The first half of a UUIDv7 is its time. Keeping it keeps the order of the rows.
@@ -166,7 +186,11 @@ func Open(data []byte, now time.Time) (*Reader, []Problem, error) {
 		if refused, ok := errors.AsType[ReadError](err); ok {
 			return nil, nil, refused
 		}
-		return nil, []Problem{syntaxProblem(err)}, ErrInvalidData
+		problem, ok := errors.AsType[memberError](err)
+		if !ok {
+			problem = memberError(syntaxProblem(err))
+		}
+		return nil, []Problem{Problem(problem)}, ErrInvalidData
 	}
 	var format string
 	if err := jsonv2.Unmarshal(in.members["format"].value, &format); err != nil || format != Format {
@@ -176,8 +200,16 @@ func Open(data []byte, now time.Time) (*Reader, []Problem, error) {
 	return in, nil, nil
 }
 
+// A memberError is a problem with a member that keeps the rest from being read.
+type memberError Problem
+
+func (e memberError) Error() string { return e.Code }
+
 func (in *Reader) index(data []byte) error {
-	dec := jsontext.NewDecoder(bytes.NewBuffer(data))
+	// To find a repeated name, the decoder remembers every name of an object. That takes
+	// many times the size of the file when it is one large object, so the names are
+	// checked here for the document and in decode for a row, whose size has a limit.
+	dec := jsontext.NewDecoder(bytes.NewBuffer(data), jsontext.AllowDuplicateNames(true))
 	// The decoder may reuse its buffer, so values are cut from the data itself.
 	next := func() (jsontext.Value, error) {
 		value, err := dec.ReadValue()
@@ -196,6 +228,12 @@ func (in *Reader) index(data []byte) error {
 			return err
 		}
 		name := token.String()
+		if _, twice := in.members[name]; twice {
+			return memberError{Table: shortName(name), Code: "duplicate_name"}
+		}
+		if len(in.members) == maxMembers {
+			return memberError{Table: shortName(name), Code: "unknown_table"}
+		}
 		if dec.PeekKind() != '[' {
 			value, err := next()
 			if err != nil {
@@ -237,9 +275,6 @@ func syntaxProblem(err error) Problem {
 	syntax, ok := errors.AsType[*jsontext.SyntacticError](err)
 	if !ok {
 		return problem
-	}
-	if errors.Is(err, jsontext.ErrDuplicateName) {
-		problem.Code = "duplicate_name"
 	}
 	at := slices.Collect(syntax.JSONPointer.Tokens())
 	if len(at) > 0 {
@@ -297,6 +332,9 @@ func Read[Row, Stored any](in *Reader, table Table[Row], check func(row *Row) (S
 	columns := columnNames[Row]()
 	stored := make([]Stored, 0, len(found.rows))
 	for i, raw := range found.rows {
+		if in.hasMore {
+			break // The answer is complete.
+		}
 		id, row, err := decode(in, table, columns, raw)
 		// Later rows may refer to this one even when it has another problem. That
 		// problem is then reported once instead of in every row that refers to it.
@@ -371,15 +409,12 @@ func decode[Row any](in *Reader, table Table[Row], columns []string, raw jsontex
 	if len(raw) > maxRowBytes {
 		return id, row, errors.New("row_too_large")
 	}
-	var values map[string]jsontext.Value
-	if err := jsonv2.Unmarshal(raw, &values); err != nil {
+	id, kinds, err := columnKinds(raw, columns)
+	if err != nil {
 		return id, row, err
 	}
-	if value, ok := values["id"]; ok && value.Kind() == '"' {
-		id, _ = request.ParseID(strings.Trim(string(value), `"`))
-	}
 	for _, column := range columns {
-		value, ok := values[column]
+		kind, ok := kinds[column]
 		added, optional := table.Added[column]
 		switch {
 		case !ok && !optional:
@@ -388,11 +423,47 @@ func decode[Row any](in *Reader, table Table[Row], columns []string, raw jsontex
 			if err := jsonv2.Unmarshal([]byte(`{"`+column+`":`+added+`}`), &row, jsonv2.WithUnmarshalers(in.columns)); err != nil {
 				return id, row, fmt.Errorf("default of %s: %w", column, err)
 			}
-		case value.Kind() == 'n' && !slices.Contains(table.Nullable, column):
+		case kind == 'n' && !slices.Contains(table.Nullable, column):
 			return id, row, FieldError{column, "null_value"}
 		}
 	}
-	return id, row, jsonv2.Unmarshal(raw, &row, jsonv2.RejectUnknownMembers(true), jsonv2.WithUnmarshalers(in.columns))
+	return id, row, jsonv2.Unmarshal(raw, &row, jsonv2.WithUnmarshalers(in.columns))
+}
+
+// columnKinds finds the ID and the kinds of the values in a row. It remembers no name that
+// is not a column, because a row can have very many of those.
+func columnKinds(raw jsontext.Value, columns []string) (id pgtype.UUID, kinds map[string]jsontext.Kind, err error) {
+	dec := jsontext.NewDecoder(bytes.NewBuffer(raw), jsontext.AllowDuplicateNames(true))
+	if _, err := dec.ReadToken(); err != nil {
+		return id, nil, err
+	}
+	var refused error
+	kinds = make(map[string]jsontext.Kind, len(columns))
+	for dec.PeekKind() != '}' {
+		token, err := dec.ReadToken()
+		if err != nil {
+			return id, nil, err
+		}
+		name := token.String()
+		value, err := dec.ReadValue()
+		if err != nil {
+			return id, nil, err
+		}
+		if name == "id" && value.Kind() == '"' {
+			id, _ = request.ParseID(strings.Trim(string(value), `"`))
+		}
+		_, twice := kinds[name]
+		switch {
+		case refused != nil:
+		case !slices.Contains(columns, name):
+			refused = FieldError{shortName(name), "unknown_column"}
+		case twice:
+			refused = FieldError{name, "duplicate_name"}
+		default:
+			kinds[name] = value.Kind()
+		}
+	}
+	return id, kinds, refused
 }
 
 func rowProblem(err error) Problem {
@@ -400,18 +471,25 @@ func rowProblem(err error) Problem {
 		return Problem{Field: field.Field, Code: field.Code}
 	}
 	if semantic, ok := errors.AsType[*jsonv2.SemanticError](err); ok {
-		problem := Problem{Code: "invalid_value"}
-		if errors.Is(err, jsonv2.ErrUnknownName) {
-			problem.Code = "unknown_column"
-		}
-		for name := range semantic.JSONPointer.Tokens() {
-			problem.Field = shortName(name)
-			break
+		return Problem{Field: firstName(semantic.JSONPointer), Code: "invalid_value"}
+	}
+	// Inside a value, such as frontmatter.
+	if syntax, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
+		problem := Problem{Field: firstName(syntax.JSONPointer), Code: "invalid_json"}
+		if errors.Is(err, jsontext.ErrDuplicateName) {
+			problem.Code = "duplicate_name"
 		}
 		return problem
 	}
 	// Checks of the modules return errors whose text is a code.
 	return Problem{Code: err.Error()}
+}
+
+func firstName(at jsontext.Pointer) string {
+	for name := range at.Tokens() {
+		return shortName(name)
+	}
+	return ""
 }
 
 func (in *Reader) add(problem Problem) {
@@ -429,8 +507,7 @@ func (in *Reader) Reject(table string, err error) {
 	in.add(problem)
 }
 
-// OK reports whether the file has no problem so far. A module only writes when it is
-// true.
+// OK reports whether the file has no problem so far.
 func (in *Reader) OK() bool { return len(in.problems) == 0 }
 
 // Finish reports the members that no module has read, and returns all problems. There
@@ -448,8 +525,22 @@ func (in *Reader) Finish() (problems []Problem, hasMore bool) {
 	return in.problems, in.hasMore
 }
 
-// Counts returns the number of rows in each table that was read.
+// Counts returns the number of rows for each table that was read.
 func (in *Reader) Counts() map[string]int { return in.counts }
+
+// Has reports whether the file has a table that nobody has read yet.
+func (in *Reader) Has(table string) bool {
+	_, ok := in.members[table]
+	return ok
+}
+
+// Create counts the rows that a module adds to a table that the file lacks.
+func (in *Reader) Create(table string, rows int) { in.counts[table] = rows }
+
+// Now is the time of the import.
+func (in *Reader) Now() pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: in.now.UTC(), Valid: true}
+}
 
 // ID returns the new ID for one of the file. All IDs change, so an import can never
 // collide with the rows of another user, nor tell that they exist. The same ID always
@@ -466,6 +557,17 @@ func (in *Reader) ID(id pgtype.UUID) pgtype.UUID {
 // Remember stores the facts of a row, by its ID in the file.
 func (in *Reader) Remember(kind string, id pgtype.UUID, facts Facts) {
 	in.known[rowRef{kind, id}] = &facts
+}
+
+// Remembered returns the rows of a kind with their new IDs, in no particular order.
+func (in *Reader) Remembered(kind string) iter.Seq2[pgtype.UUID, *Facts] {
+	return func(yield func(pgtype.UUID, *Facts) bool) {
+		for ref, facts := range in.known {
+			if ref.kind == kind && facts != nil && !yield(in.ID(ref.id), facts) {
+				return
+			}
+		}
+	}
 }
 
 // Refer checks that a reference points to a row of the file and gives it the new ID.

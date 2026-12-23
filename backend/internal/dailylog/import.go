@@ -15,15 +15,7 @@ import (
 
 // Import writes the daily logs of an export to an account without any, and indexes
 // the links in them.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := dailylogdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	var sources []links.Source
 	days := map[time.Time]bool{}
 	rows := archive.Read(in, archive.Table[exportedLog]{
@@ -49,11 +41,18 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		sources = append(sources, links.Source{Type: links.TypeDailyLog, ID: row.ID, Texts: []string{row.Note, row.Gratitude}})
 		return dailylogdb.RestoreLogsParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := dailylogdb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		if _, err := q.RestoreLogs(ctx, rows); err != nil {
+			return err
+		}
+		return links.Restore(ctx, tx, userID, sources)
 	}
-	if _, err := q.RestoreLogs(ctx, rows); err != nil {
-		return err
-	}
-	return links.Restore(ctx, tx, userID, sources)
 }

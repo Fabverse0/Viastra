@@ -89,14 +89,20 @@ func validLocale(locale string) bool { return locale == "id" || locale == "en" }
 // validTimeZone reports whether name is an IANA zone that both the application
 // and the database know, spelled exactly. See ADR 0008.
 func validTimeZone(ctx context.Context, q *authdb.Queries, name string) (bool, error) {
-	if reservedTimeZone(name) {
-		return false, nil
-	}
-	// Days are computed in Go, so Go has to load the zone as well.
-	if _, err := time.LoadLocation(name); err != nil {
+	if _, ok := loadTimeZone(name); !ok {
 		return false, nil
 	}
 	return q.TimeZoneExists(ctx, name)
+}
+
+// loadTimeZone is the half of validTimeZone that needs no database. Days are computed
+// in Go, so Go has to load the zone as well.
+func loadTimeZone(name string) (*time.Location, bool) {
+	if reservedTimeZone(name) {
+		return nil, false
+	}
+	loc, err := time.LoadLocation(name)
+	return loc, err == nil
 }
 
 // reservedTimeZone reports whether a zone file name depends on how a server is

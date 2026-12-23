@@ -3,6 +3,7 @@ package achievements
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -10,20 +11,16 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements/achievementsdb"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
 // Import writes the achievements of an export to an account without any. Withdrawn
 // ones come along, because completing their goal again brings them back. Areas and
 // goals must have been imported before.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := achievementsdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
+	if !in.Has("achievements") {
+		return createMissing(userID, in)
 	}
 	type origin struct{ goal, milestone pgtype.UUID }
 	origins := map[origin]bool{}
@@ -70,7 +67,7 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 			}
 			origins[from] = true
 			// It is withdrawn exactly while its goal or milestone is not completed.
-			if source != nil && source.Achieved == row.WithdrawnAt.Valid {
+			if source != nil && source.AchievedAt.Valid == row.WithdrawnAt.Valid {
 				return stored, archive.Invalid("withdrawnAt")
 			}
 		default:
@@ -80,8 +77,55 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.Title, row.Evidence, row.Description = fields.Title.String, fields.Evidence, in.Text(row.Description)
 		return achievementsdb.RestoreAchievementsParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
+	return func(ctx context.Context, tx pgx.Tx) error { return restore(ctx, tx, userID, rows) }
+}
+
+// createMissing gives the goals and milestones of a file that is older than this module
+// the achievements that Sync would have made. Migration 00013 did the same for data
+// that was in the database at the time.
+func createMissing(userID pgtype.UUID, in *archive.Reader) archive.Write {
+	type origin struct {
+		*archive.Facts
+		goal, milestone pgtype.UUID
+	}
+	var origins []origin
+	for id, goal := range in.Remembered(links.TypeGoal) {
+		origins = append(origins, origin{goal, id, pgtype.UUID{}})
+	}
+	for id, milestone := range in.Remembered(links.TypeMilestone) {
+		origins = append(origins, origin{milestone, milestone.GoalID, id})
+	}
+	origins = slices.DeleteFunc(origins, func(o origin) bool { return !o.AchievedAt.Valid })
+	slices.SortFunc(origins, func(a, b origin) int { return a.AchievedAt.Time.Compare(b.AchievedAt.Time) })
+	rows := make([]achievementsdb.RestoreAchievementsParams, 0, len(origins))
+	for _, o := range origins {
+		rows = append(rows, achievementsdb.RestoreAchievementsParams{
+			UserID: userID, Source: "auto", GoalID: o.goal, MilestoneID: o.milestone, AreaID: o.AreaID,
+			Title: o.Title, AchievedOn: pgDate(day.Of(o.AchievedAt.Time, in.Zone)), Evidence: []byte("[]"),
+			CreatedAt: in.Now(), UpdatedAt: in.Now(),
+		})
+	}
+	in.Create("achievements", len(rows))
+	return func(ctx context.Context, tx pgx.Tx) error {
+		ids, err := achievementsdb.New(tx).NewIDs(ctx, int32(len(rows))) //nolint:gosec // A file has far fewer rows.
+		if err != nil {
+			return err
+		}
+		for i, id := range ids {
+			rows[i].ID = id
+		}
+		return restore(ctx, tx, userID, rows)
+	}
+}
+
+func restore(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, rows []achievementsdb.RestoreAchievementsParams) error {
+	q := achievementsdb.New(tx)
+	used, err := q.HasData(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if used {
+		return archive.ErrNotEmpty
 	}
 	_, err = q.RestoreAchievements(ctx, rows)
 	return err

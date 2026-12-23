@@ -15,15 +15,7 @@ import (
 
 // Import writes the affirmations, vision items and wishes of an export to an account
 // without any. Areas and goals must have been imported before.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := manifestingdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	affirmations := archive.Read(in, archive.Table[exportedAffirmation]{
 		Name: "affirmations", Kind: "affirmation", Optional: true, Nullable: []string{"lastShownAt", "archivedAt"},
 	}, func(row *exportedAffirmation) (stored manifestingdb.RestoreAffirmationsParams, err error) {
@@ -80,15 +72,22 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.Title, row.Url, row.Description = parsed.Title.String, parsed.Url, in.Text(row.Description)
 		return manifestingdb.RestoreWishlistItemsParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
-	}
-	if _, err := q.RestoreAffirmations(ctx, affirmations); err != nil {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := manifestingdb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		if _, err := q.RestoreAffirmations(ctx, affirmations); err != nil {
+			return err
+		}
+		if _, err := q.RestoreVisionItems(ctx, vision); err != nil {
+			return err
+		}
+		_, err = q.RestoreWishlistItems(ctx, wishes)
 		return err
 	}
-	if _, err := q.RestoreVisionItems(ctx, vision); err != nil {
-		return err
-	}
-	_, err = q.RestoreWishlistItems(ctx, wishes)
-	return err
 }

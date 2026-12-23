@@ -15,15 +15,7 @@ import (
 
 // Import writes the goals, milestones and progress entries of an export to an
 // account without any. Areas must have been imported before.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := goalsdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	today := in.LatestDay()
 	goals := archive.Read(in, archive.Table[exportedGoal]{
 		Name: "goals", Kind: links.TypeGoal, Nullable: []string{"completedAt", "archivedAt", "targetValue"},
@@ -60,9 +52,9 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		if area != nil && area.Archived && openStatus(row.Status) && !row.ArchivedAt.Valid {
 			return stored, archive.FieldError{Field: "areaId", Code: "area_archived"}
 		}
-		in.Remember(links.TypeGoal, row.ID, archive.Facts{Achieved: row.CompletedAt.Valid})
-		row.ID, row.UserID = in.ID(row.ID), userID
 		row.Title, row.Unit, row.Description = parsed.Title.Value, parsed.Unit.Value, in.Text(row.Description)
+		in.Remember(links.TypeGoal, row.ID, archive.Facts{AchievedAt: row.CompletedAt, Title: row.Title, AreaID: row.AreaID})
+		row.ID, row.UserID = in.ID(row.ID), userID
 		return goalsdb.RestoreGoalsParams(*row), nil
 	})
 	milestones := archive.Read(in, archive.Table[exportedMilestone]{
@@ -74,11 +66,15 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		if !archive.ValidPosition(row.Position) {
 			return stored, archive.Invalid("position")
 		}
-		if _, err := in.Refer("goalId", links.TypeGoal, &row.GoalID); err != nil {
+		goal, err := in.Refer("goalId", links.TypeGoal, &row.GoalID)
+		if err != nil {
 			return stored, err
 		}
-		achieved := achievedAt(goalsdb.Milestone(*row)).Valid
-		in.Remember(links.TypeMilestone, row.ID, archive.Facts{Achieved: achieved, GoalID: row.GoalID})
+		facts := archive.Facts{AchievedAt: achievedAt(goalsdb.Milestone(*row)), Title: row.Title, GoalID: row.GoalID}
+		if goal != nil {
+			facts.AreaID = goal.AreaID
+		}
+		in.Remember(links.TypeMilestone, row.ID, facts)
 		row.ID, row.UserID = in.ID(row.ID), userID
 		return goalsdb.RestoreMilestonesParams(*row), nil
 	})
@@ -101,15 +97,22 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.ID, row.UserID, row.Note = in.ID(row.ID), userID, in.Text(row.Note)
 		return goalsdb.RestoreEntriesParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
-	}
-	if _, err := q.RestoreGoals(ctx, goals); err != nil {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := goalsdb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		if _, err := q.RestoreGoals(ctx, goals); err != nil {
+			return err
+		}
+		if _, err := q.RestoreMilestones(ctx, milestones); err != nil {
+			return err
+		}
+		_, err = q.RestoreEntries(ctx, entries)
 		return err
 	}
-	if _, err := q.RestoreMilestones(ctx, milestones); err != nil {
-		return err
-	}
-	_, err = q.RestoreEntries(ctx, entries)
-	return err
 }

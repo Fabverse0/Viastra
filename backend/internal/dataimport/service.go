@@ -27,13 +27,13 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
-// A Target reads the tables of one module from the file, reports their problems to
-// in, and writes them when there are none. It returns archive.ErrNotEmpty when the
-// user already has data in one of them.
-type Target func(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error
+// A Target reads the tables of one module from the file and reports their problems to
+// in. It does not use the database, so nothing is locked yet. What it returns writes
+// the rows.
+type Target func(userID pgtype.UUID, in *archive.Reader) archive.Write
 
 // Targets lists every module with exported tables. A module comes after those whose
-// rows it refers to. auth is first, because it locks the user.
+// rows it refers to. auth is first, because writing it locks the user.
 func Targets() []Target {
 	return []Target{
 		auth.Import,
@@ -82,6 +82,9 @@ func NewService(areaService *areas.Service, targets []Target, now func() time.Ti
 
 // run writes the whole file or nothing. A dry run takes the same steps and then
 // rolls them back, so its answer holds for the real import.
+//
+// The locks make every other write of the user wait, with a database connection each.
+// So the whole file is checked before they are taken.
 func (s *Service) run(ctx context.Context, userID pgtype.UUID, upload []byte, dryRun bool) (Result, error) {
 	data, err := archive.Extract(upload)
 	if err != nil {
@@ -94,14 +97,26 @@ func (s *Service) run(ctx context.Context, userID pgtype.UUID, upload []byte, dr
 	if err != nil {
 		return Result{}, err
 	}
+	writes := make([]archive.Write, 0, len(s.targets))
+	for _, target := range s.targets {
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
+		writes = append(writes, target(userID, in))
+	}
+	if problems, hasMore := in.Finish(); len(problems) > 0 {
+		return Result{}, invalidFile{problems: problems, hasMore: hasMore}
+	}
 	err = s.areas.WithLock(ctx, userID, func(tx pgx.Tx) error {
-		for _, target := range s.targets {
-			if err := target(ctx, tx, userID, in); err != nil {
+		for _, write := range writes {
+			if err := write(ctx, tx); err != nil {
 				return refusedByDatabase(err)
 			}
-		}
-		if problems, hasMore := in.Finish(); len(problems) > 0 {
-			return invalidFile{problems: problems, hasMore: hasMore}
+			// Only the database knows some rules, such as the time zones.
+			if !in.OK() {
+				problems, hasMore := in.Finish()
+				return invalidFile{problems: problems, hasMore: hasMore}
+			}
 		}
 		if dryRun {
 			return errDryRun

@@ -16,25 +16,7 @@ import (
 // Import writes the areas of an export to an account that has none of its own. The
 // default areas do not count while nobody has touched them, because opening the list
 // of areas is enough to get them.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := areasdb.New(tx)
-	current, err := q.ListAll(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if len(current) > 0 {
-		if !untouchedDefaults(current) {
-			return archive.ErrNotEmpty
-		}
-		if err := q.DeleteAreas(ctx, userID); err != nil {
-			// A goal, a task or a vision item uses one of them.
-			if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
-				return archive.ErrNotEmpty
-			}
-			return err
-		}
-	}
-
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	active := map[string]bool{}
 	rows := archive.Read(in, archive.Table[exportedArea]{
 		Name: "areas", Kind: "area", Nullable: []string{"archivedAt"},
@@ -56,11 +38,27 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.ID, row.UserID = in.ID(row.ID), userID
 		return areasdb.RestoreAreasParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := areasdb.New(tx)
+		current, err := q.ListAll(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if len(current) > 0 {
+			if !untouchedDefaults(current) {
+				return archive.ErrNotEmpty
+			}
+			if err := q.DeleteAreas(ctx, userID); err != nil {
+				// A goal, a task or a vision item uses one of them.
+				if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
+					return archive.ErrNotEmpty
+				}
+				return err
+			}
+		}
+		_, err = q.RestoreAreas(ctx, rows)
+		return err
 	}
-	_, err = q.RestoreAreas(ctx, rows)
-	return err
 }
 
 func untouchedDefaults(rows []areasdb.Area) bool {

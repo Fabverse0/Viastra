@@ -30,14 +30,15 @@ func (a account) seed(t *testing.T) {
 			('#202', $1, '#102', 'Old goal', '', '2026-01-01', '2026-12-31', 'completed', 'auto', 0, NULL, '', 'AT', 'AT', 'AT', 'AT'),
 			('#203', $1, '#101', 'Baca buku', '', '2026-01-01', '2026-12-31', 'paused', 'manual', 35, NULL, '', NULL, 'AT', 'AT', NULL),
 			('#204', $1, '#101', 'Tidur cukup', '', '2026-01-01', '2026-12-31', 'completed', 'auto', 0, NULL, '', 'AT', 'AT', 'AT', NULL),
-			('#205', $1, '#102', 'Batal', '', '2026-01-01', '2026-12-31', 'cancelled', 'target', 0, 12.50, 'jam', NULL, 'AT', 'AT', NULL)`,
+			('#205', $1, '#102', 'Batal', '', '2026-01-01', '2026-12-31', 'cancelled', 'target', 0, 12.50, 'jam', NULL, 'AT', 'AT', NULL),
+			('#206', $1, '#102', 'Forgotten', '', '2026-01-01', '2026-12-31', 'active', 'auto', 0, NULL, '', NULL, 'AT', 'AT', 'AT')`,
 		`INSERT INTO milestones (id, user_id, goal_id, title, due_date, position, celebrate, completed_at, created_at, updated_at, archived_at) VALUES
 			('#301', $1, '#201', 'First 100 km', '2027-03-31', 1, true, 'AT', 'AT', 'AT', NULL),
 			('#302', $1, '#201', 'Dropped', NULL, 2, false, NULL, 'AT', 'AT', 'AT'),
 			('#303', $1, '#204', 'Seminggu', NULL, 1, false, 'AT', 'AT', 'AT', NULL),
 			('#304', $1, '#204', 'Sebulan', NULL, 2, true, NULL, 'AT', 'AT', NULL)`,
 		`INSERT INTO goal_progress_entries (id, user_id, goal_id, value, note, entry_date, created_at, updated_at, archived_at) VALUES
-			('#401', $1, '#201', 12.50, E'Pagi\n\nHujan', '2026-12-05', 'AT', 'AT', NULL),
+			('#401', $1, '#201', 12.50, E'Pagi\n\nHujan [[goal:#203]]', '2026-12-05', 'AT', 'AT', NULL),
 			('#402', $1, '#201', 999999999999.99, '', '2026-12-06', 'AT', 'AT', 'AT'),
 			('#403', $1, '#201', 100, '', '2026-12-24', 'AT', 'AT', NULL)`,
 		`INSERT INTO achievements (id, user_id, source, goal_id, milestone_id, area_id, title, description, achieved_on, evidence, in_cv, in_portfolio,
@@ -49,7 +50,7 @@ func (a account) seed(t *testing.T) {
 			('#504', $1, 'auto', '#202', NULL, '#102', 'Old goal', '', '2026-12-20', '[]', false, false, NULL, false, false, false, NULL, 'AT', 'AT', 'AT'),
 			('#505', $1, 'auto', '#204', NULL, '#101', 'Tidur cukup', '', '2026-12-20', '[]', false, false, NULL, false, false, false, NULL, 'AT', 'AT', NULL)`,
 		`INSERT INTO affirmations (id, user_id, content, last_shown_at, created_at, updated_at, archived_at) VALUES
-			('#551', $1, E'Aku tenang.\n\nAku *cukup*.', '2026-12-21 05:00:00+00', 'AT', 'AT', NULL),
+			('#551', $1, E'Aku tenang.\n\nAku *cukup* [[goal:#201]].', '2026-12-21 05:00:00+00', 'AT', 'AT', NULL),
 			('#552', $1, 'Old affirmation', NULL, 'AT', 'AT', 'AT'),
 			('#553', $1, 'Aku berani', '2026-12-22 05:00:00+00', 'AT', 'AT', NULL)`,
 		`INSERT INTO vision_items (id, user_id, area_id, title, description, image_url, position, created_at, updated_at, archived_at) VALUES
@@ -72,7 +73,7 @@ func (a account) seed(t *testing.T) {
 			($1, '2026-12-24', 1, '#701', 'AT'), ($1, '2026-12-24', 2, '#702', 'AT'), ($1, '2026-12-24', 3, '#703', 'AT'), ($1, '2026-12-20', 1, '#703', 'AT')`,
 		`INSERT INTO notes (id, user_id, title, body, frontmatter, created_at, updated_at, archived_at) VALUES
 			('#601', $1, 'Ide', E'# Ide\r\n\nTautan [[goal:#201|lari]], [[review:#801]], [[daily_log:#751]] dan [[task:#702]]. Dua kali [[goal:#201]].',
-				'{"tags": ["work", "true"], "rating": 1.50, "big": 12345678901234567890, "draft": null}', 'AT', 'AT', NULL),
+				'{"tags": ["work", "true"], "rating": 1.50, "big": 12345678901234567890, "draft": null, "related": ["[[goal:#201|lari \\u00e9]]"]}', 'AT', 'AT', NULL),
 			('#602', $1, 'Old note', 'Ke [[achievement:#502]] dan [[vision_item:#561]].', '{}', 'AT', 'AT', 'AT'),
 			('#603', $1, 'Same', '', '{}', 'AT', 'AT', NULL), ('#604', $1, 'Same', '', '{}', 'AT', 'AT', NULL)`,
 		`INSERT INTO inbox_items (id, user_id, content, source, result_type, result_id, processed_at, created_at, updated_at, archived_at) VALUES
@@ -86,7 +87,7 @@ func (a account) seed(t *testing.T) {
 			('#751', $1, '2026-12-20', 4, '{produktif,"a, b"}', 'Hari yang baik [[note:#601]]', 'Kopi [[task:#701]]', 'AT', 'AT'),
 			('#752', $1, '2026-12-21', NULL, '{}', '', '', 'AT', 'AT')`,
 		`INSERT INTO reviews (id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at) VALUES
-			('#801', $1, 'weekly', '2026-12-21', 'Lancar [[note:#601]]', 'Tidur cukup', 'AT', 'AT', 'AT'),
+			('#801', $1, 'weekly', '2026-12-21', 'Lancar [[note:#601]]', 'Tidur cukup [[goal:#204]]', 'AT', 'AT', 'AT'),
 			('#802', $1, 'monthly', '2026-12-01', '', '', NULL, 'AT', 'AT'),
 			('#803', $1, 'yearly', '2026-01-01', 'Setahun', '', NULL, 'AT', 'AT')`,
 		// The first two happen at once and only their order tells which is latest. The

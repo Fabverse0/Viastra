@@ -19,15 +19,7 @@ const maxTitleRunes = 200
 
 // Import writes the events of an export to an account without any. It adds none of
 // its own. Everything an event can be about must have been imported before.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := timelinedb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	orders := map[int64]bool{}
 	events := archive.Read(in, archive.Table[exportedEvent]{
 		Name: "timelineEvents", Kind: "event", Nullable: []string{"entityDate"},
@@ -65,9 +57,6 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 		row.ID = in.ID(row.ID)
 		return *row, nil
 	})
-	if !in.OK() {
-		return nil
-	}
 	// The latest event of an item tells its state. The database numbers the events
 	// again, in the order in which they are written.
 	slices.SortFunc(events, func(a, b exportedEvent) int { return cmp.Compare(a.EventOrder.Int64, b.EventOrder.Int64) })
@@ -78,8 +67,18 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 			EntityType: event.EntityType, EntityID: event.EntityID, EntityDate: event.EntityDate, Payload: event.Payload, CreatedAt: event.CreatedAt,
 		})
 	}
-	_, err = q.RestoreEvents(ctx, rows)
-	return err
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := timelinedb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		_, err = q.RestoreEvents(ctx, rows)
+		return err
+	}
 }
 
 // validPayload accepts what AppendEvent writes for the event.

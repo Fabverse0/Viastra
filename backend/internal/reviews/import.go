@@ -15,15 +15,7 @@ import (
 
 // Import writes the reviews of an export to an account without any, and indexes the
 // links in them.
-func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Reader) error {
-	q := reviewsdb.New(tx)
-	used, err := q.HasData(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return archive.ErrNotEmpty
-	}
+func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	type periodOf struct {
 		kind  string
 		start time.Time
@@ -51,15 +43,22 @@ func Import(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, in *archive.Read
 			return stored, archive.FieldError{Field: "periodStart", Code: "duplicate_date"}
 		}
 		periods[periodOf{row.Kind, start}] = true
-		row.ID, row.UserID, row.NextFocus, row.Content = in.ID(row.ID), userID, fields.NextFocus, in.Text(row.Content)
+		row.ID, row.UserID, row.NextFocus, row.Content = in.ID(row.ID), userID, in.Text(fields.NextFocus), in.Text(row.Content)
 		sources = append(sources, links.Source{Type: links.TypeReview, ID: row.ID, Texts: []string{row.Content}})
 		return reviewsdb.RestoreReviewsParams(*row), nil
 	})
-	if !in.OK() {
-		return nil
+	return func(ctx context.Context, tx pgx.Tx) error {
+		q := reviewsdb.New(tx)
+		used, err := q.HasData(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if used {
+			return archive.ErrNotEmpty
+		}
+		if _, err := q.RestoreReviews(ctx, rows); err != nil {
+			return err
+		}
+		return links.Restore(ctx, tx, userID, sources)
 	}
-	if _, err := q.RestoreReviews(ctx, rows); err != nil {
-		return err
-	}
-	return links.Restore(ctx, tx, userID, sources)
 }

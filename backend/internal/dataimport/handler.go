@@ -1,9 +1,9 @@
 package dataimport
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -23,19 +23,27 @@ const (
 	// user's turn forever.
 	uploadTimeout = 10 * time.Minute
 	importTimeout = 5 * time.Minute
+	// Every import keeps its upload and its rows in memory, whoever sends it.
+	maxRunning = 2
 )
 
 // Handler accepts the upload.
 type Handler struct {
 	service *Service
 	logger  *slog.Logger
-	// running holds the IDs of the users whose import is not finished. An upload is
-	// kept in memory, so one user gets one at a time.
+	// running holds the IDs of the users whose import is not finished, so that one user
+	// cannot take every slot.
 	running sync.Map
+	slots   chan struct{}
+
+	uploadTimeout, importTimeout time.Duration
 }
 
 func NewHandler(service *Service, logger *slog.Logger) *Handler {
-	return &Handler{service: service, logger: logger}
+	return &Handler{
+		service: service, logger: logger, slots: make(chan struct{}, maxRunning),
+		uploadTimeout: uploadTimeout, importTimeout: importTimeout,
+	}
 }
 
 // Register adds the route behind requireUser.
@@ -68,11 +76,19 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.running.Delete(user.ID)
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "server_busy")
+		return
+	}
 
-	// A writer without deadlines, as in tests, is fine too.
-	connection := http.NewResponseController(w)
-	_ = connection.SetReadDeadline(time.Now().Add(uploadTimeout))
-	file, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUploadBytes))
+	// The server lifts the deadline once it has read the body. A writer without
+	// deadlines, as in tests, is fine too.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(h.uploadTimeout))
+	file := bytes.NewBuffer(make([]byte, 0, min(max(r.ContentLength, 0), maxUploadBytes)+bytes.MinRead))
+	_, err := file.ReadFrom(http.MaxBytesReader(w, r.Body, maxUploadBytes))
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		httpserver.WriteError(w, r, http.StatusRequestEntityTooLarge, archive.ErrTooLarge.Error())
 		return
@@ -82,12 +98,9 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The server keeps reading to notice a client that leaves. A deadline that passes
-	// during the import would look like one.
-	_ = connection.SetReadDeadline(time.Time{})
-	ctx, cancel := context.WithTimeout(r.Context(), importTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), h.importTimeout)
 	defer cancel()
-	result, err := h.service.run(ctx, user.ID, file, dryRun)
+	result, err := h.service.run(ctx, user.ID, file.Bytes(), dryRun)
 	if invalid, ok := errors.AsType[invalidFile](err); ok {
 		httpserver.WriteJSON(w, r, http.StatusUnprocessableEntity,
 			invalidResponse{Error: invalid.Error(), Problems: invalid.problems, HasMore: invalid.hasMore})
@@ -102,6 +115,10 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusConflict
 		}
 		httpserver.WriteError(w, r, status, refused.Error())
+		return
+	}
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		httpserver.WriteError(w, r, http.StatusServiceUnavailable, "import_timeout")
 		return
 	}
 	if err != nil {

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +102,7 @@ func TestOpenRefusesBrokenDocuments(t *testing.T) {
 		{"two documents", document("") + "{}", ErrInvalidData, Problem{Code: "invalid_json"}},
 		{"deep", document(`, "notes": [` + strings.Repeat("[", 1_000_000)), ErrInvalidData, Problem{Table: "notes", Row: 1, Field: "0", Code: "invalid_json"}},
 		{"table twice", document(`, "goals": [], "goals": []`), ErrInvalidData, Problem{Table: "goals", Code: "duplicate_name"}},
-		{"column twice", document(`, "goals": [{}, {"id": 1, "id": 2}]`), ErrInvalidData, Problem{Table: "goals", Row: 2, Field: "id", Code: "duplicate_name"}},
+		{"many tables", document(manyMembers(maxMembers)), ErrInvalidData, Problem{Table: "t63", Code: "unknown_table"}},
 		{"broken UTF-8", document(", \"goals\": [{\"title\": \"\xff\"}]"), ErrInvalidData, Problem{Table: "goals", Row: 1, Field: "title", Code: "invalid_json"}},
 		{"many rows", document(`, "a": [` + strings.Repeat("0,", maxRows) + "0]"), ErrTooLarge, Problem{}},
 	} {
@@ -110,6 +112,53 @@ func TestOpenRefusesBrokenDocuments(t *testing.T) {
 		}
 		if c.problem != (Problem{}) && !reflect.DeepEqual(problems, []Problem{c.problem}) {
 			t.Errorf("%s: problems = %+v, want %+v", c.name, problems, c.problem)
+		}
+	}
+}
+
+func manyMembers(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, `, "t%d": 0`, i)
+	}
+	return b.String()
+}
+
+// A small upload must not need much more memory than the size it unpacks to. Everything
+// that remembers the names in these files needs more than ten times as much.
+func TestReadNeedsLittleMemory(t *testing.T) {
+	const size = 16 << 20
+	names := func() string {
+		var b strings.Builder
+		for i := 0; b.Len() < size; i++ {
+			b.WriteString(`,"_` + strconv.FormatInt(int64(i), 36) + `":0`)
+		}
+		return b.String()
+	}()
+	for name, document := range map[string]string{
+		"many tables":  `{"format":"` + Format + `"` + names + `}`,
+		"many columns": `{"format":"` + Format + `","things":[{"id":"` + testID + `"` + names + `}]}`,
+		"in small rows": `{"format":"` + Format + `","things":[` +
+			strings.TrimSuffix(strings.Repeat(`{"id":"`+testID+`"`+names[:strings.Index(names[maxRowBytes/2:], ",")+maxRowBytes/2]+`},`, 16), ",") + `]}`,
+	} {
+		upload := zipOf(t, zipped{"data.json", strings.NewReader(document)})
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		data, err := Extract(upload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, problems, err := Open(data, readAt)
+		if err == nil {
+			Read(in, testTable, func(row *testRow) (testRow, error) { return *row, nil })
+			problems, _ = in.Finish()
+		}
+		runtime.ReadMemStats(&after)
+		if len(problems) == 0 {
+			t.Errorf("%s: no problem", name)
+		}
+		if used := after.TotalAlloc - before.TotalAlloc; used > 3*size {
+			t.Errorf("%s: allocated %d MB for %d MB of JSON", name, used>>20, len(document)>>20)
 		}
 	}
 }
@@ -217,7 +266,9 @@ func TestReadReportsRows(t *testing.T) {
 	}
 
 	for rows, want := range map[string]Problem{
-		"5": {Table: "things", Row: 1, Code: "invalid_row"},
+		strings.TrimSuffix(row("color", `"red"`), "}") + `, "name": "B"}`: {Table: "things", Row: 1, ID: testID, Field: "name", Code: "duplicate_name"},
+		row("raw", `{"a": 1, "a": 2}`):                                    {Table: "things", Row: 1, ID: testID, Field: "raw", Code: "duplicate_name"},
+		"5":                                                               {Table: "things", Row: 1, Code: "invalid_row"},
 		row("color", `"red"`) + "," + row("color", `"red"`):   {Table: "things", Row: 2, ID: testID, Field: "id", Code: "duplicate_id"},
 		row("name", `"`+strings.Repeat("a", maxRowBytes)+`"`): {Table: "things", Row: 1, Code: "row_too_large"},
 	} {
