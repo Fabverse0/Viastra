@@ -18,7 +18,10 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
 
-const maxTypeBytes = 32
+const (
+	maxTypeBytes = 32
+	idBytes      = 36
+)
 
 // Pattern matches a link in a PostgreSQL regular expression, with the label as its
 // first group. It tidies short previews and does not know about code.
@@ -58,6 +61,19 @@ func Replace(text string, target func(Link) (path, title string, ok bool)) strin
 		}
 		b.WriteString(text[done:m.start] + "[[" + path + bar + label + "]]")
 		done = m.end
+		return true
+	})
+	return b.String() + text[done:]
+}
+
+// MapIDs gives every link the ID that id returns for its own. Nothing else changes.
+func MapIDs(text string, id func(pgtype.UUID) pgtype.UUID) string {
+	var b strings.Builder
+	done := 0
+	scan(text, func(m match) bool {
+		start := m.start + len("[[") + len(m.Type) + len(":")
+		b.WriteString(text[done:start] + id(m.ID).String())
+		done = start + idBytes
 		return true
 	})
 	return b.String() + text[done:]
