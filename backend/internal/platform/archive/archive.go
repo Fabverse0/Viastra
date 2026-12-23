@@ -1,5 +1,6 @@
 // Package archive builds a data export: a zip with one JSON document that holds
-// everything, and a folder of Markdown files that opens as an Obsidian vault.
+// everything, and a folder of Markdown files that opens as an Obsidian vault. Reader
+// takes the JSON document apart again for an import.
 //
 // Each module writes its own rows. Everything goes to temporary files as it is
 // read, so the size of an export is not limited by memory.

@@ -129,7 +129,10 @@ func (s *Service) reviewAt(ctx context.Context, user auth.User, kind string, dat
 func (s *Service) save(ctx context.Context, params reviewsdb.UpsertReviewParams) (reviewsdb.UpsertReviewRow, error) {
 	var row reviewsdb.UpsertReviewRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		var err error
+		err := auth.HoldOffImport(ctx, tx, params.UserID)
+		if err != nil {
+			return err
+		}
 		row, err = s.queries.WithTx(tx).UpsertReview(ctx, params)
 		if err != nil || !params.SetContent {
 			return err

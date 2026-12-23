@@ -14,7 +14,7 @@ Seperti di Obsidian, catatan bisa menyebut data lain, dan setiap halaman menampi
 1. **Tautan memuat tipe dan ID**, misalnya `[[goal:01900000-0000-7000-8000-000000000001|Lari 5 km]]`. Mengganti judul tidak memutusnya. Teks setelah `|` boleh dikosongkan. Di dalam tabel Markdown, `|` ditulis `\|` seperti di Obsidian. Tautan `[[Judul]]` biasa dibiarkan apa adanya.
 2. **Teks tautan tidak boleh memuat kurung siku atau baris baru.** Dengan begitu tautan yang lupa ditutup tidak menelan tautan berikutnya. Fungsi `linkMarkdown` di frontend mengganti karakter itu.
 3. **Tautan di dalam kode diabaikan**, baik di blok kode maupun kode sebaris. Kode sebaris dianggap selesai di akhir baris. Blok kode yang hanya ditandai indentasi tidak dikenali, karena bentuknya sama dengan isi daftar yang menjorok.
-4. **Pengurainya satu**, di `platform/wikilink`, dan dipakai untuk menyimpan tautan maupun untuk ekspor. Teks dibaca satu kali jalan, jadi waktunya sebanding dengan panjang teks. Tidak ada library Markdown yang ditambahkan.
+4. **Menyimpan tautan dan ekspor memakai satu pengurai**, di `platform/wikilink`. Teks dibaca satu kali jalan, jadi waktunya sebanding dengan panjang teks. Pencarian dan cuplikan memakai pengurai kedua di database (butir 18), karena vektor pencarian dihitung PostgreSQL. Tidak ada library Markdown yang ditambahkan.
 
 ### Penyimpanan
 
@@ -37,7 +37,7 @@ Seperti di Obsidian, catatan bisa menyebut data lain, dan setiap halaman menampi
 15. **Ekspor** tidak menyertakan tabel `links`, karena bisa dihitung ulang dari teksnya. `data.json` memuat teks asli. Di folder Markdown, tautan ID diubah menjadi tautan ke berkasnya (ADR 0010).
 16. **Cuplikan pencarian dan ringkasan di daftar catatan** menampilkan teks tautannya saja. Tautan tanpa teks tidak ditampilkan. Tautan yang ditulis di dalam kode juga ikut dirapikan. Ringkasan hanya membaca 1.000 karakter pertama, dan tautan yang terpotong di sana dibuang.
 17. **API log harian dan review sekarang memuat `id`**, supaya tautannya bisa diminta. Nilainya `null` selama belum ada yang disimpan.
-18. **Pencarian hanya membaca teks tautannya.** Fungsi database `strip_link_markers` (migration 00018) mengganti tautan dengan teksnya, dan membuang tautan tanpa teks. Fungsi yang sama dipakai untuk vektor pencarian catatan, log harian, dan review, untuk cuplikannya, dan untuk ringkasan di daftar catatan. Jadi yang dicari sama dengan yang ditampilkan. Deskripsi lain, seperti catatan tugas, bukan asal tautan dan dicari apa adanya.
+18. **Pencarian hanya membaca teks tautannya.** Fungsi database `strip_link_markers` (migration 00018) mengganti penanda di kedua sisi teks tautan dengan karakter kontrol U+0004, dan tautan tanpa teks menjadi satu karakter itu. Dengan begitu teks tautan selalu menjadi kata tersendiri, apa pun yang menempel padanya. Tanpa pemisah, `[[…|Lari]]/[[…|Baca]]` terbaca sebagai satu path dan `<[[…|Lari]]>` sebagai tag HTML, sehingga keduanya tidak bisa ditemukan. Fungsi yang sama dipakai untuk vektor pencarian catatan, log harian, dan review, untuk cuplikannya, dan untuk ringkasan di daftar catatan. Pemisahnya dibuang sebelum sampai ke respons, oleh `fulltext.Snippet` untuk cuplikan dan oleh query untuk ringkasan. Judul catatan dan deskripsi lain, seperti catatan tugas, bukan asal tautan dan dicari apa adanya.
 
 ## Alternatif yang tidak dipilih
 
@@ -45,6 +45,7 @@ Seperti di Obsidian, catatan bisa menyebut data lain, dan setiap halaman menampi
 - **Menyimpan judul di tabel `links`** mengharuskan setiap perubahan judul ikut memperbaruinya.
 - **Memakai URL aplikasi sebagai tautan** ikut rusak saat alamat halaman berubah, dan tidak dikenali Obsidian.
 - **Menyembunyikan catatan yang diarsipkan dari backlink** membuat jumlahnya berubah tanpa penjelasan.
+- **Mengapit teks tautan dengan spasi** ikut tampil di cuplikan, misalnya `( lari )`.
 - **Memecah teks di setiap `[[` di dalam SQL** lalu memeriksa tiap potongan tidak lebih cepat, dan jauh lebih lambat pada teks berisi banyak kurung.
 - **Menulis kolom pencarian dari Go** bisa mengenali blok kode persis seperti penyimpanan tautan, tetapi setiap jalur yang menulis teks harus mengisinya, termasuk impor.
 
@@ -53,15 +54,15 @@ Seperti di Obsidian, catatan bisa menyebut data lain, dan setiap halaman menampi
 - Tautan ke data yang tidak ada tidak dilaporkan. Tampilan bisa mengenalinya karena tautan itu ada di teks tetapi tidak ada di `links`.
 - Mencari `goal` tidak lagi menemukan setiap catatan yang menautkan ke sebuah goal. Mencari ID juga tidak. Daftar penaut ada di `GET /api/links/{type}/{id}`.
 - Tautan tanpa teks tidak bisa dicari, termasuk dengan judul tujuannya.
-- Tautan yang menempel pada kata atau tautan lain tanpa spasi menyatu dengannya, sama seperti di cuplikan: `[[…|lari]]pagi` hanya ditemukan sebagai "laripagi".
+- Teks tautan yang menempel pada kata lain tetap dicari terpisah, walaupun di cuplikan menempel. `[[…|lari]]pagi` tampil sebagai "laripagi" dan ditemukan dengan "lari" atau "pagi", tetapi tidak dengan "laripagi".
 - `strip_link_markers` tidak mengenali kode. Tautan yang ditulis sebagai contoh di blok kode juga dibuang tipe dan ID-nya, begitu juga `\[[…]]` yang oleh pengurai Go tidak dianggap tautan.
-- Ada dua pengurai, di Go dan di database. Perubahan bentuk tautan harus sampai ke keduanya, dan test membandingkannya. Mengubah fungsi database tidak memperbarui vektor yang sudah tersimpan, jadi migration-nya harus menulis ulang ekspresi ketiga kolom.
-- Menyimpan teks jadi lebih lambat kalau isinya banyak tautan. Pada 200 KB berisi 3.600 tautan, waktunya naik dari sekitar 30 ms menjadi 160 sampai 190 ms. Teks biasa, atau teks jahat seperti kurung atau `[[goal:` berulang, bertambah paling banyak beberapa puluh milidetik.
+- Ada dua pengurai, di Go dan di database. Perubahan bentuk tautan harus sampai ke keduanya. Test membandingkan hasilnya pada tabel contoh dan pada 5.000 teks acak dengan benih tetap, di luar kode dan `\[[`. Kesamaan pada teks di luar itu tidak dibuktikan. Mengubah fungsi database tidak memperbarui vektor yang sudah tersimpan, jadi migration-nya harus menulis ulang ekspresi ketiga kolom.
+- Menyimpan teks jadi lebih lambat kalau isinya banyak tautan. Pada 200 KB berisi 3.600 tautan, waktunya naik dari sekitar 30 ms menjadi 120 sampai 190 ms. Teks biasa, atau teks jahat seperti kurung atau `[[goal:` berulang, bertambah paling banyak beberapa puluh milidetik.
 - Migration 00018 menulis ulang ketiga tabel dan menahan baca tulisnya selama berjalan. Dengan 2.000 catatan, 730 log, dan 60 review butuh sekitar 2 detik. Ditambah 20 catatan berisi 200 KB tautan, 7 sampai 16 detik pada database yang dipakai bersama.
 - Teks yang disimpan langsung ke database, tanpa lewat modulnya, tidak punya tautan sampai disimpan ulang. Hal yang sama berlaku setelah migration 00016 dibatalkan lalu dijalankan lagi.
 - Mencari frasa dalam tanda kutip bisa melewati tautan. Untuk `ingin lihat [[goal:…|lari pagi]]`, `"lihat lari"` ketemu.
-- Merapikan cuplikan pencarian memakan sekitar 0,03 sampai 0,05 ms per tautan, sekitar sepertiga dari sebelumnya. Catatan biasa tidak terasa, tetapi 20 catatan yang masing-masing berisi 200 KB tautan butuh 2 sampai 3,5 detik.
-- Impor `data.json` nanti harus memanggil `links.Save` untuk setiap teks.
+- Merapikan cuplikan pencarian memakan sekitar 0,03 sampai 0,06 ms per tautan, seperempat sampai sepertiga dari sebelumnya. Catatan biasa tidak terasa, tetapi 20 catatan yang masing-masing berisi 200 KB tautan butuh 2 sampai 4 detik.
+- Impor `data.json` (ADR 0015) mengisi ulang tabel `links` lewat `links.Batch`, dengan aturan yang sama seperti `links.Save`.
 
 Pengurainya sengaja sederhana. Akibatnya:
 

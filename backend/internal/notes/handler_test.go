@@ -698,6 +698,15 @@ func TestExcerptWithoutLinkIDs(t *testing.T) {
 			t.Errorf("notes for %v = %+v, want the excerpt %q", params, page.Notes, want)
 		}
 	}
+	// The separators around a label stay in the database.
+	note := a.create(t, token, "Judul", "[[goal:"+missingID+"|lari]]pagi [[goal:"+missingID+"]]/subuh")
+	for _, params := range []url.Values{nil, {"q": {"pagi"}}} {
+		page := a.list(t, token, params)
+		i := slices.IndexFunc(page.Notes, func(s Summary) bool { return s.ID == note.ID })
+		if i < 0 || page.Notes[i].Excerpt != "laripagi /subuh" {
+			t.Errorf("notes for %v = %+v, want the excerpt %q", params, page.Notes, "laripagi /subuh")
+		}
+	}
 	// The type of a link is not a word of the note.
 	if page := a.list(t, token, url.Values{"q": {"goal"}}); len(page.Notes) != 0 {
 		t.Errorf("notes for the link type = %+v", page.Notes)

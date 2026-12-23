@@ -2,7 +2,11 @@ package search_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"unicode"
+
+	"github.com/Fabverse0/viastra/backend/internal/search"
 )
 
 // A match shows the label of a link and not its ID.
@@ -69,5 +73,77 @@ func TestTextAroundLinksIsSearched(t *testing.T) {
 	want := []string{"ID rusak", "Judul biasa", "Kurung di label", "Label", "Tanpa penutup"}
 	if got := titles(p.find(t, "goal")); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 		t.Fatalf("results for goal = %q, want %q", got, want)
+	}
+}
+
+// wantNoControls checks that the separators around a label stay in the database.
+func wantNoControls(t *testing.T, found page) {
+	t.Helper()
+	for _, result := range found.Results {
+		if strings.IndexFunc(result.Snippet, unicode.IsControl) >= 0 {
+			t.Errorf("snippet holds a control character: %q", result.Snippet)
+		}
+	}
+}
+
+// A label must stay a word when its link is gone. Without a separator, what stands
+// around it can turn it into part of a path, a host, a tag or an entity.
+func TestLabelsStayWords(t *testing.T) {
+	p := newApp(t).signIn(t, "one")
+	const id = "01900000-0000-7000-8000-0000000000a1"
+	label := func(text string) string { return "[[goal:" + id + "|" + text + "]]" }
+	for _, tc := range []struct {
+		body, snippet string
+		words         []string
+	}{
+		{label("Lari") + "/" + label("Baca"), "Lari/Baca", []string{"lari", "baca"}},
+		{"5km/" + label("Lari"), "5km/Lari", []string{"lari", "5km"}},
+		{label("Lari") + "." + label("Baca"), "Lari.Baca", []string{"baca", "lari"}},
+		{"<" + label("Lari") + ">", "<Lari>", []string{"lari"}},
+		{
+			"tidur <" + label("Target") + " lalu olahraga pagi > 30 menit",
+			"tidur <Target lalu olahraga pagi > 30 menit",
+			[]string{"target", "olahraga"},
+		},
+		{label("lari") + "pagi", "laripagi", []string{"lari", "pagi"}},
+		{"&[[goal:" + id + "]]baca;", "&baca;", []string{"baca"}},
+		{"ingin [[goal:" + id + "]] subuh", "ingin subuh", []string{`"ingin subuh"`}},
+	} {
+		note := p.addNote(t, "Catatan", tc.body)
+		for _, word := range tc.words {
+			found := p.find(t, word)
+			wantNoControls(t, found)
+			i := slices.IndexFunc(found.Results, func(r search.Result) bool { return r.ID == note })
+			if i < 0 {
+				t.Errorf("%q is not found in %q", word, tc.body)
+			} else if found.Results[i].Snippet != tc.snippet {
+				t.Errorf("snippet of %q = %q, want %q", tc.body, found.Results[i].Snippet, tc.snippet)
+			}
+		}
+		p.exec(t, "DELETE FROM notes WHERE id = $1", note)
+	}
+}
+
+// The two texts of a log or a review must not run into each other.
+func TestBothTextsStayApart(t *testing.T) {
+	p := newApp(t).signIn(t, "one")
+	p.addLog(t, "2027-01-05", "embun", "rumah")
+	p.addReview(t, "weekly", "2027-01-04", "sawah", "gunung")
+	for _, word := range []string{"embun", "rumah", "sawah", "gunung"} {
+		if found := p.find(t, word); len(found.Results) != 1 {
+			t.Errorf("results for %q = %+v", word, found.Results)
+		}
+	}
+}
+
+// A title is plain text and is shown as it was typed, so all of it is searched.
+func TestTitlesAreSearchedAsTyped(t *testing.T) {
+	p := newApp(t).signIn(t, "one")
+	const title = "[[goal:01900000-0000-7000-8000-0000000000a1|rencana]]"
+	p.addNote(t, title, "")
+	for _, word := range []string{"goal", "rencana", "01900000"} {
+		if got := titles(p.find(t, word)); !slices.Equal(got, []string{title}) {
+			t.Errorf("results for %q = %q", word, got)
+		}
 	}
 }

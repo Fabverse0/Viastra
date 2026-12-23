@@ -91,9 +91,9 @@ func (q *Queries) GetNote(ctx context.Context, arg GetNoteParams) (GetNoteRow, e
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, title, left(strip_link_markers(
+SELECT id, title, left(replace(strip_link_markers(
            CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END
-       ), 200)::text AS excerpt, updated_at, archived_at
+       ), E'\x04', ''), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
@@ -119,7 +119,8 @@ type ListNotesRow struct {
 }
 
 // Only the start of a long body is tidied. A link that the cut left open is dropped,
-// because it would show a piece of its ID.
+// because it would show a piece of its ID. U+0004 is what strip_link_markers puts
+// around labels.
 func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNotesRow, error) {
 	rows, err := q.db.Query(ctx, listNotes,
 		arg.UserID,
@@ -153,9 +154,9 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNot
 }
 
 const searchNotes = `-- name: SearchNotes :many
-SELECT id, title, left(strip_link_markers(
+SELECT id, title, left(replace(strip_link_markers(
            CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END
-       ), 200)::text AS excerpt, updated_at, archived_at
+       ), E'\x04', ''), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean

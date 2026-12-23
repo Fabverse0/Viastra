@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/links/linksdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
 	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 )
 
@@ -39,30 +40,67 @@ const (
 // checked here, because an error would tell what other users have.
 func Save(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, sourceType string, sourceID pgtype.UUID, texts ...string) error {
 	q := linksdb.New(tx)
+	source := ref{sourceType, sourceID}
 	if err := q.DeleteLinks(ctx, linksdb.DeleteLinksParams{UserID: userID, SourceType: sourceType, SourceID: sourceID}); err != nil {
 		return err
 	}
 	params := linksdb.InsertLinksParams{UserID: userID, SourceType: sourceType, SourceID: sourceID}
+	for _, target := range targets(source, texts) {
+		params.TargetTypes = append(params.TargetTypes, target.kind)
+		params.TargetIds = append(params.TargetIds, target.id)
+	}
+	if len(params.TargetIds) == 0 {
+		return nil
+	}
+	return q.InsertLinks(ctx, params)
+}
+
+// A Batch is Save for many new items of an import at once.
+type Batch struct{ rows []linksdb.RestoreLinksParams }
+
+// Add takes the links of an item. The error is for a file with too many of them.
+func (b *Batch) Add(in *archive.Reader, userID pgtype.UUID, sourceType string, sourceID pgtype.UUID, texts ...string) error {
+	found := targets(ref{sourceType, sourceID}, texts)
+	if err := in.CountLinks(len(found)); err != nil {
+		return err
+	}
+	if !in.OK() {
+		return nil // Nothing of this file will be stored.
+	}
+	for i, target := range found {
+		b.rows = append(b.rows, linksdb.RestoreLinksParams{
+			UserID: userID, SourceType: sourceType, SourceID: sourceID,
+			TargetType: target.kind, TargetID: target.id, Position: int32(i) + 1,
+		})
+	}
+	return nil
+}
+
+// Store writes the links in the transaction that stores the items.
+func (b *Batch) Store(ctx context.Context, tx pgx.Tx) error {
+	_, err := linksdb.New(tx).RestoreLinks(ctx, b.rows)
+	return err
+}
+
+// targets returns the different targets of an item's texts, in order.
+func targets(source ref, texts []string) []ref {
+	var found []ref
 	// An item that mentions itself is not a link.
-	seen := map[ref]bool{{sourceType, sourceID}: true}
+	seen := map[ref]bool{source: true}
 	for _, text := range texts {
 		for link := range wikilink.All(text) {
 			target := ref{link.Type, link.ID}
 			if seen[target] {
 				continue
 			}
-			if len(params.TargetIds) == maxTargets {
-				break
+			if len(found) == maxTargets {
+				return found
 			}
 			seen[target] = true
-			params.TargetTypes = append(params.TargetTypes, link.Type)
-			params.TargetIds = append(params.TargetIds, link.ID)
+			found = append(found, target)
 		}
 	}
-	if len(params.TargetIds) == 0 {
-		return nil
-	}
-	return q.InsertLinks(ctx, params)
+	return found
 }
 
 type ref struct {
