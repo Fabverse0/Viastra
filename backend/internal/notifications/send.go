@@ -1,9 +1,11 @@
 package notifications
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,6 +22,9 @@ const channelWebPush = "web_push"
 // What came of a notification that will not be tried again. The names are stored.
 const (
 	outcomeSent = "sent"
+	// outcomeUnconfirmed means that it may have arrived. A missing notification is
+	// better than a repeated one.
+	outcomeUnconfirmed = "unconfirmed"
 	// outcomeNothingToSay means that the summary was empty or the check-in was written.
 	outcomeNothingToSay = "nothing_to_say"
 	// outcomeUndeliverable means that every device is gone or refused the message.
@@ -32,9 +37,21 @@ const (
 	recipientsPerPage = 20
 	startLimit        = 20 * time.Second
 	sendLimit         = 25 * time.Second
-	recordLimit       = 3 * time.Second
 	testLimit         = 12 * time.Second
+	// recordLimit has to be shorter than the time a job gets to notice that it is over.
+	recordLimit = 3 * time.Second
 )
+
+// outlasting returns a context that ends recordLimit after ctx does, for writing
+// down what has already happened.
+func outlasting(ctx context.Context) (context.Context, context.CancelFunc) {
+	longer, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(recordLimit, cancel) })
+	return longer, func() {
+		stop()
+		cancel()
+	}
+}
 
 type recipient struct {
 	user    auth.User
@@ -44,10 +61,12 @@ type recipient struct {
 // A delivery is a notice that this run claimed, so nobody else sends it.
 type delivery struct {
 	id          pgtype.UUID
-	to          recipient
+	userID      pgtype.UUID
+	due         notice
+	text        payload
+	affirmation pgtype.UUID // Valid when the text shows it.
+	devices     []notificationsdb.PushSubscription
 	message     webpush.Message
-	kind        string
-	affirmation pgtype.UUID
 	results     []error // One per device.
 }
 
@@ -61,7 +80,7 @@ func (p *Push) SendDue(ctx context.Context) error {
 	after := pgtype.UUID{Valid: true}
 	for start := time.Now(); ; {
 		page, err := p.queries.ListPushRecipients(ctx, notificationsdb.ListPushRecipientsParams{
-			AfterID: after, MaxRows: recipientsPerPage,
+			AfterID: after, RejectedBefore: p.rejectedBefore(), MaxRows: recipientsPerPage,
 		})
 		if err != nil {
 			return errors.Join(append(problems, fmt.Errorf("list recipients: %w", err))...)
@@ -80,19 +99,57 @@ func (p *Push) SendDue(ctx context.Context) error {
 	}
 }
 
+func (p *Push) rejectedBefore() pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: p.now().Add(-retryRejected), Valid: true}
+}
+
 func (p *Push) sendPage(ctx context.Context, page []notificationsdb.NotificationSetting) error {
+	recordCtx, cancel := outlasting(ctx)
+	defer cancel()
+	claimed, problems := p.claimDue(ctx, recordCtx, page)
+	if len(claimed) == 0 {
+		return errors.Join(problems...)
+	}
+
+	// Writing the texts takes time. Meanwhile someone may have signed out.
 	recipients, err := p.recipients(ctx, page)
 	if err != nil {
-		return err
+		problems = append(problems, err)
+	}
+	now := p.now()
+	var ready []*delivery
+	for _, d := range claimed {
+		d.devices = recipients[d.userID].devices
+		ttl := d.due.until.Sub(now)
+		if len(d.devices) > 0 && ttl >= minShelfLife {
+			d.message, err = d.text.message(d.due.kind, ttl, urgencyOf(d.due.kind))
+			if err == nil {
+				ready = append(ready, d)
+				continue
+			}
+			problems = append(problems, err)
+		}
+		problems = append(problems, p.release(recordCtx, d))
+	}
+
+	p.sendAll(ctx, ready)
+	for _, d := range ready {
+		problems = append(problems, p.record(recordCtx, d))
+	}
+	return errors.Join(problems...)
+}
+
+// claimDue claims what is due for a page of users, and writes the texts.
+func (p *Push) claimDue(ctx, recordCtx context.Context, page []notificationsdb.NotificationSetting) (claimed []*delivery, problems []error) {
+	recipients, err := p.recipients(ctx, page)
+	if err != nil {
+		return nil, []error{err}
 	}
 	now := p.now()
 	done, err := p.handled(ctx, page, now)
 	if err != nil {
-		return err
+		return nil, []error{err}
 	}
-
-	var problems []error
-	var deliveries []*delivery
 	for _, settings := range page {
 		to, ok := recipients[settings.UserID]
 		if !ok {
@@ -108,33 +165,27 @@ func (p *Push) sendPage(ctx context.Context, page []notificationsdb.Notification
 			if done[key(settings.UserID, due.day, due.kind)] {
 				continue
 			}
-			claimed, err := p.claim(ctx, to, due, now)
+			if ctx.Err() != nil {
+				return claimed, append(problems, ctx.Err())
+			}
+			d, err := p.claim(ctx, recordCtx, to.user, due, now)
 			if err != nil {
 				problems = append(problems, fmt.Errorf("prepare %s: %w", due.kind, err))
 			}
-			if claimed != nil {
-				deliveries = append(deliveries, claimed)
+			if d != nil {
+				claimed = append(claimed, d)
 			}
 		}
 	}
-
-	p.sendAll(ctx, deliveries)
-
-	// What was sent has to be written down, also when the time of the job is over.
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordLimit)
-	defer cancel()
-	for _, sent := range deliveries {
-		if err := p.record(recordCtx, sent, now, ctx.Err() != nil); err != nil {
-			problems = append(problems, err)
-		}
-	}
-	return errors.Join(problems...)
+	return claimed, problems
 }
 
 // recipients returns who of a page has a device to send to, and forgets the devices
 // whose session ended.
 func (p *Push) recipients(ctx context.Context, page []notificationsdb.NotificationSetting) (map[pgtype.UUID]recipient, error) {
-	rows, err := p.queries.ListRecipientDevices(ctx, userIDs(page))
+	rows, err := p.queries.ListRecipientDevices(ctx, notificationsdb.ListRecipientDevicesParams{
+		UserIds: userIDs(page), RejectedBefore: p.rejectedBefore(),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list devices: %w", err)
 	}
@@ -192,9 +243,10 @@ func userIDs(page []notificationsdb.NotificationSetting) []pgtype.UUID {
 // claim takes a notice for this run and writes its text. It returns nil when
 // another run has it, or when there is nothing to say. From here on the notice is
 // never sent by anyone else, unless it is released.
-func (p *Push) claim(ctx context.Context, to recipient, due notice, now time.Time) (*delivery, error) {
-	id, err := p.queries.ClaimDelivery(ctx, notificationsdb.ClaimDeliveryParams{
-		UserID: to.user.ID, Day: pgtype.Date{Time: due.day, Valid: true}, Kind: due.kind, Channel: channelWebPush,
+func (p *Push) claim(ctx, recordCtx context.Context, user auth.User, due notice, now time.Time) (*delivery, error) {
+	// Not with ctx: a claim that was cut off could stay without anyone knowing.
+	id, err := p.queries.ClaimDelivery(recordCtx, notificationsdb.ClaimDeliveryParams{
+		UserID: user.ID, Day: pgtype.Date{Time: due.day, Valid: true}, Kind: due.kind, Channel: channelWebPush,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -202,28 +254,24 @@ func (p *Push) claim(ctx context.Context, to recipient, due notice, now time.Tim
 	if err != nil {
 		return nil, fmt.Errorf("claim: %w", err)
 	}
-	text, affirmation, err := p.compose(ctx, to.user, due, now)
-	if err == nil && text == nil {
-		return nil, p.finish(ctx, to.user.ID, id, outcomeNothingToSay)
-	}
-	var message webpush.Message
-	if err == nil {
-		message, err = text.message(due.kind, due.until.Sub(now), urgencyOf(due.kind))
-	}
+	d := &delivery{id: id, userID: user.ID, due: due}
+	text, affirmation, err := p.compose(ctx, user, due, now)
 	if err != nil {
-		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordLimit)
-		defer cancel()
-		return nil, errors.Join(err, p.release(releaseCtx, to.user.ID, id))
+		return nil, errors.Join(err, p.release(recordCtx, d))
 	}
-	return &delivery{id: id, to: to, message: message, kind: due.kind, affirmation: affirmation}, nil
+	if text == nil {
+		return nil, p.finish(recordCtx, d, outcomeNothingToSay)
+	}
+	d.text, d.affirmation = *text, affirmation
+	return d, nil
 }
 
 func (p *Push) sendAll(ctx context.Context, deliveries []*delivery) {
 	ctx, cancel := context.WithTimeout(ctx, sendLimit)
 	defer cancel()
 	var all sync.WaitGroup
-	for _, sending := range deliveries {
-		all.Go(func() { sending.results = p.send(ctx, sending.to.devices, sending.message) })
+	for _, d := range deliveries {
+		all.Go(func() { d.results = p.send(ctx, d.devices, d.message) })
 	}
 	all.Wait()
 }
@@ -240,65 +288,72 @@ func (p *Push) send(ctx context.Context, devices []notificationsdb.PushSubscript
 	return results
 }
 
-// record writes down what came of a delivery. One device that got it is enough. If
-// all of them failed for a reason that may pass, the next run tries again, except
-// when this run was cut off: then nobody knows what arrived.
-func (p *Push) record(ctx context.Context, sent *delivery, now time.Time, cutOff bool) error {
+// record writes down what came of a delivery. One device that got it is enough. The
+// next run tries again only when it certainly reached none.
+func (p *Push) record(ctx context.Context, d *delivery) error {
 	var problems []error
-	arrived, mayPass := false, false
-	for i, device := range sent.to.devices {
-		switch status, err := p.settle(ctx, device, sent.results[i]); {
-		case err != nil:
-			problems = append(problems, err)
-		case status == resultSent:
-			arrived = true
-		case status == resultFailed:
-			mayPass = true
-		}
+	results := map[string]bool{}
+	for i, device := range d.devices {
+		result, err := p.settle(ctx, device, d.results[i])
+		results[result] = true
+		problems = append(problems, err)
 	}
-	userID := sent.to.user.ID
 	switch {
-	case arrived:
-		problems = append(problems, p.finish(ctx, userID, sent.id, outcomeSent))
-		if sent.affirmation.Valid {
-			problems = append(problems, p.affirmations.RecordShown(ctx, userID, sent.affirmation, now))
+	case results[resultSent]:
+		problems = append(problems, p.finish(ctx, d, outcomeSent))
+		if d.affirmation.Valid {
+			problems = append(problems, p.affirmations.RecordShown(ctx, d.userID, d.affirmation, p.now()))
 		}
-	case mayPass && cutOff:
-	case mayPass:
-		problems = append(problems, p.release(ctx, userID, sent.id))
+	case results[resultUnconfirmed]:
+		problems = append(problems, p.finish(ctx, d, outcomeUnconfirmed))
+	case results[resultFailed]:
+		problems = append(problems, p.release(ctx, d))
 	default:
-		problems = append(problems, p.finish(ctx, userID, sent.id, outcomeUndeliverable))
+		problems = append(problems, p.finish(ctx, d, outcomeUndeliverable))
 	}
 	return errors.Join(problems...)
 }
 
-// What happened on one device.
+// What happened on one device. A test shows these names, except resultUnconfirmed.
 const (
-	resultSent = "sent"
-	// resultRemoved means that the browser gave up its subscription, so it is deleted.
-	resultRemoved  = "removed"
-	resultRejected = "rejected"
-	resultFailed   = "failed"
+	resultSent     = "sent"
+	resultGone     = statusGone
+	resultRejected = statusRejected
+	// resultFailed means that nothing arrived, for a reason that may pass.
+	resultFailed      = "failed"
+	resultUnconfirmed = "unconfirmed"
 )
 
 // settle keeps the device up to date with what its push service answered. The
 // error tells that a device was refused, and only the first time.
 func (p *Push) settle(ctx context.Context, device notificationsdb.PushSubscription, result error) (string, error) {
+	mark := func(failure string) error {
+		return wrap("mark device", p.queries.MarkDeviceFailed(ctx, notificationsdb.MarkDeviceFailedParams{
+			UserID: device.UserID, ID: device.ID, Failure: failure, At: pgtype.Timestamptz{Time: p.now(), Valid: true},
+		}))
+	}
 	if result == nil {
-		return resultSent, nil
+		if !device.Failure.Valid {
+			return resultSent, nil
+		}
+		return resultSent, wrap("clear failure of device", p.queries.ClearDeviceFailure(ctx, notificationsdb.ClearDeviceFailureParams{
+			UserID: device.UserID, ID: device.ID,
+		}))
 	}
 	if errors.Is(result, webpush.ErrGone) {
-		_, err := p.queries.DeleteDevice(ctx, notificationsdb.DeleteDeviceParams{UserID: device.UserID, ID: device.ID})
-		return resultRemoved, wrap("delete device", err)
+		return resultGone, mark(statusGone)
 	}
 	if refused, ok := errors.AsType[*webpush.RejectedError](result); ok {
-		first, err := p.queries.MarkDeviceRejected(ctx, notificationsdb.MarkDeviceRejectedParams{UserID: device.UserID, ID: device.ID})
-		if err == nil && first > 0 {
-			err = refused
+		err := mark(statusRejected)
+		if device.Failure.String != statusRejected {
+			err = errors.Join(refused, err)
 		}
-		return resultRejected, wrap("send to device", err)
+		return resultRejected, err
 	}
 	p.logger.WarnContext(ctx, "notification did not reach a device", "device_id", device.ID, "error", result)
+	if errors.Is(result, webpush.ErrUnconfirmed) {
+		return resultUnconfirmed, nil
+	}
 	return resultFailed, nil
 }
 
@@ -307,8 +362,8 @@ type TestResult struct {
 	Status   string      `json:"status"`
 }
 
-// sendTest goes to all devices of a user, also to those that were refused before.
-// It ignores the quiet hours, because the user is waiting for it.
+// sendTest goes to all devices of a user that are not gone, also to those that were
+// refused before. It ignores the quiet hours, because the user is waiting for it.
 func (p *Push) sendTest(ctx context.Context, user auth.User) ([]TestResult, error) {
 	if !p.client.Available() {
 		return nil, errUnavailable
@@ -324,34 +379,46 @@ func (p *Push) sendTest(ctx context.Context, user auth.User) ([]TestResult, erro
 	if err != nil {
 		return nil, err
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, testLimit)
-	defer cancel()
-	sent := p.send(sendCtx, devices, message)
-	results := make([]TestResult, len(devices))
-	for i, device := range devices {
-		status, err := p.settle(ctx, device, sent[i])
+	if wait := p.tests.start(user.ID, p.now()); wait > 0 {
+		return nil, tooManyTestsError{wait}
+	}
+	defer func() { p.tests.finish(user.ID, p.now()) }()
+
+	reachable := slices.DeleteFunc(slices.Clone(devices), func(device notificationsdb.PushSubscription) bool {
+		return device.Failure.String == statusGone
+	})
+	sendCtx, cancelSend := context.WithTimeout(ctx, testLimit)
+	defer cancelSend()
+	// The user may leave the page meanwhile.
+	recordCtx, cancelRecord := outlasting(ctx)
+	defer cancelRecord()
+	results := map[pgtype.UUID]string{}
+	for i, sent := range p.send(sendCtx, reachable, message) {
+		device := reachable[i]
+		result, err := p.settle(recordCtx, device, sent)
 		if _, refused := errors.AsType[*webpush.RejectedError](err); refused {
 			p.logger.WarnContext(ctx, "device was refused", "device_id", device.ID, "error", err)
 		} else if err != nil {
 			return nil, err
 		}
-		if status == resultSent && device.RejectedAt.Valid {
-			err := p.queries.ClearDeviceRejected(ctx, notificationsdb.ClearDeviceRejectedParams{UserID: user.ID, ID: device.ID})
-			if err != nil {
-				return nil, fmt.Errorf("clear refusal: %w", err)
-			}
+		if result == resultUnconfirmed {
+			result = resultFailed
 		}
-		results[i] = TestResult{DeviceID: device.ID, Status: status}
+		results[device.ID] = result
 	}
-	return results, nil
+	list := make([]TestResult, len(devices))
+	for i, device := range devices {
+		list[i] = TestResult{DeviceID: device.ID, Status: cmp.Or(results[device.ID], resultGone)}
+	}
+	return list, nil
 }
 
-func (p *Push) finish(ctx context.Context, userID, id pgtype.UUID, outcome string) error {
-	return wrap("finish delivery", p.queries.FinishDelivery(ctx, notificationsdb.FinishDeliveryParams{UserID: userID, ID: id, Outcome: outcome}))
+func (p *Push) finish(ctx context.Context, d *delivery, outcome string) error {
+	return wrap("finish delivery", p.queries.FinishDelivery(ctx, notificationsdb.FinishDeliveryParams{UserID: d.userID, ID: d.id, Outcome: outcome}))
 }
 
-func (p *Push) release(ctx context.Context, userID, id pgtype.UUID) error {
-	return wrap("release delivery", p.queries.ReleaseDelivery(ctx, notificationsdb.ReleaseDeliveryParams{UserID: userID, ID: id}))
+func (p *Push) release(ctx context.Context, d *delivery) error {
+	return wrap("release delivery", p.queries.ReleaseDelivery(ctx, notificationsdb.ReleaseDeliveryParams{UserID: d.userID, ID: d.id}))
 }
 
 func wrap(action string, err error) error {

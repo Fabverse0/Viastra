@@ -24,10 +24,16 @@ const maxDevices = 10
 
 const (
 	statusActive = "active"
-	// statusRejected means that the push service refused a message for good, so
-	// nothing is sent there until the device registers again or a test arrives.
+	// statusRejected means that the push service refused a message for good. It is tried
+	// again after retryRejected, because the fault may have been on this server.
 	statusRejected = "rejected"
+	// statusGone means that the browser gave up its subscription. The row stays, so that
+	// the browser can tell this from being removed by its user, and registers again.
+	statusGone = "gone"
 )
+
+// retryRejected is under a day, so that what is sent at the same time every day tries again.
+const retryRejected = 20 * time.Hour
 
 var (
 	errUnavailable    = errors.New("push is not configured")
@@ -66,6 +72,7 @@ type Push struct {
 	affirmations affirmationRecorder
 	now          func() time.Time
 	logger       *slog.Logger
+	tests        testLimiter
 }
 
 // NewPush takes a nil client when no key is configured. Then nothing is sent.
@@ -73,6 +80,7 @@ func NewPush(pool *pgxpool.Pool, client *webpush.Client, sessions sessionReader,
 	return &Push{
 		pool: pool, queries: notificationsdb.New(pool), client: client, sessions: sessions, summaries: summaries,
 		checkIns: checkIns, affirmations: affirmations, now: now, logger: logger,
+		tests: testLimiter{until: map[pgtype.UUID]time.Time{}},
 	}
 }
 
@@ -92,8 +100,8 @@ func toDevice(row notificationsdb.PushSubscription, sessionID pgtype.UUID) Devic
 		ID: row.ID, Browser: row.Browser, Platform: row.Platform, Current: row.SessionID == sessionID,
 		Status: statusActive, CreatedAt: row.CreatedAt.Time.UTC(),
 	}
-	if row.RejectedAt.Valid {
-		device.Status = statusRejected
+	if row.Failure.Valid {
+		device.Status = row.Failure.String
 	}
 	return device
 }
@@ -144,7 +152,8 @@ func (p *Push) withoutEnded(ctx context.Context, rows []notificationsdb.PushSubs
 }
 
 // register ties a browser to a session. Doing it again updates the browser, also
-// when someone else signed in there. It reports whether the device is new.
+// when someone else signed in there, but then only with the same keys. It reports
+// whether the device is new.
 func (p *Push) register(ctx context.Context, userID, sessionID pgtype.UUID, subscription webpush.Subscription, userAgent string) (device Device, created bool, err error) {
 	if !p.client.Available() {
 		return Device{}, false, errUnavailable
@@ -153,15 +162,16 @@ func (p *Push) register(ctx context.Context, userID, sessionID pgtype.UUID, subs
 	if err != nil {
 		return Device{}, false, err
 	}
+	// Not in the transaction, where it would hold locks that a running job may want.
+	if err := p.queries.DeleteEndedDevices(ctx, ended); err != nil {
+		return Device{}, false, fmt.Errorf("delete devices of ended sessions: %w", err)
+	}
 	endpoint := subscription.Endpoint.Reveal()
 	browser, platform := describe(userAgent)
 	var row notificationsdb.PushSubscription
 	err = pgx.BeginTxFunc(ctx, p.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := p.queries.WithTx(tx)
-		if err := q.LockDevices(ctx, userID); err != nil {
-			return err
-		}
-		if err := q.DeleteEndedDevices(ctx, ended); err != nil {
+		if err := q.LockDevices(ctx); err != nil {
 			return err
 		}
 		if err := q.DeleteReplacedDevice(ctx, notificationsdb.DeleteReplacedDeviceParams{
@@ -180,6 +190,9 @@ func (p *Push) register(ctx context.Context, userID, sessionID pgtype.UUID, subs
 			UserID: userID, SessionID: sessionID, Endpoint: endpoint,
 			P256dh: []byte(subscription.P256dh.Reveal()), AuthSecret: []byte(subscription.Auth.Reveal()), Browser: browser, Platform: platform,
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return webpush.ErrInvalidKeys
+		}
 		return err
 	})
 	if err != nil {

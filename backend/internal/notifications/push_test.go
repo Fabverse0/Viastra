@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"slices"
 	"strings"
 	"sync"
@@ -37,10 +38,17 @@ const (
 	windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 )
 
+// Not a status: what happens instead of an answer.
+const (
+	noConnection = 0
+	// noAnswer means that the message was taken.
+	noAnswer = -1
+)
+
 // pushServices stands in for the push services. It answers 201 unless told otherwise.
 type pushServices struct {
 	mu       sync.Mutex
-	statuses map[string]int // By endpoint. 0 is a network error.
+	statuses map[string]int // By endpoint.
 	received []*http.Request
 	bodies   [][]byte
 	// before runs while a request is on its way.
@@ -48,6 +56,9 @@ type pushServices struct {
 }
 
 func (s *pushServices) RoundTrip(r *http.Request) (*http.Response, error) {
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
 	body, _ := io.ReadAll(r.Body)
 	if s.before != nil {
 		s.before()
@@ -60,8 +71,12 @@ func (s *pushServices) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !ok {
 		status = http.StatusCreated
 	}
-	if status == 0 {
-		return nil, errors.New("connection reset")
+	if status == noConnection {
+		return nil, errors.New("connection refused")
+	}
+	httptrace.ContextClientTrace(r.Context()).WroteRequest(httptrace.WroteRequestInfo{})
+	if status == noAnswer {
+		return nil, context.DeadlineExceeded
 	}
 	return &http.Response{StatusCode: status, Header: http.Header{}, Body: http.NoBody}, nil
 }
@@ -394,7 +409,7 @@ func TestSendTest(t *testing.T) {
 	a := newPushApp(t)
 	token := a.signIn(t, "owner")
 	a.exec(t, "UPDATE users SET locale = 'en'")
-	statuses := map[string]int{"sent": 201, "removed": 410, "rejected": 403, "failed": 503}
+	statuses := map[string]int{"sent": http.StatusCreated, "gone": 410, "rejected": 403, "failed": 503}
 	ids, browsers := map[string]string{}, map[string]browser{}
 	for name, status := range statuses {
 		browsers[name] = newBrowser(t, "secret-"+name)
@@ -430,6 +445,9 @@ func TestSendTest(t *testing.T) {
 	if len(got) != len(ids) {
 		t.Errorf("results = %v, want none for the ended session", got)
 	}
+	if received := a.services.received; len(received) != len(ids) {
+		t.Errorf("messages = %d, want %d", len(received), len(ids))
+	}
 	for i, r := range a.services.received {
 		if strings.HasSuffix(r.URL.Path, "secret-sent") {
 			want := payload{Title: "Test notification", Body: "Viastra notifications reach this device.", Tag: "test", URL: "/settings", Lang: "en"}
@@ -446,17 +464,157 @@ func TestSendTest(t *testing.T) {
 		}
 		return found
 	}
-	if got := status(); got[ids["rejected"]] != "rejected" || got[ids["sent"]] != "active" || got[ids["failed"]] != "active" || len(got) != 3 {
+	if got := status(); got[ids["rejected"]] != "rejected" || got[ids["sent"]] != "active" || got[ids["failed"]] != "active" || got[ids["gone"]] != "gone" || len(got) != 4 {
 		t.Errorf("devices after the test = %v", got)
 	}
-	// The user fixed it and tries again.
+	// The user fixed it and tries again. What is gone stays gone.
+	a.services.take()
 	a.services.answer(browsers["rejected"].endpoint, 201)
-	send()
-	if got := status(); got[ids["rejected"]] != "active" {
+	a.services.answer(browsers["gone"].endpoint, 201)
+	a.services.answer(browsers["failed"].endpoint, noAnswer)
+	a.now = a.now.Add(testPause)
+	if got := send(); got[ids["gone"]] != "gone" || got[ids["failed"]] != "failed" || len(got) != 4 {
+		t.Errorf("second test = %v", got)
+	}
+	if called := a.services.take(); len(called) != 3 || slices.Contains(called, browsers["gone"].endpoint) {
+		t.Errorf("the second test called %q", called)
+	}
+	if got := status(); got[ids["rejected"]] != "active" || got[ids["gone"]] != "gone" {
 		t.Errorf("devices after a successful test = %v", got)
 	}
 	if strings.Contains(a.log.String(), "secret-") {
 		t.Errorf("the log has an endpoint: %s", a.log)
+	}
+}
+
+func TestTestsAreLimitedPerUser(t *testing.T) {
+	a := newPushApp(t)
+	owner, other := a.signIn(t, "owner"), a.signIn(t, "other")
+	a.register(t, owner, newBrowser(t, "owner"), http.StatusCreated)
+	a.register(t, other, newBrowser(t, "other"), http.StatusCreated)
+	test := func(token string) (status int, code, retryAfter string) {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/push/test", nil)
+		req.Header.Set("Cookie", "viastra_session="+token)
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		var body struct{ Error string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body.Error, rec.Header().Get("Retry-After")
+	}
+	want := func(when, token string, wantStatus int, wantAfter string) {
+		t.Helper()
+		status, code, after := test(token)
+		if status != wantStatus || after != wantAfter || (status == http.StatusTooManyRequests) != (code == "too_many_tests") {
+			t.Errorf("%s: test = %d %q, Retry-After %q, want %d and %q", when, status, code, after, wantStatus, wantAfter)
+		}
+	}
+	a.services.before = sync.OnceFunc(func() { want("while one is running", owner, http.StatusTooManyRequests, "10") })
+	want("first", owner, http.StatusOK, "")
+	a.now = a.now.Add(100 * time.Millisecond)
+	want("right after", owner, http.StatusTooManyRequests, "10")
+	want("another user", other, http.StatusOK, "")
+	a.now = a.now.Add(8 * time.Second)
+	want("later", owner, http.StatusTooManyRequests, "2")
+	a.now = a.now.Add(2 * time.Second)
+	want("after the pause", owner, http.StatusOK, "")
+	a.now = a.now.Add(time.Minute)
+	want("much later", owner, http.StatusOK, "")
+	if n := len(a.push.tests.until); n != 1 {
+		t.Errorf("%d users are remembered, want 1", n)
+	}
+}
+
+// Whoever leaves the page during a test must not turn it into a fault of the server.
+func TestSendTestGoesOnWithoutTheClient(t *testing.T) {
+	a := newPushApp(t)
+	b := newBrowser(t, "one")
+	token := a.signIn(t, "owner")
+	a.register(t, token, b, http.StatusCreated)
+	a.services.answer(b.endpoint, http.StatusGone)
+	ctx, leave := context.WithCancel(t.Context())
+	a.services.before = leave
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/push/test", nil)
+	req.Header.Set("Cookie", "viastra_session="+token)
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("test = %d %s", rec.Code, rec.Body)
+	}
+	if n := a.count(t, "push_subscriptions WHERE failure = 'gone'"); n != 1 {
+		t.Error("what the push service said was lost")
+	}
+}
+
+func TestRegisteringAgainClearsAFailure(t *testing.T) {
+	a := newPushApp(t)
+	token, b := a.signIn(t, "owner"), newBrowser(t, "one")
+	for _, failure := range []string{"gone", "rejected"} {
+		a.register(t, token, b, map[string]int{"gone": http.StatusCreated, "rejected": http.StatusOK}[failure])
+		a.exec(t, "UPDATE push_subscriptions SET failure = $1, failed_at = now()", failure)
+		if devices := a.devices(t, token); len(devices) != 1 || devices[0].Status != failure {
+			t.Errorf("devices = %+v, want one that is %s", devices, failure)
+		}
+		a.register(t, token, b, http.StatusOK)
+		if devices := a.devices(t, token); len(devices) != 1 || devices[0].Status != "active" {
+			t.Errorf("devices after registering again = %+v", devices)
+		}
+	}
+}
+
+func TestTakingOverABrowserNeedsItsKeys(t *testing.T) {
+	a := newPushApp(t)
+	owner, other := a.signIn(t, "owner"), a.signIn(t, "other")
+	shared := newBrowser(t, "shared")
+	id := a.register(t, owner, shared, http.StatusCreated)
+	otherKey, otherSecret := newBrowser(t, "shared"), shared
+	otherSecret.secret = bytes.Repeat([]byte{4}, 16)
+	for _, guess := range []browser{otherKey, otherSecret} {
+		status, body := a.request(t, other, http.MethodPost, "/api/push/devices", guess.subscription(), "")
+		if status != http.StatusUnprocessableEntity || body != `{"error":"invalid_keys"}` {
+			t.Errorf("taking over with other keys = %d %s", status, body)
+		}
+	}
+	if devices := a.devices(t, owner); len(devices) != 1 || devices[0].ID.String() != id {
+		t.Errorf("the owner has %+v", devices)
+	}
+}
+
+func TestRegisteringAtOnce(t *testing.T) {
+	a := newPushApp(t)
+	register := func(token string, b browser) int {
+		status, _ := a.request(t, token, http.MethodPost, "/api/push/devices", b.subscription(), "")
+		return status
+	}
+	var tokens []string
+	for i := range 2 * maxDevices {
+		tokens = append(tokens, a.signIn(t, "owner"))
+		if i < maxDevices-1 {
+			a.register(t, tokens[i], newBrowser(t, fmt.Sprint("device-", i)), http.StatusCreated)
+		}
+	}
+	var all sync.WaitGroup
+	for i, token := range tokens[maxDevices-1:] {
+		b := newBrowser(t, fmt.Sprint("more-", i))
+		all.Go(func() { register(token, b) })
+	}
+	all.Wait()
+	if n := a.count(t, "push_subscriptions"); n != maxDevices {
+		t.Errorf("devices = %d, want %d", n, maxDevices)
+	}
+
+	// Two users swap their browsers again and again.
+	a.exec(t, "DELETE FROM push_subscriptions")
+	sessions := []string{a.signIn(t, "owner"), a.signIn(t, "other")}
+	browsers := []browser{newBrowser(t, "left"), newBrowser(t, "right")}
+	for round := range 20 {
+		for i, token := range sessions {
+			all.Go(func() {
+				if status := register(token, browsers[(i+round)%2]); status != http.StatusCreated && status != http.StatusOK {
+					t.Errorf("swapping = %d", status)
+				}
+			})
+		}
+		all.Wait()
 	}
 }
 

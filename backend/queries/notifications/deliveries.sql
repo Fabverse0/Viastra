@@ -6,15 +6,17 @@ WHERE notification_settings.web_push_enabled
   AND EXISTS (
       SELECT 1 FROM push_subscriptions
       WHERE push_subscriptions.user_id = notification_settings.user_id
-        AND push_subscriptions.rejected_at IS NULL
+        AND (push_subscriptions.failure IS NULL
+            OR (push_subscriptions.failure = 'rejected' AND push_subscriptions.failed_at <= sqlc.arg(rejected_before)))
   )
 ORDER BY notification_settings.user_id
 LIMIT sqlc.arg(max_rows);
 
 -- name: ListRecipientDevices :many
--- For the job: the devices of one page of users.
+-- For the job: the devices of one page of users that something can be sent to.
 SELECT * FROM push_subscriptions
-WHERE user_id = ANY(sqlc.arg(user_ids)::uuid[]) AND rejected_at IS NULL
+WHERE user_id = ANY(sqlc.arg(user_ids)::uuid[])
+  AND (failure IS NULL OR (failure = 'rejected' AND failed_at <= sqlc.arg(rejected_before)))
 ORDER BY id;
 
 -- name: ListDeliveries :many

@@ -3,7 +3,9 @@ package notifications
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -119,6 +121,11 @@ func (h *PushHandler) test(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PushHandler) writeError(w http.ResponseWriter, r *http.Request, action string, err error) {
+	if limited, ok := errors.AsType[tooManyTestsError](err); ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(limited.wait.Seconds()))))
+		httpserver.WriteError(w, r, http.StatusTooManyRequests, "too_many_tests")
+		return
+	}
 	for _, known := range []struct {
 		err    error
 		status int

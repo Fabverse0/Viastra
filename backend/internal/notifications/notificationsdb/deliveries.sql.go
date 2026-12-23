@@ -100,20 +100,22 @@ WHERE notification_settings.web_push_enabled
   AND EXISTS (
       SELECT 1 FROM push_subscriptions
       WHERE push_subscriptions.user_id = notification_settings.user_id
-        AND push_subscriptions.rejected_at IS NULL
+        AND (push_subscriptions.failure IS NULL
+            OR (push_subscriptions.failure = 'rejected' AND push_subscriptions.failed_at <= $2))
   )
 ORDER BY notification_settings.user_id
-LIMIT $2
+LIMIT $3
 `
 
 type ListPushRecipientsParams struct {
-	AfterID pgtype.UUID
-	MaxRows int32
+	AfterID        pgtype.UUID
+	RejectedBefore pgtype.Timestamptz
+	MaxRows        int32
 }
 
 // For the job, so it goes over every user, one page at a time.
 func (q *Queries) ListPushRecipients(ctx context.Context, arg ListPushRecipientsParams) ([]NotificationSetting, error) {
-	rows, err := q.db.Query(ctx, listPushRecipients, arg.AfterID, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listPushRecipients, arg.AfterID, arg.RejectedBefore, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -143,14 +145,20 @@ func (q *Queries) ListPushRecipients(ctx context.Context, arg ListPushRecipients
 }
 
 const listRecipientDevices = `-- name: ListRecipientDevices :many
-SELECT id, user_id, session_id, endpoint, p256dh, auth_secret, browser, platform, rejected_at, created_at, updated_at FROM push_subscriptions
-WHERE user_id = ANY($1::uuid[]) AND rejected_at IS NULL
+SELECT id, user_id, session_id, endpoint, p256dh, auth_secret, browser, platform, failure, failed_at, created_at, updated_at FROM push_subscriptions
+WHERE user_id = ANY($1::uuid[])
+  AND (failure IS NULL OR (failure = 'rejected' AND failed_at <= $2))
 ORDER BY id
 `
 
-// For the job: the devices of one page of users.
-func (q *Queries) ListRecipientDevices(ctx context.Context, userIds []pgtype.UUID) ([]PushSubscription, error) {
-	rows, err := q.db.Query(ctx, listRecipientDevices, userIds)
+type ListRecipientDevicesParams struct {
+	UserIds        []pgtype.UUID
+	RejectedBefore pgtype.Timestamptz
+}
+
+// For the job: the devices of one page of users that something can be sent to.
+func (q *Queries) ListRecipientDevices(ctx context.Context, arg ListRecipientDevicesParams) ([]PushSubscription, error) {
+	rows, err := q.db.Query(ctx, listRecipientDevices, arg.UserIds, arg.RejectedBefore)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +175,8 @@ func (q *Queries) ListRecipientDevices(ctx context.Context, userIds []pgtype.UUI
 			&i.AuthSecret,
 			&i.Browser,
 			&i.Platform,
-			&i.RejectedAt,
+			&i.Failure,
+			&i.FailedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {

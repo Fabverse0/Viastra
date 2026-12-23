@@ -14,11 +14,13 @@ CREATE TABLE push_subscriptions (
     -- Enough to tell two devices apart, without the full user agent.
     browser     text NOT NULL,
     platform    text NOT NULL,
-    -- Set when the push service refused a message for good. Nothing is sent until the
-    -- device registers again.
-    rejected_at timestamptz,
+    -- What the push service last said, null while it takes messages. Nothing is sent to
+    -- a browser that is gone, and one that was rejected is tried again a day later.
+    failure     text CHECK (failure IN ('gone', 'rejected')),
+    failed_at   timestamptz,
     created_at  timestamptz NOT NULL DEFAULT statement_timestamp(),
-    updated_at  timestamptz NOT NULL DEFAULT statement_timestamp()
+    updated_at  timestamptz NOT NULL DEFAULT statement_timestamp(),
+    CHECK ((failure IS NULL) = (failed_at IS NULL))
 );
 
 CREATE INDEX push_subscriptions_user_id_idx ON push_subscriptions (user_id);
@@ -34,7 +36,7 @@ CREATE TABLE notification_deliveries (
     channel     text NOT NULL CHECK (channel IN ('web_push', 'telegram')),
     claimed_at  timestamptz NOT NULL DEFAULT statement_timestamp(),
     -- Null while it is being sent, and forever if the server stopped meanwhile.
-    outcome     text CHECK (outcome IN ('sent', 'nothing_to_say', 'undeliverable')),
+    outcome     text CHECK (outcome IN ('sent', 'unconfirmed', 'nothing_to_say', 'undeliverable')),
     finished_at timestamptz,
     UNIQUE (user_id, day, kind, channel),
     CHECK ((outcome IS NULL) = (finished_at IS NULL))

@@ -29,7 +29,8 @@ type PushSubscription struct {
 	AuthSecret []byte
 	Browser    string
 	Platform   string
-	RejectedAt pgtype.Timestamptz
+	Failure    pgtype.Text
+	FailedAt   pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
 }

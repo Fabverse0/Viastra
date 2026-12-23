@@ -11,18 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const clearDeviceRejected = `-- name: ClearDeviceRejected :exec
-UPDATE push_subscriptions SET rejected_at = NULL
-WHERE user_id = $1 AND id = $2 AND rejected_at IS NOT NULL
+const clearDeviceFailure = `-- name: ClearDeviceFailure :exec
+UPDATE push_subscriptions SET failure = NULL, failed_at = NULL
+WHERE user_id = $1 AND id = $2
 `
 
-type ClearDeviceRejectedParams struct {
+type ClearDeviceFailureParams struct {
 	UserID pgtype.UUID
 	ID     pgtype.UUID
 }
 
-func (q *Queries) ClearDeviceRejected(ctx context.Context, arg ClearDeviceRejectedParams) error {
-	_, err := q.db.Exec(ctx, clearDeviceRejected, arg.UserID, arg.ID)
+func (q *Queries) ClearDeviceFailure(ctx context.Context, arg ClearDeviceFailureParams) error {
+	_, err := q.db.Exec(ctx, clearDeviceFailure, arg.UserID, arg.ID)
 	return err
 }
 
@@ -88,7 +88,7 @@ func (q *Queries) DeleteReplacedDevice(ctx context.Context, arg DeleteReplacedDe
 }
 
 const listDevices = `-- name: ListDevices :many
-SELECT id, user_id, session_id, endpoint, p256dh, auth_secret, browser, platform, rejected_at, created_at, updated_at FROM push_subscriptions WHERE user_id = $1 ORDER BY id
+SELECT id, user_id, session_id, endpoint, p256dh, auth_secret, browser, platform, failure, failed_at, created_at, updated_at FROM push_subscriptions WHERE user_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListDevices(ctx context.Context, userID pgtype.UUID) ([]PushSubscription, error) {
@@ -109,7 +109,8 @@ func (q *Queries) ListDevices(ctx context.Context, userID pgtype.UUID) ([]PushSu
 			&i.AuthSecret,
 			&i.Browser,
 			&i.Platform,
-			&i.RejectedAt,
+			&i.Failure,
+			&i.FailedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -124,32 +125,36 @@ func (q *Queries) ListDevices(ctx context.Context, userID pgtype.UUID) ([]PushSu
 }
 
 const lockDevices = `-- name: LockDevices :exec
-SELECT pg_advisory_xact_lock(hashtextextended('notifications:devices:' || $1::uuid::text, 0))
+SELECT pg_advisory_xact_lock(hashtextextended('notifications:devices:' || current_schema(), 0))
 `
 
-// Registrations of one user wait for each other, so that none exceeds the maximum.
-func (q *Queries) LockDevices(ctx context.Context, userID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, lockDevices, userID)
+// One registration at a time, for all users. So no user exceeds the maximum, and two
+// that swap their browsers cannot block each other.
+func (q *Queries) LockDevices(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockDevices)
 	return err
 }
 
-const markDeviceRejected = `-- name: MarkDeviceRejected :execrows
-UPDATE push_subscriptions SET rejected_at = statement_timestamp()
-WHERE user_id = $1 AND id = $2 AND rejected_at IS NULL
+const markDeviceFailed = `-- name: MarkDeviceFailed :exec
+UPDATE push_subscriptions SET failure = $1::text, failed_at = $2::timestamptz
+WHERE user_id = $3 AND id = $4
 `
 
-type MarkDeviceRejectedParams struct {
-	UserID pgtype.UUID
-	ID     pgtype.UUID
+type MarkDeviceFailedParams struct {
+	Failure string
+	At      pgtype.Timestamptz
+	UserID  pgtype.UUID
+	ID      pgtype.UUID
 }
 
-// Changes a row only the first time, so that the refusal is reported once.
-func (q *Queries) MarkDeviceRejected(ctx context.Context, arg MarkDeviceRejectedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markDeviceRejected, arg.UserID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) MarkDeviceFailed(ctx context.Context, arg MarkDeviceFailedParams) error {
+	_, err := q.db.Exec(ctx, markDeviceFailed,
+		arg.Failure,
+		arg.At,
+		arg.UserID,
+		arg.ID,
+	)
+	return err
 }
 
 const saveDevice = `-- name: SaveDevice :one
@@ -164,9 +169,12 @@ ON CONFLICT (endpoint) DO UPDATE SET
     auth_secret = excluded.auth_secret,
     browser = excluded.browser,
     platform = excluded.platform,
-    rejected_at = NULL,
+    failure = NULL,
+    failed_at = NULL,
     updated_at = excluded.updated_at
-RETURNING id, user_id, session_id, endpoint, p256dh, auth_secret, browser, platform, rejected_at, created_at, updated_at
+WHERE push_subscriptions.user_id = excluded.user_id
+   OR (push_subscriptions.p256dh = excluded.p256dh AND push_subscriptions.auth_secret = excluded.auth_secret)
+RETURNING id, user_id, session_id, endpoint, p256dh, auth_secret, browser, platform, failure, failed_at, created_at, updated_at
 `
 
 type SaveDeviceParams struct {
@@ -180,7 +188,8 @@ type SaveDeviceParams struct {
 }
 
 // The endpoint belongs to the browser. When someone else signs in there, the row
-// becomes theirs, under another ID, so that nothing links the two accounts.
+// becomes theirs, under another ID, so that nothing links the two accounts. The keys
+// prove that it is the same browser. Without that proof no row is returned.
 func (q *Queries) SaveDevice(ctx context.Context, arg SaveDeviceParams) (PushSubscription, error) {
 	row := q.db.QueryRow(ctx, saveDevice,
 		arg.UserID,
@@ -201,7 +210,8 @@ func (q *Queries) SaveDevice(ctx context.Context, arg SaveDeviceParams) (PushSub
 		&i.AuthSecret,
 		&i.Browser,
 		&i.Platform,
-		&i.RejectedAt,
+		&i.Failure,
+		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

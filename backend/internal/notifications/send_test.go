@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -25,6 +26,7 @@ type content struct {
 	checkedIn map[pgtype.UUID]string // The day that was written.
 	broken    map[pgtype.UUID]bool
 	shown     []pgtype.UUID
+	writing   func() // Runs while a morning summary is written.
 }
 
 func newContent() *content {
@@ -37,6 +39,9 @@ func newContent() *content {
 var errBroken = errors.New("broken")
 
 func (c *content) Morning(_ context.Context, user auth.User, _ time.Time) (summaries.Morning, error) {
+	if c.writing != nil {
+		c.writing()
+	}
 	if c.broken[user.ID] {
 		return summaries.Morning{}, errBroken
 	}
@@ -129,6 +134,9 @@ func TestSendDueSendsEachKindOncePerDay(t *testing.T) {
 	a.run(t)
 	if len(a.services.bodies) != 1 {
 		t.Fatalf("messages in the evening = %d, want 1", len(a.services.bodies))
+	}
+	if urgency := a.services.received[0].Header.Get("Urgency"); urgency != "high" {
+		t.Errorf("urgency of a reminder = %s", urgency)
 	}
 	got := b.read(t, a.services.bodies[0])
 	if got.Title != "Check-in harian" || got.URL != "/log" || got.Tag != "check_in:2027-01-05" {
@@ -234,7 +242,7 @@ func TestSendDueAfterFailures(t *testing.T) {
 
 	// Every device failed for a reason that may pass.
 	a.services.answer(first.endpoint, 503)
-	a.services.answer(second.endpoint, 0)
+	a.services.answer(second.endpoint, noConnection)
 	a.at(t, "2027-01-05 07:00")
 	a.run(t)
 	a.wantSent(t, "nothing works", first, second)
@@ -258,12 +266,24 @@ func TestSendDueAfterFailures(t *testing.T) {
 	if n := a.count(t, "notification_deliveries WHERE outcome = 'undeliverable'"); n != 1 {
 		t.Errorf("undeliverable = %d, want 1", n)
 	}
-	if left := a.count(t, "push_subscriptions"); left != 1 {
-		t.Errorf("devices = %d, want 1", left)
-	}
-	a.at(t, "2027-01-07 07:00")
+	a.at(t, "2027-01-06 21:00")
 	a.run(t)
-	a.wantSent(t, "a refused device is left alone")
+	a.wantSent(t, "both are left alone")
+	// The fault may have been on this server. It is reported only once.
+	a.at(t, "2027-01-07 06:30")
+	a.run(t)
+	a.wantSent(t, "a refused device is tried again", second)
+	a.at(t, "2027-01-07 21:00")
+	a.run(t)
+	a.wantSent(t, "it was refused again")
+	a.services.answer(first.endpoint, 201)
+	a.services.answer(second.endpoint, 201)
+	a.at(t, "2027-01-08 07:00")
+	a.run(t)
+	a.wantSent(t, "what is gone is never tried again", second)
+	if n := a.count(t, "push_subscriptions WHERE failure IS NULL AND endpoint = $1", second.endpoint); n != 1 {
+		t.Error("the device is still marked, although a message arrived")
+	}
 	if strings.Contains(a.log.String(), first.endpoint) || strings.Contains(a.log.String(), second.endpoint) {
 		t.Errorf("the log has an endpoint: %s", a.log)
 	}
@@ -307,33 +327,176 @@ func TestClaimIsGivenOnce(t *testing.T) {
 	a := newPushApp(t)
 	a.wanting(t, "owner")
 	a.at(t, "2027-01-05 07:00")
-	to := recipient{user: auth.User{ID: userID(t, a, "owner"), Locale: "id"}}
+	user := auth.User{ID: userID(t, a, "owner"), Locale: "id"}
 	due := notice{kind: kindMorningSummary, day: time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC), until: a.now.Add(time.Hour)}
-	first, err := a.push.claim(t.Context(), to, due, a.now)
+	first, err := a.push.claim(t.Context(), t.Context(), user, due, a.now)
 	if err != nil || first == nil {
 		t.Fatalf("first claim = %v, %v", first, err)
 	}
-	if second, err := a.push.claim(t.Context(), to, due, a.now); err != nil || second != nil {
+	if second, err := a.push.claim(t.Context(), t.Context(), user, due, a.now); err != nil || second != nil {
 		t.Errorf("second claim = %v, %v, want none", second, err)
 	}
 }
 
-func TestSendDueCutOffDoesNotRepeat(t *testing.T) {
-	a := newPushApp(t)
-	_, b := a.wanting(t, "owner")
-	a.at(t, "2027-01-05 07:00")
-	ctx, cancel := context.WithCancel(t.Context())
-	a.services.before = cancel
-	a.services.answer(b.endpoint, 0)
-	_ = a.push.SendDue(ctx)
-	a.services.take()
-	a.services.before = nil
-	a.services.answer(b.endpoint, 201)
-	a.run(t)
-	a.wantSent(t, "after the server stopped halfway")
-	if n := a.count(t, "notification_deliveries WHERE outcome IS NULL"); n != 1 {
-		t.Errorf("open deliveries = %d, want 1", n)
+func (a *pushApp) wantOutcome(t *testing.T, when, want string) {
+	t.Helper()
+	if n, all := a.count(t, "notification_deliveries WHERE outcome = $1", want), a.count(t, "notification_deliveries"); n != 1 || all != 1 {
+		t.Errorf("%s: %d of %d deliveries are %s, want one", when, n, all, want)
 	}
+}
+
+func TestSendDueNeverRepeatsWhatMayHaveArrived(t *testing.T) {
+	a := newPushApp(t)
+	_, first := a.wanting(t, "owner")
+	second := newBrowser(t, "second")
+	a.register(t, a.signIn(t, "owner"), second, http.StatusCreated)
+	a.services.answer(first.endpoint, noAnswer)
+	a.services.answer(second.endpoint, 503)
+	a.at(t, "2027-01-05 07:00")
+	a.run(t)
+	a.wantSent(t, "no answer", first, second)
+	a.wantOutcome(t, "no answer", "unconfirmed")
+	a.services.answer(first.endpoint, 201)
+	a.services.answer(second.endpoint, 201)
+	a.run(t)
+	a.wantSent(t, "again")
+}
+
+func TestSendDueCutOff(t *testing.T) {
+	for name, tt := range map[string]struct {
+		answer  int
+		outcome string // Empty if the next run has to send it.
+	}{
+		"after the message was taken":     {http.StatusCreated, "sent"},
+		"while the answer was on its way": {noAnswer, "unconfirmed"},
+		"before there was a connection":   {noConnection, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newPushApp(t)
+			_, b := a.wanting(t, "owner")
+			a.at(t, "2027-01-05 07:00")
+			ctx, cancel := context.WithCancel(t.Context())
+			a.services.before = cancel
+			a.services.answer(b.endpoint, tt.answer)
+			_ = a.push.SendDue(ctx)
+			a.services.before = nil
+			a.services.take()
+			a.services.answer(b.endpoint, http.StatusCreated)
+			if tt.outcome != "" {
+				a.wantOutcome(t, "cut off", tt.outcome)
+				a.run(t)
+				a.wantSent(t, "the next run")
+				return
+			}
+			a.run(t)
+			a.wantSent(t, "the next run", b)
+		})
+	}
+}
+
+// Nothing left the server, so the notification must not be lost.
+func TestSendDueCutOffBeforeSending(t *testing.T) {
+	for name, broken := range map[string]bool{"text was written": false, "text was not written": true} {
+		t.Run(name, func(t *testing.T) {
+			a := newPushApp(t)
+			_, b := a.wanting(t, "owner")
+			owner := userID(t, a, "owner")
+			a.at(t, "2027-01-05 07:00")
+			ctx, cancel := context.WithCancel(t.Context())
+			a.content.writing, a.content.broken[owner] = cancel, broken
+			if err := a.push.SendDue(ctx); err == nil {
+				t.Error("a run that was cut off reports nothing")
+			}
+			a.wantSent(t, "cut off")
+			a.content.writing, a.content.broken[owner] = nil, false
+			a.run(t)
+			a.wantSent(t, "the next run", b)
+		})
+	}
+}
+
+func TestSendDueLooksAgainBeforeSending(t *testing.T) {
+	for name, tt := range map[string]struct {
+		meanwhile func(t *testing.T, a *pushApp, token string)
+		ttl       string // Empty if nothing may be sent.
+	}{
+		"signed out": {meanwhile: func(t *testing.T, a *pushApp, token string) {
+			if err := a.auth.SignOut(t.Context(), token); err != nil {
+				t.Error(err)
+			}
+		}},
+		"an hour went by":       {func(_ *testing.T, a *pushApp, _ string) { a.now = a.now.Add(time.Hour) }, "5400"},
+		"it is almost too late": {func(_ *testing.T, a *pushApp, _ string) { a.now = a.now.Add(150*time.Minute - time.Second) }, ""},
+		"it is too late":        {func(_ *testing.T, a *pushApp, _ string) { a.now = a.now.Add(5 * time.Hour) }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newPushApp(t)
+			token, _ := a.wanting(t, "owner")
+			a.at(t, "2027-01-05 07:00")
+			a.content.writing = func() { tt.meanwhile(t, a, token) }
+			a.run(t)
+			if tt.ttl == "" {
+				a.wantSent(t, "too late")
+				if n := a.count(t, "notification_deliveries"); n != 0 {
+					t.Errorf("claims = %d, want none", n)
+				}
+				return
+			}
+			if len(a.services.received) != 1 || a.services.received[0].Header.Get("TTL") != tt.ttl {
+				t.Errorf("messages = %v, want one with TTL %s", a.services.received, tt.ttl)
+			}
+		})
+	}
+}
+
+func TestOutlastingEndsAfterItsParent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		parent, end := context.WithCancel(t.Context())
+		ctx, cancel := outlasting(parent)
+		defer cancel()
+		time.Sleep(time.Hour)
+		if ctx.Err() != nil {
+			t.Error("ended while its parent goes on")
+		}
+		end()
+		time.Sleep(recordLimit - time.Millisecond)
+		synctest.Wait()
+		if ctx.Err() != nil {
+			t.Error("ended too early")
+		}
+		time.Sleep(time.Millisecond)
+		synctest.Wait()
+		if ctx.Err() == nil {
+			t.Error("never ends")
+		}
+	})
+}
+
+// One device works and the other was refused earlier the same day.
+func TestSendDueWithARejectedDeviceToo(t *testing.T) {
+	a := newPushApp(t)
+	_, works := a.wanting(t, "owner")
+	refused := newBrowser(t, "refused")
+	a.register(t, a.signIn(t, "owner"), refused, http.StatusCreated)
+	a.at(t, "2027-01-05 07:00")
+	a.exec(t, "UPDATE push_subscriptions SET failure = 'rejected', failed_at = $1 WHERE endpoint = $2", a.now.Add(-time.Hour), refused.endpoint)
+	a.run(t)
+	a.wantSent(t, "morning", works)
+}
+
+func TestCheckInAfterMidnightBelongsToTheDayBefore(t *testing.T) {
+	a := newPushApp(t)
+	token, b := a.wanting(t, "owner")
+	owner := userID(t, a, "owner")
+	a.request(t, token, http.MethodPatch, settingsPath, `{"checkInTime":"00:30","quietHours":null}`, "")
+	a.content.checkedIn[owner] = "2027-01-05"
+	a.at(t, "2027-01-06 00:45")
+	a.run(t)
+	a.wantSent(t, "the day was written")
+	a.content.checkedIn[owner] = "2027-01-07"
+	a.at(t, "2027-01-07 00:45")
+	a.run(t)
+	a.wantSent(t, "only the next day was written", b)
 }
 
 func TestSendDueRecordsAShownAffirmation(t *testing.T) {
