@@ -40,6 +40,9 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: go build ./...
       - run: go test ./...
+        env:
+          # The backup tests run pg_dump and pg_restore inside the service.
+          TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
       - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
