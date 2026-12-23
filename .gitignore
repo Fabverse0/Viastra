@@ -6,6 +6,9 @@
 # Personal goals, because this repository is public
 docs/goals-2027.local.md
 
+# Database backups, encrypted but still personal
+/backups/
+
 # Go
 bin/
 tmp/
