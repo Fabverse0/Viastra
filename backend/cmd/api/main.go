@@ -13,7 +13,9 @@ import (
 	"time"
 	_ "time/tzdata" // Users' time zones must load without system zone files.
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
@@ -73,9 +75,18 @@ func run() error {
 		}
 	}()
 
-	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
+	router, err := newRouter(ctx, cfg, logger, pool)
 	if err != nil {
 		return err
+	}
+	return serve(ctx, stop, cfg, logger, router)
+}
+
+// newRouter puts all modules together. ctx ends when the server stops.
+func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) (chi.Router, error) {
+	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
+	if err != nil {
+		return nil, err
 	}
 	authService := auth.NewService(pool, cfg.AllowedEmails)
 	authHandler := auth.NewHandler(
@@ -154,7 +165,11 @@ func run() error {
 		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
 	)
 	jobs.NewHandler(ctx, jobRunner, cfg.JobsToken).Register(router)
+	return router, nil
+}
 
+// serve runs the server until ctx ends. stop restores default signal handling.
+func serve(ctx context.Context, stop func(), cfg config.Config, logger *slog.Logger, router http.Handler) error {
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: router,
