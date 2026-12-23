@@ -301,6 +301,23 @@ func TestSendDueOnTwoServers(t *testing.T) {
 	a.wantSent(t, "together", b)
 }
 
+// Two servers may both have seen that nothing was sent yet. Only the claim keeps
+// them apart then, so it is tested without the look before it.
+func TestClaimIsGivenOnce(t *testing.T) {
+	a := newPushApp(t)
+	a.wanting(t, "owner")
+	a.at(t, "2027-01-05 07:00")
+	to := recipient{user: auth.User{ID: userID(t, a, "owner"), Locale: "id"}}
+	due := notice{kind: kindMorningSummary, day: time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC), until: a.now.Add(time.Hour)}
+	first, err := a.push.claim(t.Context(), to, due, a.now)
+	if err != nil || first == nil {
+		t.Fatalf("first claim = %v, %v", first, err)
+	}
+	if second, err := a.push.claim(t.Context(), to, due, a.now); err != nil || second != nil {
+		t.Errorf("second claim = %v, %v, want none", second, err)
+	}
+}
+
 func TestSendDueCutOffDoesNotRepeat(t *testing.T) {
 	a := newPushApp(t)
 	_, b := a.wanting(t, "owner")

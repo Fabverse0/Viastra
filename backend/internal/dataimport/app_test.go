@@ -131,9 +131,11 @@ func newTestApp(t *testing.T) *testApp {
 	return &testApp{db: db, auth: authService, areas: areaService, guard: guard, router: router, service: service, logs: logs}
 }
 
-// notRestored lists the tables that neither count as data nor come from a file. Both
-// belong to this server.
-var notRestored = map[string]bool{"sessions": true, "integrations": true}
+// notRestored lists the tables that neither count as data nor come from a file. They
+// belong to this server and to the sessions on it.
+var notRestored = map[string]bool{
+	"sessions": true, "integrations": true, "push_subscriptions": true, "notification_deliveries": true,
+}
 
 // importing replaces the import by one with other targets or limits.
 func (a account) importing(targets []Target, change func(h *Handler)) account {
