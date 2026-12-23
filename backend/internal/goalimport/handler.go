@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/live"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 )
@@ -65,6 +66,9 @@ func (h *Handler) importGoals(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpserver.WriteInternalError(w, r, h.logger, "import goals", err)
 		return
+	}
+	if result.DryRun {
+		live.Unchanged(r.Context())
 	}
 	httpserver.WriteJSON(w, r, http.StatusOK, result)
 }

@@ -1,5 +1,13 @@
 const TIMEOUT_MS = 10_000;
 
+/**
+ * Names this page until it is loaded again, so that it is not told about its own
+ * changes. randomUUID is missing on pages without https.
+ */
+export const clientId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+	byte.toString(16).padStart(2, '0')
+).join('');
+
 export type ApiOptions = {
 	fetchFn?: typeof fetch;
 	signal?: AbortSignal;
@@ -71,14 +79,18 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 		throw new ApiError('invalid_request');
 	}
 	const fetchFn = options.fetchFn ?? fetch;
+	const method = options.method ?? 'GET';
+	const headers: Record<string, string> = {};
+	if (body !== undefined && !raw) headers['Content-Type'] = 'application/json';
+	if (method !== 'GET') headers['X-Client-Id'] = clientId;
 	let status: number | undefined;
 
 	try {
 		signal.throwIfAborted();
 		const response = await fetchFn(`/api${path}${search}`, {
-			method: options.method ?? 'GET',
+			method,
 			signal,
-			headers: body === undefined || raw ? undefined : { 'Content-Type': 'application/json' },
+			headers,
 			body
 		});
 		status = response.status;

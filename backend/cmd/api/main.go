@@ -28,6 +28,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/integrations"
 	"github.com/Fabverse0/viastra/backend/internal/links"
+	"github.com/Fabverse0/viastra/backend/internal/live"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
@@ -96,6 +97,9 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		cfg.BaseURL,
 		logger,
 	)
+	liveHandler := live.NewHandler(ctx, func(ctx context.Context) pgtype.UUID { return auth.CurrentUser(ctx).ID }, authHandler.SessionActive, logger)
+	authHandler.UseSignedIn(liveHandler.Announce)
+	liveHandler.Register(router, authHandler.RequireUser)
 	authHandler.Register(router)
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)

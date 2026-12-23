@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -161,5 +162,27 @@ func TestRequestIDIgnoresClientValue(t *testing.T) {
 	got := serve(t, databaseUp, req).Header().Get("X-Request-Id")
 	if got == "" || got == "from-client" {
 		t.Errorf("X-Request-Id = %q, want a generated value", got)
+	}
+}
+
+func TestStreamIsNotLoggedAsASlowRequest(t *testing.T) {
+	var logged bytes.Buffer
+	router, err := NewRouter(slog.New(slog.NewTextHandler(&logged, nil)), pingFunc(databaseUp), baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router.Get("/stream", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+	})
+	for path, want := range map[string]string{
+		"/stream?client=abc": `msg="event stream closed" method=GET path=/stream status=200 bytes=0 open_ms=`,
+		"/health":            `msg="http request" method=GET path=/health status=200 bytes=32 duration_ms=`,
+	} {
+		logged.Reset()
+		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("%s logged %s, want %s", path, logged.String(), want)
+		}
 	}
 }
