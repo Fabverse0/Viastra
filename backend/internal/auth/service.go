@@ -83,16 +83,9 @@ func (s *Service) SignIn(ctx context.Context, identity Identity) (string, error)
 // Authenticate returns the owner of a session token. extended reports whether
 // the session was prolonged, in which case the cookie needs a new lifetime too.
 func (s *Service) Authenticate(ctx context.Context, token string) (user User, extended bool, err error) {
-	row, err := s.queries.GetActiveSession(ctx, hashToken(token))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, false, ErrNoSession
-	}
+	row, err := s.activeSession(ctx, token)
 	if err != nil {
-		return User{}, false, fmt.Errorf("get session: %w", err)
-	}
-	// Removing an email from the list also ends that person's existing sessions.
-	if !s.allowed(row.User.Email) {
-		return User{}, false, ErrNoSession
+		return User{}, false, err
 	}
 
 	if time.Until(row.ExpiresAt.Time) < sessionLifetime-sessionExtendAfter {
@@ -108,6 +101,29 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, ex
 	}
 
 	return toUser(row.User), extended, nil
+}
+
+func (s *Service) activeSession(ctx context.Context, token string) (authdb.GetActiveSessionRow, error) {
+	row, err := s.queries.GetActiveSession(ctx, hashToken(token))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, ErrNoSession
+	}
+	if err != nil {
+		return row, fmt.Errorf("get session: %w", err)
+	}
+	// Removing an email from the list also ends that person's existing sessions.
+	if !s.allowed(row.User.Email) {
+		return row, ErrNoSession
+	}
+	return row, nil
+}
+
+func (s *Service) sessionActive(ctx context.Context, token string) (bool, error) {
+	_, err := s.activeSession(ctx, token)
+	if errors.Is(err, ErrNoSession) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func toUser(row authdb.User) User {
