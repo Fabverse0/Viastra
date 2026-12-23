@@ -268,7 +268,9 @@ func (q *Queries) RecordAchievement(ctx context.Context, arg RecordAchievementPa
 }
 
 const summarizePeriod = `-- name: SummarizePeriod :many
-SELECT id, title, achieved_on, count(*) OVER () AS total
+SELECT id, title, achieved_on, (source = 'manual')::boolean AS manual,
+       count(*) OVER () AS total,
+       count(*) FILTER (WHERE source = 'manual') OVER () AS manual_total
 FROM achievements
 WHERE user_id = $1 AND withdrawn_at IS NULL AND archived_at IS NULL
   AND achieved_on BETWEEN $2::date AND $3::date
@@ -284,10 +286,12 @@ type SummarizePeriodParams struct {
 }
 
 type SummarizePeriodRow struct {
-	ID         pgtype.UUID
-	Title      string
-	AchievedOn pgtype.Date
-	Total      int64
+	ID          pgtype.UUID
+	Title       string
+	AchievedOn  pgtype.Date
+	Manual      bool
+	Total       int64
+	ManualTotal int64
 }
 
 func (q *Queries) SummarizePeriod(ctx context.Context, arg SummarizePeriodParams) ([]SummarizePeriodRow, error) {
@@ -308,7 +312,9 @@ func (q *Queries) SummarizePeriod(ctx context.Context, arg SummarizePeriodParams
 			&i.ID,
 			&i.Title,
 			&i.AchievedOn,
+			&i.Manual,
 			&i.Total,
+			&i.ManualTotal,
 		); err != nil {
 			return nil, err
 		}

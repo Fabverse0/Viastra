@@ -185,3 +185,8 @@ func (s *Service) withItem(
 	}
 	return fromRow(row), nil
 }
+
+// CountPending counts the items that still need sorting.
+func (s *Service) CountPending(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	return s.queries.CountPendingItems(ctx, userID)
+}

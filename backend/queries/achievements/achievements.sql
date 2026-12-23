@@ -70,7 +70,9 @@ WHERE user_id = sqlc.arg(user_id) AND source = 'auto' AND goal_id = sqlc.arg(goa
   AND milestone_id IS NOT DISTINCT FROM sqlc.narg(milestone_id)::uuid AND withdrawn_at IS NULL;
 
 -- name: SummarizePeriod :many
-SELECT id, title, achieved_on, count(*) OVER () AS total
+SELECT id, title, achieved_on, (source = 'manual')::boolean AS manual,
+       count(*) OVER () AS total,
+       count(*) FILTER (WHERE source = 'manual') OVER () AS manual_total
 FROM achievements
 WHERE user_id = sqlc.arg(user_id) AND withdrawn_at IS NULL AND archived_at IS NULL
   AND achieved_on BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date

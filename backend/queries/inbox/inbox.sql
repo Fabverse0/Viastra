@@ -8,6 +8,10 @@ WHERE user_id = sqlc.arg(user_id)
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(max_rows)::integer;
 
+-- name: CountPendingItems :one
+SELECT count(*) FROM inbox_items
+WHERE user_id = sqlc.arg(user_id) AND archived_at IS NULL AND processed_at IS NULL;
+
 -- name: CreateItem :one
 INSERT INTO inbox_items (user_id, content)
 VALUES ($1, $2)

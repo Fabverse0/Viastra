@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPendingItems = `-- name: CountPendingItems :one
+SELECT count(*) FROM inbox_items
+WHERE user_id = $1 AND archived_at IS NULL AND processed_at IS NULL
+`
+
+func (q *Queries) CountPendingItems(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingItems, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createItem = `-- name: CreateItem :one
 INSERT INTO inbox_items (user_id, content)
 VALUES ($1, $2)

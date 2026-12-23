@@ -39,6 +39,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
 	"github.com/Fabverse0/viastra/backend/internal/search"
+	"github.com/Fabverse0/viastra/backend/internal/summaries"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
@@ -133,6 +134,8 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	})
 	reviewService := reviews.NewService(pool, time.Now, areaService, goalService, timelineService, dailyLogService, taskService, achievementService, manifestingService)
 	reviews.NewHandler(reviewService, logger).Register(router, authHandler.RequireUser)
+	summaryService := summaries.NewService(taskService, goalService, inboxService, manifestingService, reviewService)
+	summaries.NewHandler(summaryService, time.Now, logger).Register(router, authHandler.RequireUser)
 	searchService := search.NewService(pool, map[string]search.Source{
 		search.TypeNote:         noteService.Search,
 		search.TypeGoal:         goalService.Search,
