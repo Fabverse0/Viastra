@@ -2,11 +2,9 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -18,15 +16,9 @@ func (h *Handler) SessionID(r *http.Request) (pgtype.UUID, error) {
 }
 
 func (s *Service) sessionID(ctx context.Context, token string) (pgtype.UUID, error) {
-	row, err := s.queries.GetActiveSession(ctx, hashToken(token))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, ErrNoSession
-	}
+	row, err := s.activeSession(ctx, token)
 	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("get session: %w", err)
-	}
-	if !s.allowed(row.User.Email) {
-		return pgtype.UUID{}, ErrNoSession
+		return pgtype.UUID{}, err
 	}
 	return row.SessionID, nil
 }
