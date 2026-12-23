@@ -63,7 +63,7 @@ function isProblem(problem: unknown): problem is DataImportProblem {
  *
  * Error codes: `account_not_empty`, `import_in_progress`, `file_too_large`,
  * `invalid_file`, `unsupported_format`, and `invalid_data` with a list of problems.
- * `server_busy` and `import_timeout` are worth another try later.
+ * `upload_failed`, `server_busy`, and `import_timeout` are worth another try.
  */
 export function importData(file: Blob, { dryRun = true, ...options }: ImportDataOptions = {}) {
 	return request<DataImportResult>('/import', {
