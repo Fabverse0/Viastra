@@ -34,20 +34,28 @@ func Range(date time.Time, loc *time.Location) (from, to time.Time) {
 	return start(date, loc), start(time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC), loc)
 }
 
-// start walks the zone's offset periods, because time.Date does not say which
-// instant it picks for a skipped or repeated clock reading.
 func start(date time.Time, loc *time.Location) time.Time {
+	return ClockTime(date, boundaryHour*time.Hour, loc)
+}
+
+// ClockTime returns the first instant, in UTC, at which the local clock on a
+// calendar date shows a time or later. The time counts from midnight. If the clock
+// skips it, that is when the clock jumps.
+//
+// It walks the zone's offset periods, because time.Date does not say which instant
+// it picks for a skipped or repeated clock reading.
+func ClockTime(date time.Time, sinceMidnight time.Duration, loc *time.Location) time.Time {
 	y, m, d := date.Date()
-	// The boundary as if the clock showed UTC. An offset turns it into an instant.
-	clock := time.Date(y, m, d, boundaryHour, 0, 0, 0, time.UTC)
-	// No offset is as large as two days, so the boundary is later than this.
+	// The reading as if the clock showed UTC. An offset turns it into an instant.
+	clock := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Add(sinceMidnight)
+	// No offset is as large as two days, so the instant is later than this.
 	period := clock.Add(-48 * time.Hour).In(loc)
 	for {
 		_, offset := period.Zone()
 		_, next := period.ZoneBounds()
 		at := clock.Add(-time.Duration(offset) * time.Second)
 		if at.Before(period) {
-			// The clock jumped past the boundary when this period began.
+			// The clock jumped past the reading when this period began.
 			return period.UTC()
 		}
 		if next.IsZero() || at.Before(next) {

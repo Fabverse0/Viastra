@@ -106,6 +106,31 @@ func TestRange(t *testing.T) {
 	}
 }
 
+func TestClockTime(t *testing.T) {
+	tests := []struct{ name, zone, date, clock, want string }{
+		{"Jakarta", "Asia/Jakarta", "2027-01-04", "06h30m", "2027-01-04T06:30:00+07:00"},
+		{"midnight", "Asia/Jakarta", "2027-01-04", "0s", "2027-01-04T00:00:00+07:00"},
+		{"before the clock springs forward", "Europe/Berlin", "2027-03-27", "06h30m", "2027-03-27T06:30:00+01:00"},
+		{"after the clock springs forward", "Europe/Berlin", "2027-03-28", "06h30m", "2027-03-28T06:30:00+02:00"},
+		{"skipped", "Europe/Berlin", "2027-03-28", "02h30m", "2027-03-28T03:00:00+02:00"},
+		{"repeated", "Europe/Berlin", "2027-10-31", "02h30m", "2027-10-31T02:30:00+02:00"},
+		{"after the clock falls back", "Europe/Berlin", "2027-10-31", "21h", "2027-10-31T21:00:00+01:00"},
+	}
+	for _, tt := range tests {
+		date, err := time.Parse(time.DateOnly, tt.date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock, err := time.ParseDuration(tt.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ClockTime(date, clock, location(t, tt.zone)); !got.Equal(instant(t, tt.want)) || got.Location() != time.UTC {
+			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
+		}
+	}
+}
+
 // Apia skipped 30 December 2011, so counting days in that zone would land on the wrong date.
 func TestRangeIgnoresZoneOfDate(t *testing.T) {
 	apia := location(t, "Pacific/Apia")
