@@ -2686,8 +2686,10 @@ paths:
       description: |
         Takes `endpoint` and `keys` of the browser's `PushSubscription`, without its
         `expirationTime`, and ties them to the current session. Registering the same endpoint again
-        updates it, also when another user now uses that browser. A new endpoint replaces the one
-        that this session registered before. A user can have 10 devices.
+        updates it and makes a failed device `active`. When another user registered it, the device
+        moves to the current user if both keys are the same, and is refused with `invalid_keys` if
+        not. A new endpoint replaces the one that this session registered before. A user can have 10
+        devices.
 
         It does not turn notifications on. `webPushEnabled` in `PATCH /api/settings/notifications`
         does.
@@ -2768,8 +2770,9 @@ paths:
       operationId: sendTestPush
       summary: Send a test notification to all of the user's devices
       description: |
-        Also sent during quiet hours, when `webPushEnabled` is off, and to devices that were
-        rejected before. It answers when every push service has, or after about 12 seconds.
+        Also sent during quiet hours, when `webPushEnabled` is off, and to `rejected` devices. A
+        device that is `gone` is only listed. It answers when every push service has, or after about
+        12 seconds. A user can run one test at a time, and the next one 10 seconds after it ended.
       parameters:
         - {$ref: "#/components/parameters/ClientId"}
       responses:
@@ -2795,6 +2798,18 @@ paths:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
                 properties: {error: {enum: [no_devices]}}
+        "429":
+          description: A test is still running, or ended less than 10 seconds ago.
+          headers:
+            Retry-After:
+              required: true
+              description: Seconds to wait.
+              schema: {type: integer, minimum: 1, maximum: 10}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_tests]}}
         "500": {$ref: "#/components/responses/Internal"}
         "503": {$ref: "#/components/responses/PushUnavailable"}
   /api/integrations:
@@ -4041,7 +4056,12 @@ components:
       additionalProperties: false
       properties:
         quietHours: {$ref: "#/components/schemas/QuietHours"}
-        checkInTime: {$ref: "#/components/schemas/Clock"}
+        checkInTime:
+          allOf: [{$ref: "#/components/schemas/Clock"}]
+          description: |
+            The scheduler runs every 30 minutes, so the reminder can be up to half an hour late. When
+            quiet hours or 03:00 begin less than 30 minutes after this time, it may not be sent at
+            all.
         morningSummaryTime: {$ref: "#/components/schemas/MorningSummaryTime"}
         telegramEnabled: {type: boolean}
         webPushEnabled: {type: boolean}
@@ -4074,9 +4094,11 @@ components:
         status:
           type: string
           description: |
-            Nothing is sent to a `rejected` device, because its push service refused a message for
-            good. It becomes `active` again when it registers again or a test notification arrives.
-          enum: [active, rejected]
+            `rejected` means that the push service refused the last message. It is tried again about
+            a day later, and becomes `active` when a message is accepted. `gone` means that the
+            subscription no longer exists, so nothing is sent. Both become `active` when the browser
+            registers again.
+          enum: [active, rejected, gone]
         createdAt: {type: string, format: date-time}
     PushTestResult:
       type: object
@@ -4087,10 +4109,11 @@ components:
         status:
           type: string
           description: |
-            `sent` means that the push service took the message. `removed` means that the
-            subscription no longer exists, so the device was deleted. `rejected` means that the push
-            service refused it for good. `failed` may pass.
-          enum: [sent, removed, rejected, failed]
+            `sent` means that the push service took the message. `gone` means that the subscription no
+            longer exists, so that browser has to register again. `rejected` means that the push
+            service refused the message. `failed` may pass, and includes a push service that did not
+            answer.
+          enum: [sent, gone, rejected, failed]
     Integration:
       type: object
       required: [provider, status, scopes, connectedAt, disconnectedAt]

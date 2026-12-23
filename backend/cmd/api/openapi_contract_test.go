@@ -202,18 +202,22 @@ func docsAccount(t *testing.T, p docsPerson, days docsDays) {
 	p.send(t, docsCall{method: "POST", path: "/api/internal/jobs/run", header: http.Header{"Authorization": {"Bearer " + docsJobsToken}}})
 }
 
+// docsSubscription is what a browser registers. Its push service answers like docsPushServices.
+func docsSubscription(t *testing.T, answer string) string {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	return fmt.Sprintf(`{"endpoint":"https://fcm.googleapis.com/fcm/send/%s","keys":{"p256dh":%q,"auth":%q}}`,
+		answer, encode(key.PublicKey().Bytes()), encode(make([]byte, 16)))
+}
+
 // docsPush covers the devices that get notifications.
 func docsPush(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	const devices, test = "/api/push/devices", "/api/push/test"
-	subscription := func(answer string) string {
-		key, err := ecdh.P256().GenerateKey(rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		encode := base64.RawURLEncoding.EncodeToString
-		return fmt.Sprintf(`{"endpoint":"https://fcm.googleapis.com/fcm/send/%s","keys":{"p256dh":%q,"auth":%q}}`,
-			answer, encode(key.PublicKey().Bytes()), encode(make([]byte, 16)))
-	}
+	subscription := func(answer string) string { return docsSubscription(t, answer) }
 	onAnotherDevice := func() docsPerson {
 		session, _ := docsSignIn(t, pool, docsEmails[0])
 		return docsPerson{p.docsApp, session}
@@ -233,8 +237,9 @@ func docsPush(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	if len(statuses) != 4 {
 		t.Errorf("results of a test notification = %v, want one of each", statuses)
 	}
+	p.refused(t, 429, "too_many_tests", "POST", test, "")
 	p.ok(t, "GET", "/api/push", "")
-	for i := range 7 {
+	for i := range 6 {
 		onAnotherDevice().add(t, devices, "%s", subscription(fmt.Sprintf("more-%d/201", i)))
 	}
 	onAnotherDevice().refused(t, 409, "too_many_devices", "POST", devices, subscription("extra/201"))
