@@ -29,3 +29,14 @@ UPDATE sessions
 SET revoked_at = now()
 WHERE user_id = $1
   AND revoked_at IS NULL;
+
+-- name: DeleteExpiredSessions :execrows
+-- In small batches, so that no sign-in waits for a long delete. A session that is
+-- being extended right now is locked, and the next run looks at it again.
+DELETE FROM sessions
+WHERE id IN (
+    SELECT id FROM sessions
+    WHERE expires_at <= now()
+    LIMIT sqlc.arg(max_rows)
+    FOR UPDATE SKIP LOCKED
+);

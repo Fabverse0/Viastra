@@ -23,6 +23,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goalimport"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/integrations"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
@@ -30,6 +31,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
+	"github.com/Fabverse0/viastra/backend/internal/platform/jobs"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
 	"github.com/Fabverse0/viastra/backend/internal/search"
@@ -37,7 +39,10 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
-const shutdownTimeout = 10 * time.Second
+const (
+	shutdownTimeout  = 10 * time.Second
+	poolCloseTimeout = 5 * time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -61,14 +66,19 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer func() {
+		if !database.Close(pool, poolCloseTimeout) {
+			logger.Warn("stopped while database connections were still in use")
+		}
+	}()
 
 	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
 	if err != nil {
 		return err
 	}
+	authService := auth.NewService(pool, cfg.AllowedEmails)
 	authHandler := auth.NewHandler(
-		auth.NewService(pool, cfg.AllowedEmails),
+		authService,
 		auth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.BaseURL),
 		cfg.BaseURL,
 		logger,
@@ -135,6 +145,13 @@ func run() error {
 	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
+	integrationService := integrations.NewService(pool, cfg.IntegrationKeys)
+	integrations.NewHandler(integrationService, logger).Register(router, authHandler.RequireUser)
+	jobRunner := jobs.NewRunner(pool, logger,
+		jobs.Job{Name: "delete_expired_sessions", Run: authService.DeleteExpiredSessions},
+		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
+	)
+	jobs.NewHandler(ctx, jobRunner, cfg.JobsToken).Register(router)
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
