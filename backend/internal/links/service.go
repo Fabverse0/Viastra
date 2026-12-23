@@ -39,30 +39,62 @@ const (
 // checked here, because an error would tell what other users have.
 func Save(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, sourceType string, sourceID pgtype.UUID, texts ...string) error {
 	q := linksdb.New(tx)
+	source := ref{sourceType, sourceID}
 	if err := q.DeleteLinks(ctx, linksdb.DeleteLinksParams{UserID: userID, SourceType: sourceType, SourceID: sourceID}); err != nil {
 		return err
 	}
 	params := linksdb.InsertLinksParams{UserID: userID, SourceType: sourceType, SourceID: sourceID}
+	for _, target := range targets(source, texts) {
+		params.TargetTypes = append(params.TargetTypes, target.kind)
+		params.TargetIds = append(params.TargetIds, target.id)
+	}
+	if len(params.TargetIds) == 0 {
+		return nil
+	}
+	return q.InsertLinks(ctx, params)
+}
+
+// A Source is an item with the texts that Save would get.
+type Source struct {
+	Type  string
+	ID    pgtype.UUID
+	Texts []string
+}
+
+// Restore is Save for many new items at once.
+func Restore(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, sources []Source) error {
+	var rows []linksdb.RestoreLinksParams
+	for _, source := range sources {
+		for i, target := range targets(ref{source.Type, source.ID}, source.Texts) {
+			rows = append(rows, linksdb.RestoreLinksParams{
+				UserID: userID, SourceType: source.Type, SourceID: source.ID,
+				TargetType: target.kind, TargetID: target.id, Position: int32(i) + 1,
+			})
+		}
+	}
+	_, err := linksdb.New(tx).RestoreLinks(ctx, rows)
+	return err
+}
+
+// targets returns the different targets of an item's texts, in order.
+func targets(source ref, texts []string) []ref {
+	var found []ref
 	// An item that mentions itself is not a link.
-	seen := map[ref]bool{{sourceType, sourceID}: true}
+	seen := map[ref]bool{source: true}
 	for _, text := range texts {
 		for link := range wikilink.All(text) {
 			target := ref{link.Type, link.ID}
 			if seen[target] {
 				continue
 			}
-			if len(params.TargetIds) == maxTargets {
-				break
+			if len(found) == maxTargets {
+				return found
 			}
 			seen[target] = true
-			params.TargetTypes = append(params.TargetTypes, link.Type)
-			params.TargetIds = append(params.TargetIds, link.ID)
+			found = append(found, target)
 		}
 	}
-	if len(params.TargetIds) == 0 {
-		return nil
-	}
-	return q.InsertLinks(ctx, params)
+	return found
 }
 
 type ref struct {
