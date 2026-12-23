@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const plaintext = "ya29.very-private-token"
+const plaintext = "a very private value"
 
 // key returns a valid entry for ParseKeys that is different for every fill.
 func key(fill byte) string {

@@ -114,7 +114,8 @@ func (k *Keyring) Seal(text Text, binding ...string) ([]byte, error) {
 	if k == nil {
 		return nil, ErrNoKey
 	}
-	return k.ciphers[k.current].Seal(k.Header(), nil, []byte(text.Reveal()), additionalData(k.current, binding)), nil
+	data := additionalData(k.current, binding)
+	return k.ciphers[k.current].Seal(k.Header(), nil, []byte(text.Reveal()), data), nil //nolint:gosec // This cipher adds a random nonce itself.
 }
 
 // Open decrypts what Seal returned.
