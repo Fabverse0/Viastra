@@ -18,7 +18,9 @@ const (
 	// The lock holds a transaction open, and Neon ends an idle one after five minutes.
 	defaultTimeout = time.Minute
 	// How long a job may take to notice that its time is over.
-	defaultGrace   = 5 * time.Second
+	defaultGrace = 5 * time.Second
+	// Taking a lock may have to wake the database or wait for a free connection.
+	lockTimeout    = 30 * time.Second
 	releaseTimeout = 5 * time.Second
 )
 
@@ -26,8 +28,10 @@ const (
 	statusOK       = "ok"
 	statusFailed   = "failed"
 	statusTimedOut = "timed_out"
-	// statusSkipped means that another call is already running the job.
+	// statusSkipped means that another call is taking care of the job.
 	statusSkipped = "skipped"
+	// statusStuck means that an earlier run was given up on and still has not ended.
+	statusStuck = "stuck"
 )
 
 // A Job is work that is safe to repeat. Run must return soon after its context
@@ -52,6 +56,8 @@ type Runner struct {
 	timeout, grace time.Duration
 	// running lets one call at a time use database connections.
 	running sync.Mutex
+	// unfinished holds the names of the jobs that have not returned.
+	unfinished sync.Map
 }
 
 func NewRunner(pool *pgxpool.Pool, logger *slog.Logger, jobs ...Job) *Runner {
@@ -77,10 +83,33 @@ func (r *Runner) Run(ctx context.Context) []Result {
 }
 
 func (r *Runner) run(ctx context.Context, job Job) string {
+	// Jobs run one at a time, so this one was left behind by an earlier call. The
+	// lock is no proof of that, because the database may have ended its transaction.
+	if _, stuck := r.unfinished.Load(job.Name); stuck {
+		r.logger.ErrorContext(ctx, "job is still running long after its time limit", "job", job.Name)
+		return statusStuck
+	}
+	release, locked, err := r.lock(ctx, job)
+	if err != nil {
+		return r.failed(ctx, job, err)
+	}
+	if !locked {
+		return statusSkipped
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
-	defer cancel()
+	r.unfinished.Store(job.Name, true)
 	done := make(chan string, 1)
-	go func() { done <- r.runLocked(ctx, job) }()
+	go func() {
+		defer cancel()
+		status := statusOK
+		if err := r.call(ctx, job); err != nil {
+			status = r.failed(ctx, job, err)
+		}
+		release()
+		r.unfinished.Delete(job.Name)
+		done <- status
+	}()
 
 	select {
 	case status := <-done:
@@ -91,42 +120,40 @@ func (r *Runner) run(ctx context.Context, job Job) string {
 	case status := <-done:
 		return status
 	case <-time.After(r.grace):
-		// Nothing can stop the job from here. It keeps its lock until it returns,
-		// so later calls skip it.
+		// Nothing can stop the job from here. Later calls report it as stuck.
 		r.logger.ErrorContext(ctx, "job ignores its time limit", "job", job.Name)
 		return statusTimedOut
 	}
 }
 
-// runLocked holds an advisory lock for as long as the job runs. The lock belongs
-// to a transaction, because connection poolers such as Neon's break locks that
-// belong to a session. If the server dies, PostgreSQL releases it.
-func (r *Runner) runLocked(ctx context.Context, job Job) string {
-	tx, err := r.pool.Begin(ctx)
+// lock takes the advisory lock of a job, which another server may hold. The lock
+// belongs to a transaction, because connection poolers such as Neon's break locks
+// that belong to a session. If the server dies, PostgreSQL releases it.
+func (r *Runner) lock(ctx context.Context, job Job) (release func(), locked bool, err error) {
+	lockCtx, cancel := context.WithTimeout(ctx, lockTimeout)
+	defer cancel()
+	tx, err := r.pool.Begin(lockCtx)
 	if err != nil {
-		return r.failed(ctx, job, fmt.Errorf("begin lock transaction: %w", err))
+		return nil, false, fmt.Errorf("begin lock transaction: %w", err)
 	}
-	defer func() {
-		// The time limit may have passed, and the connection is still good.
+	release = func() {
+		// The job may have used up its time, and the connection is still good.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 		defer cancel()
 		if err := tx.Rollback(ctx); err != nil {
 			r.logger.WarnContext(ctx, "release job lock", "job", job.Name, "error", err)
 		}
-	}()
+	}
 	// Advisory locks are shared by all schemas of a database, so the name has the schema in it.
-	const lock = `SELECT pg_try_advisory_xact_lock(hashtextextended('jobs:' || current_schema() || ':' || $1::text, 0))`
-	var locked bool
-	if err := tx.QueryRow(ctx, lock, job.Name).Scan(&locked); err != nil {
-		return r.failed(ctx, job, fmt.Errorf("take job lock: %w", err))
+	const query = `SELECT pg_try_advisory_xact_lock(hashtextextended('jobs:' || current_schema() || ':' || $1::text, 0))`
+	if err := tx.QueryRow(lockCtx, query, job.Name).Scan(&locked); err != nil {
+		release()
+		return nil, false, fmt.Errorf("take job lock: %w", err)
 	}
 	if !locked {
-		return statusSkipped
+		release()
 	}
-	if err := r.call(ctx, job); err != nil {
-		return r.failed(ctx, job, err)
-	}
-	return statusOK
+	return release, locked, nil
 }
 
 func (r *Runner) call(ctx context.Context, job Job) (err error) {

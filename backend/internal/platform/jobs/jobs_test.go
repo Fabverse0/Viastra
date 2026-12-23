@@ -80,37 +80,81 @@ func TestOneBadJobDoesNotStopTheOthers(t *testing.T) {
 	}
 }
 
+// The short limit also covers "works", which is fine: it never looks at its
+// context, and the long grace gives it time to report on a busy machine.
 func TestJobThatRunsTooLong(t *testing.T) {
 	t.Parallel()
-	release := make(chan struct{})
-	var stuckRuns atomic.Int32
 	runner, _ := newRunner(dbtest.New(t),
 		Job{"slow", func(ctx context.Context) error {
 			<-ctx.Done()
 			return ctx.Err()
 		}},
-		// Ignores its context, which no code can stop from the outside.
-		Job{"stuck", func(context.Context) error {
-			stuckRuns.Add(1)
-			<-release
-			return nil
-		}},
 		Job{"works", succeed},
 	)
-	runner.timeout, runner.grace = 500*time.Millisecond, 100*time.Millisecond
-	wantStatuses(t, runner.Run(t.Context()), "slow timed_out", "stuck timed_out", "works ok")
-	// The stuck job keeps its lock, so it is not started a second time.
-	wantStatuses(t, runner.Run(t.Context()), "slow timed_out", "stuck skipped", "works ok")
-	close(release)
-	if stuckRuns.Load() != 1 {
-		t.Errorf("the stuck job ran %d times", stuckRuns.Load())
+	runner.timeout, runner.grace = time.Millisecond, time.Minute
+	for range 2 {
+		wantStatuses(t, runner.Run(t.Context()), "slow timed_out", "works ok")
 	}
 }
 
-func TestConcurrentRunsShareTheWork(t *testing.T) {
+func TestDefaultTimeLimit(t *testing.T) {
+	t.Parallel()
+	before := time.Now()
+	runner, _ := newRunner(dbtest.New(t), Job{"checks", func(ctx context.Context) error {
+		deadline, ok := ctx.Deadline()
+		if !ok || deadline.Before(before.Add(time.Minute)) || deadline.After(time.Now().Add(time.Minute)) {
+			t.Errorf("the deadline is %v after the start, want one minute", deadline.Sub(before))
+		}
+		return nil
+	}})
+	wantStatuses(t, runner.Run(t.Context()), "checks ok")
+}
+
+// A job that ignores its context cannot be stopped from the outside.
+func TestStuckJobIsReportedUntilItEnds(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	var runs atomic.Int32
+	stuck := Job{"stuck", func(context.Context) error {
+		runs.Add(1)
+		<-release
+		return nil
+	}}
+	db := dbtest.New(t)
+	runner, _ := newRunner(db, stuck)
+	runner.timeout, runner.grace = time.Millisecond, time.Millisecond
+	wantStatuses(t, runner.Run(t.Context()), "stuck timed_out")
+
+	runner.jobs = []Job{stuck, {"works", succeed}}
+	runner.timeout, runner.grace = time.Minute, time.Minute
+	// The database may end the lock early, and that must not start a second run.
+	if _, err := db.Exec(t.Context(), `SELECT pg_terminate_backend(pid) FROM pg_locks
+		WHERE locktype = 'advisory' AND pid IN (SELECT pid FROM pg_stat_activity WHERE state = 'idle in transaction')
+		  AND (classid::bigint << 32 | objid::bigint) = hashtextextended('jobs:' || current_schema() || ':stuck', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		wantStatuses(t, runner.Run(t.Context()), "stuck stuck", "works ok")
+	}
+	close(release)
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		if _, unfinished := runner.unfinished.Load("stuck"); !unfinished {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job is still marked as unfinished")
+		}
+	}
+	if runs.Load() != 1 {
+		t.Errorf("the stuck job ran %d times at once", runs.Load())
+	}
+	wantStatuses(t, runner.Run(t.Context()), "stuck ok", "works ok")
+}
+
+func TestServersDoNotRunTheSameJobTwice(t *testing.T) {
 	t.Parallel()
 	db := dbtest.New(t)
-	started, release := make(chan struct{}), make(chan struct{})
+	started, release := make(chan struct{}, 1), make(chan struct{})
 	var runs atomic.Int32
 	job := Job{"once", func(context.Context) error {
 		runs.Add(1)
@@ -122,23 +166,21 @@ func TestConcurrentRunsShareTheWork(t *testing.T) {
 	// Another server has its own Runner. Only the database connects the two.
 	second, _ := newRunner(db, job, Job{"other", succeed})
 
-	done := make(chan []Result)
+	done := make(chan []Result, 1)
 	go func() { done <- first.Run(t.Context()) }()
 	<-started
-	wantStatuses(t, first.Run(t.Context()), "once skipped")
 	wantStatuses(t, second.Run(t.Context()), "once skipped", "other ok")
-	close(release)
-	wantStatuses(t, <-done, "once ok")
 	if runs.Load() != 1 {
 		t.Errorf("the job ran %d times, want once", runs.Load())
 	}
-
-	go func() { <-started }()
+	close(release)
+	wantStatuses(t, <-done, "once ok")
 	wantStatuses(t, second.Run(t.Context()), "once ok", "other ok")
 }
 
-// Many callers at once must not take the connections that users need.
-func TestCallersDoNotUseUpThePool(t *testing.T) {
+// The job holds both connections of the pool. A second call that wanted one of
+// them, even for a job that is free, would have to wait.
+func TestSecondCallTakesNoConnection(t *testing.T) {
 	t.Parallel()
 	cfg := dbtest.New(t).Config()
 	cfg.MaxConns = 2
@@ -147,25 +189,23 @@ func TestCallersDoNotUseUpThePool(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	query := func(ctx context.Context) error {
-		_, err := db.Exec(ctx, "SELECT pg_sleep(0.01)")
-		return err
-	}
-	runner, log := newRunner(db, Job{"a", query}, Job{"b", query}, Job{"c", query})
-	var wg sync.WaitGroup
-	for range 20 {
-		wg.Go(func() {
-			for _, result := range runner.Run(t.Context()) {
-				if result.Status != statusOK && result.Status != statusSkipped {
-					t.Errorf("%s = %s", result.Name, result.Status)
-				}
-			}
-		})
-	}
-	wg.Wait()
-	if log.String() != "" {
-		t.Errorf("log = %s", log)
-	}
+	started, release := make(chan struct{}), make(chan struct{})
+	runner, _ := newRunner(db,
+		Job{"busy", func(ctx context.Context) error {
+			return db.AcquireFunc(ctx, func(*pgxpool.Conn) error {
+				close(started)
+				<-release
+				return nil
+			})
+		}},
+		Job{"free", succeed},
+	)
+	done := make(chan []Result, 1)
+	go func() { done <- runner.Run(t.Context()) }()
+	<-started
+	wantStatuses(t, runner.Run(t.Context()), "busy skipped", "free skipped")
+	close(release)
+	wantStatuses(t, <-done, "busy ok", "free ok")
 }
 
 func TestUnreachableDatabase(t *testing.T) {
@@ -280,11 +320,23 @@ func TestEndpointReportsFailureWithoutDetails(t *testing.T) {
 	wantStatuses(t, body.Jobs, "fails failed", "works ok")
 }
 
+func TestStatusCode(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[string]int{
+		statusOK: 200, statusSkipped: 200, statusFailed: 500, statusTimedOut: 500, statusStuck: 500,
+	} {
+		if got := statusCode([]Result{{Status: statusOK}, {Status: status}, {Status: statusOK}}); got != want {
+			t.Errorf("%s = %d, want %d", status, got, want)
+		}
+	}
+}
+
 // A cron service gives up waiting long before a slow job is done.
 func TestJobsOutliveTheCallerButNotTheServer(t *testing.T) {
 	t.Parallel()
 	var finish func(ctx context.Context) error
 	runner, _ := newRunner(dbtest.New(t), Job{"slow", func(ctx context.Context) error { return finish(ctx) }})
+	runner.grace = time.Minute
 	stopping, stop := context.WithCancel(t.Context())
 	router := endpoint(t, stopping, runner, token)
 
@@ -299,14 +351,12 @@ func TestJobsOutliveTheCallerButNotTheServer(t *testing.T) {
 
 	finish = func(ctx context.Context) error {
 		stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(10 * time.Second):
-			return nil
-		}
+		<-ctx.Done()
+		return ctx.Err()
 	}
-	if rec := call(t.Context(), router, http.MethodPost, map[string]string{"Authorization": bearer}); rec.Code != http.StatusInternalServerError {
+	// It says "failed" and not "timed_out", so it did not wait for the time limit.
+	rec := call(t.Context(), router, http.MethodPost, map[string]string{"Authorization": bearer})
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"failed"`) {
 		t.Errorf("while the server stops = %d %s", rec.Code, rec.Body)
 	}
 }

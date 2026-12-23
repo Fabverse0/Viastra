@@ -46,14 +46,17 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 	defer context.AfterFunc(h.stopping, cancel)()
 
 	results := h.runner.Run(ctx)
-	// Schedulers only look at the status code to decide whether to warn someone.
-	code := http.StatusOK
+	httpserver.WriteJSON(w, r, statusCode(results), map[string]any{"jobs": results})
+}
+
+// statusCode is all that schedulers look at to decide whether to warn someone.
+func statusCode(results []Result) int {
 	if slices.ContainsFunc(results, func(result Result) bool {
-		return result.Status == statusFailed || result.Status == statusTimedOut
+		return result.Status != statusOK && result.Status != statusSkipped
 	}) {
-		code = http.StatusInternalServerError
+		return http.StatusInternalServerError
 	}
-	httpserver.WriteJSON(w, r, code, map[string]any{"jobs": results})
+	return http.StatusOK
 }
 
 func (h *Handler) authorized(r *http.Request) bool {
