@@ -9,14 +9,17 @@ CREATE TABLE integrations (
     access_token            bytea,
     refresh_token           bytea,
     access_token_expires_at timestamptz,
-    -- Also tells one connection from the next.
+    -- Goes up whenever the tokens change, so that a late refresh is noticed.
+    token_version           integer NOT NULL DEFAULT 1,
     connected_at            timestamptz NOT NULL DEFAULT statement_timestamp(),
     disconnected_at         timestamptz,
+    -- Set while no configured key opens the tokens.
+    unreadable_since        timestamptz,
     UNIQUE (user_id, provider),
     -- A disconnected row keeps no token and no access.
     CHECK (CASE
         WHEN disconnected_at IS NULL THEN access_token IS NOT NULL
-        ELSE num_nonnulls(access_token, refresh_token, access_token_expires_at) = 0 AND scopes = '{}'
+        ELSE num_nonnulls(access_token, refresh_token, access_token_expires_at, unreadable_since) = 0 AND scopes = '{}'
     END)
 );
 

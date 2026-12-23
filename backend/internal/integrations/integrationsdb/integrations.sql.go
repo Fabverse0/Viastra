@@ -19,8 +19,10 @@ ON CONFLICT (user_id, provider) DO UPDATE SET
     access_token = excluded.access_token,
     refresh_token = excluded.refresh_token,
     access_token_expires_at = excluded.access_token_expires_at,
+    token_version = integrations.token_version + 1,
     connected_at = excluded.connected_at,
-    disconnected_at = NULL
+    disconnected_at = NULL,
+    unreadable_since = NULL
 `
 
 type ConnectParams struct {
@@ -51,6 +53,8 @@ SET scopes = '{}',
     access_token = NULL,
     refresh_token = NULL,
     access_token_expires_at = NULL,
+    token_version = token_version + 1,
+    unreadable_since = NULL,
     disconnected_at = COALESCE(disconnected_at, statement_timestamp())
 WHERE user_id = $1 AND provider = $2
 `
@@ -70,7 +74,7 @@ func (q *Queries) Disconnect(ctx context.Context, arg DisconnectParams) (int64, 
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, connected_at, disconnected_at FROM integrations
+SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since FROM integrations
 WHERE user_id = $1 AND provider = $2 AND disconnected_at IS NULL
 `
 
@@ -90,23 +94,26 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (I
 		&i.AccessToken,
 		&i.RefreshToken,
 		&i.AccessTokenExpiresAt,
+		&i.TokenVersion,
 		&i.ConnectedAt,
 		&i.DisconnectedAt,
+		&i.UnreadableSince,
 	)
 	return i, err
 }
 
 const listIntegrations = `-- name: ListIntegrations :many
-SELECT provider, scopes, connected_at, disconnected_at FROM integrations
+SELECT provider, scopes, connected_at, disconnected_at, unreadable_since FROM integrations
 WHERE user_id = $1
 ORDER BY provider
 `
 
 type ListIntegrationsRow struct {
-	Provider       string
-	Scopes         []string
-	ConnectedAt    pgtype.Timestamptz
-	DisconnectedAt pgtype.Timestamptz
+	Provider        string
+	Scopes          []string
+	ConnectedAt     pgtype.Timestamptz
+	DisconnectedAt  pgtype.Timestamptz
+	UnreadableSince pgtype.Timestamptz
 }
 
 // Without the tokens, so that they cannot end up in a response.
@@ -124,6 +131,7 @@ func (q *Queries) ListIntegrations(ctx context.Context, userID pgtype.UUID) ([]L
 			&i.Scopes,
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
+			&i.UnreadableSince,
 		); err != nil {
 			return nil, err
 		}
@@ -136,10 +144,11 @@ func (q *Queries) ListIntegrations(ctx context.Context, userID pgtype.UUID) ([]L
 }
 
 const listOutdatedTokens = `-- name: ListOutdatedTokens :many
-SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, connected_at, disconnected_at FROM integrations
+SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since FROM integrations
 WHERE id > $1
   AND (substring(access_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea
-    OR substring(refresh_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea)
+    OR substring(refresh_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea
+    OR unreadable_since IS NOT NULL)
 ORDER BY id
 LIMIT $3
 `
@@ -150,7 +159,8 @@ type ListOutdatedTokensParams struct {
 	MaxRows       int32
 }
 
-// For the job that finishes a key change, so it covers every user.
+// For the job that finishes a key change, so it covers every user. The two tokens
+// of a row can be under different keys. Unreadable rows are always tried again.
 func (q *Queries) ListOutdatedTokens(ctx context.Context, arg ListOutdatedTokensParams) ([]Integration, error) {
 	rows, err := q.db.Query(ctx, listOutdatedTokens, arg.AfterID, arg.CurrentHeader, arg.MaxRows)
 	if err != nil {
@@ -168,8 +178,10 @@ func (q *Queries) ListOutdatedTokens(ctx context.Context, arg ListOutdatedTokens
 			&i.AccessToken,
 			&i.RefreshToken,
 			&i.AccessTokenExpiresAt,
+			&i.TokenVersion,
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
+			&i.UnreadableSince,
 		); err != nil {
 			return nil, err
 		}
@@ -181,34 +193,57 @@ func (q *Queries) ListOutdatedTokens(ctx context.Context, arg ListOutdatedTokens
 	return items, nil
 }
 
+const markUnreadable = `-- name: MarkUnreadable :execrows
+UPDATE integrations
+SET unreadable_since = statement_timestamp()
+WHERE id = $1
+  AND user_id = $2
+  AND token_version = $3
+  AND unreadable_since IS NULL
+`
+
+type MarkUnreadableParams struct {
+	ID           pgtype.UUID
+	UserID       pgtype.UUID
+	TokenVersion int32
+}
+
+// Reports a row only the first time.
+func (q *Queries) MarkUnreadable(ctx context.Context, arg MarkUnreadableParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markUnreadable, arg.ID, arg.UserID, arg.TokenVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const replaceTokens = `-- name: ReplaceTokens :exec
 UPDATE integrations
 SET access_token = $1,
-    refresh_token = $2
+    refresh_token = $2,
+    unreadable_since = NULL
 WHERE id = $3
   AND user_id = $4
-  AND access_token = $5
-  AND refresh_token IS NOT DISTINCT FROM $6
+  AND token_version = $5
 `
 
 type ReplaceTokensParams struct {
-	AccessToken     []byte
-	RefreshToken    []byte
-	ID              pgtype.UUID
-	UserID          pgtype.UUID
-	OldAccessToken  []byte
-	OldRefreshToken []byte
+	AccessToken  []byte
+	RefreshToken []byte
+	ID           pgtype.UUID
+	UserID       pgtype.UUID
+	TokenVersion int32
 }
 
-// Changes nothing when the tokens were changed since they were read.
+// The same tokens under another key, so the version stays and a refresh that is
+// under way still succeeds. Changes nothing when newer tokens arrived meanwhile.
 func (q *Queries) ReplaceTokens(ctx context.Context, arg ReplaceTokensParams) error {
 	_, err := q.db.Exec(ctx, replaceTokens,
 		arg.AccessToken,
 		arg.RefreshToken,
 		arg.ID,
 		arg.UserID,
-		arg.OldAccessToken,
-		arg.OldRefreshToken,
+		arg.TokenVersion,
 	)
 	return err
 }
@@ -216,12 +251,12 @@ func (q *Queries) ReplaceTokens(ctx context.Context, arg ReplaceTokensParams) er
 const updateTokens = `-- name: UpdateTokens :execrows
 UPDATE integrations
 SET access_token = $1,
-    refresh_token = $2,
-    access_token_expires_at = $3
+    refresh_token = COALESCE($2, refresh_token),
+    access_token_expires_at = $3,
+    token_version = token_version + 1
 WHERE user_id = $4
   AND provider = $5
-  AND connected_at = $6
-  AND disconnected_at IS NULL
+  AND token_version = $6
 `
 
 type UpdateTokensParams struct {
@@ -230,11 +265,12 @@ type UpdateTokensParams struct {
 	AccessTokenExpiresAt pgtype.Timestamptz
 	UserID               pgtype.UUID
 	Provider             string
-	ConnectedAt          pgtype.Timestamptz
+	TokenVersion         int32
 }
 
-// Refreshing a token takes a while. If the user disconnected or connected again
-// meanwhile, connected_at or disconnected_at no longer matches and nothing changes.
+// Refreshing a token takes a while. If the tokens were refreshed, replaced or
+// removed meanwhile, the version no longer matches and nothing changes. Without a
+// new refresh token the stored one stays, possibly still under an older key.
 func (q *Queries) UpdateTokens(ctx context.Context, arg UpdateTokensParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateTokens,
 		arg.AccessToken,
@@ -242,7 +278,7 @@ func (q *Queries) UpdateTokens(ctx context.Context, arg UpdateTokensParams) (int
 		arg.AccessTokenExpiresAt,
 		arg.UserID,
 		arg.Provider,
-		arg.ConnectedAt,
+		arg.TokenVersion,
 	)
 	if err != nil {
 		return 0, err

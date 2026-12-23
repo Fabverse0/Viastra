@@ -16,6 +16,8 @@ type Integration struct {
 	AccessToken          []byte
 	RefreshToken         []byte
 	AccessTokenExpiresAt pgtype.Timestamptz
+	TokenVersion         int32
 	ConnectedAt          pgtype.Timestamptz
 	DisconnectedAt       pgtype.Timestamptz
+	UnreadableSince      pgtype.Timestamptz
 }

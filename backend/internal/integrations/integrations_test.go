@@ -21,6 +21,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/integrations/integrationsdb"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
@@ -240,6 +241,7 @@ func TestUpdateTokens(t *testing.T) {
 	_, other := a.signIn(t, "other")
 	conn := a.connect(t, a.service, user, "google_calendar")
 	a.connect(t, a.service, other, "google_calendar")
+	a.connect(t, a.service, user, "github")
 
 	conn, err := a.service.UpdateTokens(t.Context(), conn, Tokens{Access: secret.New("second")})
 	if err != nil {
@@ -255,11 +257,16 @@ func TestUpdateTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTokens(t, stored.Tokens, "third", "rotated")
-	stored, err = a.service.Connection(t.Context(), other, "google_calendar")
-	if err != nil {
-		t.Fatal(err)
+	for _, untouched := range []struct {
+		user     pgtype.UUID
+		provider string
+	}{{other, "google_calendar"}, {user, "github"}} {
+		stored, err = a.service.Connection(t.Context(), untouched.user, untouched.provider)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantTokens(t, stored.Tokens, accessText, refreshText)
 	}
-	wantTokens(t, stored.Tokens, accessText, refreshText)
 
 	if _, err := a.service.UpdateTokens(t.Context(), conn, Tokens{}); !errors.Is(err, errNoAccessToken) {
 		t.Errorf("updating to an empty token: error = %v", err)
@@ -276,18 +283,74 @@ func TestLateUpdateIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	late := Tokens{Access: secret.New("late")}
-	if _, err := a.service.UpdateTokens(t.Context(), conn, late); !errors.Is(err, ErrNotConnected) {
-		t.Errorf("after disconnecting: error = %v, want ErrNotConnected", err)
+	if _, err := a.service.UpdateTokens(t.Context(), conn, late); !errors.Is(err, ErrTokensChanged) {
+		t.Errorf("after disconnecting: error = %v, want ErrTokensChanged", err)
+	}
+	if _, err := a.service.Connection(t.Context(), user, "github"); !errors.Is(err, ErrNotConnected) {
+		t.Errorf("reading again: error = %v, want ErrNotConnected", err)
 	}
 	a.connect(t, a.service, user, "github")
-	if _, err := a.service.UpdateTokens(t.Context(), conn, late); !errors.Is(err, ErrNotConnected) {
-		t.Errorf("after connecting again: error = %v, want ErrNotConnected", err)
+	if _, err := a.service.UpdateTokens(t.Context(), conn, late); !errors.Is(err, ErrTokensChanged) {
+		t.Errorf("after connecting again: error = %v, want ErrTokensChanged", err)
+	}
+	conn = a.connect(t, a.service, user, "github")
+	a.connect(t, a.service, user, "github")
+	if _, err := a.service.UpdateTokens(t.Context(), conn, late); !errors.Is(err, ErrTokensChanged) {
+		t.Errorf("after connecting twice: error = %v, want ErrTokensChanged", err)
 	}
 	stored, err := a.service.Connection(t.Context(), user, "github")
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantTokens(t, stored.Tokens, accessText, refreshText)
+}
+
+func TestSlowerOfTwoRefreshesLoses(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t, newKey)
+	_, user := a.signIn(t, "owner")
+	first := a.connect(t, a.service, user, "google_calendar")
+	second, err := a.service.Connection(t.Context(), user, "google_calendar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.service.UpdateTokens(t.Context(), first, Tokens{Access: secret.New("fast"), Refresh: secret.New("rotated")}); err != nil {
+		t.Fatal(err)
+	}
+	slow := Tokens{Access: secret.New("slow")}
+	if _, err := a.service.UpdateTokens(t.Context(), second, slow); !errors.Is(err, ErrTokensChanged) {
+		t.Errorf("slower refresh: error = %v, want ErrTokensChanged", err)
+	}
+	second, err = a.service.Connection(t.Context(), user, "google_calendar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTokens(t, second.Tokens, "fast", "rotated")
+	if _, err := a.service.UpdateTokens(t.Context(), second, slow); err != nil {
+		t.Errorf("after reading again: %v", err)
+	}
+}
+
+func TestConnectingAgainReplacesEverything(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t, newKey)
+	_, user := a.signIn(t, "owner")
+	a.connect(t, a.service, user, "github")
+	a.exec(t, "UPDATE integrations SET connected_at = '2020-01-01'")
+	if err := a.service.Connect(t.Context(), user, "github", []string{"gist"}, Tokens{Access: secret.New("second")}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := a.service.Connection(t.Context(), user, "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTokens(t, conn.Tokens, "second", "")
+	if !conn.Tokens.ExpiresAt.IsZero() || !slices.Equal(conn.Scopes, []string{"gist"}) {
+		t.Errorf("connection = %+v, want nothing of the first one", conn)
+	}
+	if a.count(t, "connected_at > '2020-01-01'") != 1 {
+		t.Error("connected_at is still that of the first connection")
+	}
 }
 
 func TestListAndDisconnect(t *testing.T) {
@@ -433,6 +496,122 @@ func TestReencryptTokens(t *testing.T) {
 	}
 }
 
+// Re-encrypting must not bring back tokens that were refreshed after it read them,
+// and must not make a refresh fail that started before.
+func TestReencryptingDuringARefresh(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t, newKey+","+oldKey)
+	_, user := a.signIn(t, "owner")
+	conn := a.connect(t, serviceWith(t, a.db, oldKey), user, "github")
+	read := func() integrationsdb.Integration {
+		t.Helper()
+		row, err := a.service.queries.GetConnection(t.Context(), integrationsdb.GetConnectionParams{UserID: user, Provider: "github"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	stale := read()
+	if err := a.service.ReencryptTokens(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.service.UpdateTokens(t.Context(), conn, Tokens{Access: secret.New("second"), Refresh: secret.New("rotated")}); err != nil {
+		t.Fatalf("refresh after re-encrypting: %v", err)
+	}
+	if err := a.service.reencrypt(t.Context(), stale); err != nil {
+		t.Fatal(err)
+	}
+	// Nor may a row that was replaced meanwhile be marked for what it held before.
+	stale.AccessToken = []byte("damaged")
+	if err := a.service.reencrypt(t.Context(), stale); err != nil || read().UnreadableSince.Valid {
+		t.Errorf("an old copy marked the row, error = %v", err)
+	}
+	stored, err := a.service.Connection(t.Context(), user, "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTokens(t, stored.Tokens, "second", "rotated")
+}
+
+// After a refresh without a new refresh token, only the access token is under the new key.
+func TestReencryptFindsAnOldRefreshToken(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t, newKey+","+oldKey)
+	_, user := a.signIn(t, "owner")
+	a.connect(t, serviceWith(t, a.db, oldKey), user, "github")
+	conn, err := a.service.Connection(t.Context(), user, "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.service.UpdateTokens(t.Context(), conn, Tokens{Access: secret.New("second")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.service.ReencryptTokens(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	conn, err = serviceWith(t, a.db, newKey).Connection(t.Context(), user, "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTokens(t, conn.Tokens, "second", refreshText)
+}
+
+func TestUnreadableTokens(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t, oldKey)
+	session, user := a.signIn(t, "owner")
+	withNewKey := serviceWith(t, a.db, newKey)
+	wantStatus := func(when, want string) {
+		t.Helper()
+		_, body := a.request(t, session, http.MethodGet, "/api/integrations")
+		if !strings.Contains(body, `"status":"`+want+`"`) {
+			t.Errorf("%s: list = %s, want status %s", when, body, want)
+		}
+	}
+	// The old key was removed too early. Only the first run reports it.
+	loseKey := func() {
+		t.Helper()
+		a.connect(t, a.service, user, "github")
+		wantStatus("connected", statusConnected)
+		if err := withNewKey.ReencryptTokens(t.Context()); !errors.Is(err, secret.ErrUnknownKey) {
+			t.Errorf("first run: error = %v, want secret.ErrUnknownKey", err)
+		}
+		if err := withNewKey.ReencryptTokens(t.Context()); err != nil {
+			t.Errorf("second run: %v", err)
+		}
+		wantStatus("without the key", statusNeedsReconnect)
+	}
+
+	loseKey()
+	if err := serviceWith(t, a.db, newKey+","+oldKey).ReencryptTokens(t.Context()); err != nil {
+		t.Error(err)
+	}
+	wantStatus("old key added again", statusConnected)
+	if _, err := withNewKey.Connection(t.Context(), user, "github"); err != nil {
+		t.Errorf("the token did not move to the new key: %v", err)
+	}
+
+	loseKey()
+	// Back to the old key alone, so the token already is under the first key.
+	if err := a.service.ReencryptTokens(t.Context()); err != nil {
+		t.Error(err)
+	}
+	wantStatus("only the old key", statusConnected)
+
+	loseKey()
+	a.connect(t, withNewKey, user, "github")
+	wantStatus("connected again", statusConnected)
+
+	loseKey()
+	if err := withNewKey.Disconnect(t.Context(), user, "github"); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus("disconnected", statusDisconnected)
+	if a.count(t, "unreadable_since IS NOT NULL") != 0 {
+		t.Error("the mark is still there")
+	}
+}
+
 func TestConstraints(t *testing.T) {
 	t.Parallel()
 	a := newTestApp(t, newKey)
@@ -443,6 +622,7 @@ func TestConstraints(t *testing.T) {
 		"disconnected_at = now()",
 		"disconnected_at = now(), access_token = NULL, refresh_token = NULL, access_token_expires_at = NULL",
 		"disconnected_at = now(), access_token = NULL, access_token_expires_at = NULL, scopes = '{}'",
+		"disconnected_at = now(), access_token = NULL, refresh_token = NULL, access_token_expires_at = NULL, scopes = '{}', unreadable_since = now()",
 		"provider = 'GitHub'",
 		"provider = ''",
 	} {

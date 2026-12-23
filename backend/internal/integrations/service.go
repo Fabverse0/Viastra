@@ -18,11 +18,15 @@ import (
 const (
 	statusConnected    = "connected"
 	statusDisconnected = "disconnected"
+	// statusNeedsReconnect means that the stored tokens cannot be decrypted.
+	statusNeedsReconnect = "needs_reconnect"
 )
 
 var (
-	// ErrNotConnected means that there is no connection, or no longer the same one.
 	ErrNotConnected = errors.New("integration is not connected")
+	// ErrTokensChanged means that someone else refreshed, replaced or removed the
+	// tokens first. Call Connection again and continue with what it returns.
+	ErrTokensChanged = errors.New("integration tokens were changed meanwhile")
 
 	errNoAccessToken = errors.New("access token is empty")
 )
@@ -43,7 +47,7 @@ type Connection struct {
 	Scopes   []string
 	Tokens   Tokens
 
-	connectedAt pgtype.Timestamptz
+	version int32
 }
 
 // integration is what the user sees. It never holds a token.
@@ -103,16 +107,13 @@ func (s *Service) Connection(ctx context.Context, userID pgtype.UUID, provider s
 	if err != nil {
 		return Connection{}, fmt.Errorf("get %s connection: %w", provider, err)
 	}
-	return Connection{UserID: userID, Provider: provider, Scopes: row.Scopes, Tokens: tokens, connectedAt: row.ConnectedAt}, nil
+	return Connection{UserID: userID, Provider: provider, Scopes: row.Scopes, Tokens: tokens, version: row.TokenVersion}, nil
 }
 
 // UpdateTokens stores refreshed tokens and returns the connection with them. An
-// empty Refresh keeps the current one, because services often leave it out. It
-// returns ErrNotConnected when the user disconnected or reconnected meanwhile.
+// empty Refresh keeps the stored one, because services often leave it out. When
+// two callers refresh at once, the slower one gets ErrTokensChanged.
 func (s *Service) UpdateTokens(ctx context.Context, conn Connection, tokens Tokens) (Connection, error) {
-	if tokens.Refresh.IsEmpty() {
-		tokens.Refresh = conn.Tokens.Refresh
-	}
 	access, refresh, err := s.seal(conn.UserID, conn.Provider, tokens)
 	if err != nil {
 		return Connection{}, fmt.Errorf("update %s tokens: %w", conn.Provider, err)
@@ -120,7 +121,7 @@ func (s *Service) UpdateTokens(ctx context.Context, conn Connection, tokens Toke
 	changed, err := s.queries.UpdateTokens(ctx, integrationsdb.UpdateTokensParams{
 		UserID:               conn.UserID,
 		Provider:             conn.Provider,
-		ConnectedAt:          conn.connectedAt,
+		TokenVersion:         conn.version,
 		AccessToken:          access,
 		RefreshToken:         refresh,
 		AccessTokenExpiresAt: expiry(tokens),
@@ -129,14 +130,20 @@ func (s *Service) UpdateTokens(ctx context.Context, conn Connection, tokens Toke
 		return Connection{}, fmt.Errorf("update %s tokens: %w", conn.Provider, err)
 	}
 	if changed == 0 {
-		return Connection{}, ErrNotConnected
+		return Connection{}, ErrTokensChanged
+	}
+	// The version matched, so the stored refresh token is still the one in conn.
+	if tokens.Refresh.IsEmpty() {
+		tokens.Refresh = conn.Tokens.Refresh
 	}
 	conn.Tokens = tokens
+	conn.version++
 	return conn, nil
 }
 
-// Disconnect deletes the tokens and keeps only when it happened. The service
-// itself is not told, so its package revokes the access there first.
+// Disconnect deletes the tokens and keeps only when it happened. It does not
+// revoke them at the service, where they stay valid until they expire or the
+// user removes the access there.
 func (s *Service) Disconnect(ctx context.Context, userID pgtype.UUID, provider string) error {
 	found, err := s.queries.Disconnect(ctx, integrationsdb.DisconnectParams{UserID: userID, Provider: provider})
 	if err != nil {
@@ -156,6 +163,9 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID) ([]integration, 
 	items := make([]integration, 0, len(rows))
 	for _, row := range rows {
 		item := integration{Provider: row.Provider, Status: statusConnected, Scopes: row.Scopes, ConnectedAt: row.ConnectedAt.Time.UTC()}
+		if row.UnreadableSince.Valid {
+			item.Status = statusNeedsReconnect
+		}
 		if row.DisconnectedAt.Valid {
 			at := row.DisconnectedAt.Time.UTC()
 			item.Status, item.DisconnectedAt = statusDisconnected, &at
@@ -168,7 +178,9 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID) ([]integration, 
 const reencryptBatch = 100
 
 // ReencryptTokens moves every token to the first key. Once it succeeds, the
-// older keys can leave the configuration. It is meant to run as a job.
+// older keys are of no more use. A token that no key opens is an error only the
+// first time. After that its user sees that they have to connect again, and
+// every run tries it once more. It is meant to run as a job.
 func (s *Service) ReencryptTokens(ctx context.Context) error {
 	if s.keys == nil {
 		return nil
@@ -196,9 +208,18 @@ func (s *Service) ReencryptTokens(ctx context.Context) error {
 }
 
 func (s *Service) reencrypt(ctx context.Context, row integrationsdb.Integration) error {
-	tokens, err := s.open(row)
-	if err != nil {
-		return err
+	tokens, unreadable := s.open(row)
+	if unreadable != nil {
+		marked, err := s.queries.MarkUnreadable(ctx, integrationsdb.MarkUnreadableParams{
+			ID: row.ID, UserID: row.UserID, TokenVersion: row.TokenVersion,
+		})
+		if err != nil {
+			return fmt.Errorf("mark as unreadable: %w", err)
+		}
+		if marked == 0 {
+			return nil
+		}
+		return unreadable
 	}
 	access, refresh, err := s.seal(row.UserID, row.Provider, tokens)
 	if err != nil {
@@ -207,7 +228,7 @@ func (s *Service) reencrypt(ctx context.Context, row integrationsdb.Integration)
 	return s.queries.ReplaceTokens(ctx, integrationsdb.ReplaceTokensParams{
 		ID: row.ID, UserID: row.UserID,
 		AccessToken: access, RefreshToken: refresh,
-		OldAccessToken: row.AccessToken, OldRefreshToken: row.RefreshToken,
+		TokenVersion: row.TokenVersion,
 	})
 }
 
