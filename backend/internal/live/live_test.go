@@ -155,6 +155,9 @@ func (a *app) open(user, clientID string) *client {
 			c.closed = err != nil
 			c.mu.Unlock()
 			if err != nil {
+				if !errors.Is(err, io.EOF) && ctx.Err() == nil {
+					a.t.Errorf("the stream broke off: %v", err)
+				}
 				return
 			}
 		}
@@ -284,6 +287,10 @@ func TestAnnounceOnlyAfterSuccessfulWrites(t *testing.T) {
 			w.WriteHeader(201)
 			panic("boom")
 		}, 201, "Internal Server Error\n", true},
+		{"preview", http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+			Unchanged(r.Context())
+			respond(200)(w, r)
+		}, 200, "body", false},
 		{"read", http.MethodGet, respond(200), 200, "body", false},
 		{"head", http.MethodHead, respond(200), 200, "", false},
 		{"options", http.MethodOptions, respond(200), 200, "body", false},

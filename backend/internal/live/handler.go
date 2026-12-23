@@ -104,6 +104,8 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 // stream runs until the client leaves, the session ends or the server stops.
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request, sub *subscription) {
 	out := http.NewResponseController(w)
+	// The end of the response is written after this returns.
+	defer func() { _ = out.SetWriteDeadline(time.Now().Add(writeTimeout)) }()
 	// The first event stands for everything the client missed before this moment.
 	if send(w, out, changedEvent) != nil {
 		return
@@ -162,5 +164,9 @@ func send(w io.Writer, out *http.ResponseController, message string) error {
 	if _, err := io.WriteString(w, message); err != nil {
 		return err
 	}
-	return out.Flush()
+	if err := out.Flush(); err != nil {
+		return err
+	}
+	// A deadline that passes during the silence would break the stream off.
+	return out.SetWriteDeadline(time.Time{})
 }

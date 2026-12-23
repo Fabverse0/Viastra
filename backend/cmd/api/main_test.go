@@ -124,6 +124,9 @@ func (s stream) next() bool {
 	return false
 }
 
+// settle leaves an event that should not exist the time to arrive.
+func settle() { time.Sleep(100 * time.Millisecond) }
+
 // Writes that no open page is told about. Both run without a known user.
 var unannounced = []string{
 	"POST /api/auth/logout",       // Its streams end with the session.
@@ -190,9 +193,45 @@ func TestChangeReachesTheOtherDevice(t *testing.T) {
 		t.Fatalf("status = %d, %s", res.StatusCode, body)
 	}
 	owner.wantChanged()
-	// Had the change reached the other user, it would come before the end.
+	settle()
 	a.stop()
 	other.wantEnd()
+}
+
+func TestOnlyARealImportIsAnnounced(t *testing.T) {
+	a := newApp(t)
+	exported, err := io.ReadAll(a.send(http.MethodGet, "/api/export", a.signIn("other"), "").Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goals := func(dryRun string) string {
+		return `{"markdown":"---\nformat: viastra-goals/v1\nperiod: 2027\n---\n\n## Area: Hobi\n### Goal: Lari\n",` + dryRun + `}`
+	}
+	for _, tt := range []struct{ name, preview, previewBody, write, writeBody string }{
+		// The data import comes first, because it needs an empty account.
+		{"data", "/api/import", string(exported), "/api/import?dryRun=false", string(exported)},
+		{"goals", "/api/goals/import", goals(`"dryRun":true`), "/api/goals/import", goals(`"dryRun":false`)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sender := a.signIn("owner")
+			post := func(path, body string) {
+				t.Helper()
+				res := a.send(http.MethodPost, path, sender, body)
+				if text, _ := io.ReadAll(res.Body); res.StatusCode != http.StatusOK {
+					t.Fatalf("%s = %d %s", path, res.StatusCode, text)
+				}
+			}
+			token := a.signIn("owner")
+			quiet, page := a.open(token), a.open(sender)
+			post(tt.preview, tt.previewBody)
+			settle()
+			// The next event ends this stream instead of reaching it.
+			a.send(http.MethodPost, "/api/auth/logout", token, "")
+			post(tt.write, tt.writeBody)
+			quiet.wantEnd()
+			page.wantChanged()
+		})
+	}
 }
 
 func TestStreamEndsWithItsSession(t *testing.T) {
