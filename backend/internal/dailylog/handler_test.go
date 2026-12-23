@@ -242,7 +242,7 @@ func TestList(t *testing.T) {
 func TestInvalidDateInPath(t *testing.T) {
 	a := newTestApp(t)
 	token := a.signIn(t, "owner")
-	for _, date := range []string{"yesterday", "2026-13-01", "2026-02-29", "2026-1-1", "20261220", "2026-12-20T00:00:00Z"} {
+	for _, date := range []string{"yesterday", "2026-13-01", "0000-01-01", "2026-02-29", "2026-1-1", "20261220", "2026-12-20T00:00:00Z"} {
 		for _, method := range []string{http.MethodGet, http.MethodPatch} {
 			wantResponse(t, a.request(t, token, method, logsPath+"/"+date, `{"mood":1}`), 404, "not_found")
 		}

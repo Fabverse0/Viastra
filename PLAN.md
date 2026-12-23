@@ -235,6 +235,7 @@ viastra/
 │   │   ├── export/
 │   │   ├── manifesting/
 │   │   ├── links/
+│   │   ├── live/                SSE
 │   │   ├── achievements/        (Fase 3)
 │   │   ├── integrations/        (Fase 2 ke atas, satu subfolder per provider)
 │   │   ├── mcp/                 (Fase 4)
@@ -442,3 +443,5 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-23 | Pencarian dan cuplikan hanya membaca teks tautan, bukan tipe dan ID-nya, dan teks itu selalu dicari sebagai kata tersendiri. Fungsi database `strip_link_markers` dipakai untuk vektor, cuplikan, dan ringkasan catatan. Lihat ADR 0013. |
 | 2026-12-23 | Hasil ekspor bisa dipulihkan ke akun yang masih kosong lewat `POST /api/import`, dengan pratinjau sebagai bawaan. Semua ID diganti dan rujukannya ikut disesuaikan. Setiap modul memeriksa dan menulis tabelnya sendiri dalam satu transaksi, dan test menjaga supaya tabel yang diekspor selalu bisa diimpor. Dibatasi 100.000 tautan per file, karena tabel tautan memakan disk beberapa kali ukuran teksnya, juga saat pratinjau. Lihat ADR 0015. |
 | 2026-12-23 | Isi rangkuman pagi dan mingguan disusun modul `summaries` sebagai teks polos dua bahasa, dengan pratinjau di `GET /api/summaries/morning` dan `/api/summaries/weekly`. Membacanya tidak mengubah data, dan pengirimannya belum dibuat. Rangkuman mingguan untuk minggu yang sudah selesai, jadi baru bisa dikirim Senin mulai pukul 03.00. Lihat ADR 0017. |
+| 2026-12-23 | Perubahan di satu perangkat memberi tahu perangkat lain lewat `GET /api/events` (SSE). Pesannya hanya "ada yang berubah", tanpa isi data, dan setiap sambungan diawali pesan itu supaya tidak ada yang terlewat. Penerbitnya dipasang di `RequireUser`, sesi diperiksa sebelum setiap pesan, dan hub-nya di memori karena servernya satu. Lihat ADR 0018. |
+| 2026-12-23 | API didokumentasikan di `docs/api/openapi.yaml` (OpenAPI 3.1, ditulis tangan). Test mencocokkannya dengan rute dan jawaban server yang sebenarnya, jadi endpoint baru yang belum ditulis membuat CI gagal. Lihat ADR 0019. |

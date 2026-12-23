@@ -187,5 +187,6 @@ Docker Desktop dan database harus menyala pada jam itu. Lihat kolom **Last Run R
 ## Dokumen
 
 - [PLAN.md](PLAN.md): rencana produk, arsitektur, dan log keputusan
+- [docs/api/openapi.yaml](docs/api/openapi.yaml): dokumentasi semua endpoint API (OpenAPI 3.1). Untuk membacanya sebagai halaman web tanpa memasang apa pun secara global, jalankan `npx @redocly/cli build-docs docs/api/openapi.yaml -o build/api.html`, lalu buka `build/api.html` di browser
 - [docs/adr](docs/adr/): catatan keputusan arsitektur
 - [AGENTS.md](AGENTS.md): aturan kerja untuk agent AI

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { clientId } from './client';
 import {
 	getReview,
 	getReviewFocus,
@@ -111,7 +112,7 @@ it('patches only the fields supplied, including explicit clears', async () => {
 		'/api/reviews/monthly/2026-12-20',
 		expect.objectContaining({
 			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
 			body: JSON.stringify(patch)
 		})
 	);

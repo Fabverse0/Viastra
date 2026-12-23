@@ -13,7 +13,9 @@ import (
 	"time"
 	_ "time/tzdata" // Users' time zones must load without system zone files.
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
@@ -26,6 +28,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/integrations"
 	"github.com/Fabverse0/viastra/backend/internal/links"
+	"github.com/Fabverse0/viastra/backend/internal/live"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
@@ -75,9 +78,18 @@ func run() error {
 		}
 	}()
 
-	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
+	router, err := newRouter(ctx, cfg, logger, pool)
 	if err != nil {
 		return err
+	}
+	return serve(ctx, stop, cfg, logger, router)
+}
+
+// newRouter puts all modules together. ctx ends when the server stops.
+func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) (chi.Router, error) {
+	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
+	if err != nil {
+		return nil, err
 	}
 	authService := auth.NewService(pool, cfg.AllowedEmails)
 	authHandler := auth.NewHandler(
@@ -86,6 +98,9 @@ func run() error {
 		cfg.BaseURL,
 		logger,
 	)
+	liveHandler := live.NewHandler(ctx, func(ctx context.Context) pgtype.UUID { return auth.CurrentUser(ctx).ID }, authHandler.SessionActive, logger)
+	authHandler.UseSignedIn(liveHandler.Announce)
+	liveHandler.Register(router, authHandler.RequireUser)
 	authHandler.Register(router)
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	areas.NewHandler(areaService, logger).Register(router, authHandler.RequireUser)
@@ -162,7 +177,11 @@ func run() error {
 		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
 	)
 	jobs.NewHandler(ctx, jobRunner, cfg.JobsToken).Register(router)
+	return router, nil
+}
 
+// serve runs the server until ctx ends. stop restores default signal handling.
+func serve(ctx context.Context, stop func(), cfg config.Config, logger *slog.Logger, router http.Handler) error {
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: router,

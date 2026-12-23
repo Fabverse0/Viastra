@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { clientId } from './client';
 import {
 	createAchievement,
 	getAchievement,
@@ -61,7 +62,7 @@ it('creates an achievement', async () => {
 		'/api/achievements',
 		expect.objectContaining({
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
 			body: JSON.stringify(input)
 		})
 	);

@@ -94,7 +94,7 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 
 func parseDate(raw string) (time.Time, bool) {
 	date, err := time.Parse(time.DateOnly, raw)
-	return date, err == nil
+	return date, err == nil && date.Year() > 0
 }
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, action string, err error) {
