@@ -59,8 +59,9 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	}
 }
 
-// mapLinks gives the links in the texts of a frontmatter the new IDs. Everything else
-// stays as it is written, numbers included.
+// mapLinks gives the links in the values of a frontmatter the new IDs. Everything else
+// stays as it is written, numbers included. So do the names, because two of them can
+// differ only in how an ID is written, and would become the same.
 func mapLinks(in *archive.Reader, frontmatter []byte) ([]byte, error) {
 	var mapped bytes.Buffer
 	dec, enc := jsontext.NewDecoder(bytes.NewReader(frontmatter)), jsontext.NewEncoder(&mapped)
@@ -72,7 +73,10 @@ func mapLinks(in *archive.Reader, frontmatter []byte) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if token.Kind() == '"' {
+		// Names and values take turns in an object, and this token is counted already.
+		parent, count := dec.StackIndex(dec.StackDepth())
+		isName := parent == '{' && count%2 == 1
+		if token.Kind() == '"' && !isName {
 			token = jsontext.String(in.Text(token.String()))
 		}
 		if err := enc.WriteToken(token); err != nil {

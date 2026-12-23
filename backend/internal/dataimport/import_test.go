@@ -2,6 +2,7 @@ package dataimport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -217,6 +218,33 @@ func TestImportKeepsTextThatIsNoLink(t *testing.T) {
 	}
 	if body != code {
 		t.Errorf("body = %q, want %q", body, code)
+	}
+}
+
+// Two names can differ only in how they write an ID. Both stay as they are.
+func TestImportKeepsNamesInFrontmatter(t *testing.T) {
+	t.Parallel()
+	a := newTestApp(t)
+	owner, target := a.signIn(t, "owner"), a.signIn(t, "other")
+	owner.seed(t)
+	_, data := owner.export(t)
+	lower, upper := "[[goal:"+id(201)+"]]", "[[goal:"+strings.ToUpper(id(201))+"]]"
+	target.restore(t, edited(t, data, func(f file) {
+		_, note := f.find("notes", 603)
+		note["title"] = "Names"
+		note["frontmatter"] = row{lower: lower, upper: row{lower: []any{1, lower}}}
+	}))
+	var frontmatter string
+	if err := a.db.QueryRow(t.Context(), "SELECT frontmatter::text FROM notes WHERE user_id = $1 AND title = 'Names'", target.user).Scan(&frontmatter); err != nil {
+		t.Fatal(err)
+	}
+	link := "[[goal:" + target.goalID(t) + "]]"
+	var got row
+	if err := json.Unmarshal([]byte(frontmatter), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := (row{lower: link, upper: row{lower: []any{1.0, link}}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("frontmatter = %v, want %v", got, want)
 	}
 }
 
