@@ -116,8 +116,8 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, sub *subscripti
 	checked := time.Now()
 	beat := time.NewTicker(heartbeatInterval)
 	defer beat.Stop()
-	var changed <-chan struct{} = sub.changed // nil, and so never ready, during a gap.
-	var gapOver <-chan time.Time
+	var changed <-chan struct{} // nil, and so never ready, during a gap.
+	gapOver := time.After(minEventGap)
 	for {
 		message := heartbeat
 		select {

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -36,6 +37,9 @@ type app struct {
 func newApp(t *testing.T) *app {
 	t.Helper()
 	emails := []string{"owner@example.com", "other@example.com"}
+	for i := range 100 {
+		emails = append(emails, fmt.Sprintf("user%d@example.com", i))
+	}
 	cfg := config.Config{
 		BaseURL: "http://localhost:5173", AllowedEmails: emails,
 		JobsToken: secret.New(strings.Repeat("x", 32)),
@@ -69,7 +73,7 @@ type response struct {
 func (a *app) send(method, path, token, body string) response {
 	a.t.Helper()
 	// Only a stream that fails to do what a test expects reaches this limit.
-	ctx, cancel := context.WithTimeout(a.t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(a.t.Context(), time.Minute)
 	a.t.Cleanup(cancel)
 	req, err := http.NewRequestWithContext(ctx, method, "http://viastra.example"+path, strings.NewReader(body))
 	if err != nil {
@@ -129,8 +133,9 @@ func (s stream) next() bool {
 	return false
 }
 
-// settle leaves an event that should not exist the time to arrive.
-func settle() { time.Sleep(100 * time.Millisecond) }
+// settle leaves an event that should not exist the time to arrive, which is more
+// than the second in which a stream holds events back.
+func settle() { time.Sleep(1300 * time.Millisecond) }
 
 // Writes that no open page is told about. Both run without a known user.
 var unannounced = []string{
@@ -143,14 +148,13 @@ var unannounced = []string{
 // endpoint that always succeeds.
 func TestEveryWriteIsAnnounced(t *testing.T) {
 	a := newApp(t)
-	token := a.signIn("owner")
 	var open []string
-	writes := 0
+	// Each route has its own user, so that all pages wait for their event together.
+	pages := map[string]stream{}
 	err := chi.Walk(a.router, func(method, route string, _ http.Handler, middlewares ...func(http.Handler) http.Handler) error {
 		if slices.Contains([]string{http.MethodGet, http.MethodHead, http.MethodOptions}, method) {
 			return nil
 		}
-		writes++
 		name := method + " " + route
 		handler := chi.Chain(middlewares...).HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
@@ -166,26 +170,27 @@ func TestEveryWriteIsAnnounced(t *testing.T) {
 			open = append(open, name)
 			return nil
 		}
-		page := a.open(token)
-		defer func() { _ = page.leave() }()
+		token := a.signIn(fmt.Sprintf("user%d", len(pages)))
+		pages[name] = a.open(token)
 		if status := call("viastra_session=" + token); status != http.StatusNoContent {
-			t.Errorf("%s: status = %d, want 204", name, status)
-			return nil
-		}
-		if !page.next() {
-			t.Errorf("%s changes data without telling the other devices", name)
+			t.Fatalf("%s: status = %d, want 204", name, status)
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	for name, page := range pages {
+		if !page.next() {
+			t.Fatalf("%s changes data without telling the other devices", name)
+		}
+	}
 	slices.Sort(open)
 	if !slices.Equal(open, unannounced) {
 		t.Errorf("writes outside RequireUser = %q, want %q", open, unannounced)
 	}
-	if writes < 20 {
-		t.Errorf("checked %d writes, which cannot be all of them", writes)
+	if len(pages) < 20 {
+		t.Errorf("checked %d writes, which cannot be all of them", len(pages))
 	}
 }
 

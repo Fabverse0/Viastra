@@ -364,6 +364,20 @@ func TestStreamSurvivesSilenceOverHTTP2(t *testing.T) {
 	})
 }
 
+func TestChangeRightAfterConnectingWaitsForTheGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(t)
+		c := a.open("owner", phone)
+		a.live.hub.Publish(userID("owner"), laptop)
+		// The page is still loading because of the first event.
+		c.want(t, "in the gap", changedEvent, false)
+		afterGap()
+		c.want(t, "after the gap", changedEvent, false)
+		afterGap()
+		c.want(t, "later", "", false)
+	})
+}
+
 func TestSilentStreamGetsHeartbeats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newApp(t)
