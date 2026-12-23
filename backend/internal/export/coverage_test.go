@@ -14,6 +14,7 @@ import (
 var notExported = map[string]bool{
 	"goose_db_version": true, // Which migrations ran. Not about any user.
 	"sessions":         true, // Credentials. They are of no use outside this server.
+	"integrations":     true, // Access to other services, encrypted for this server. Users connect again instead.
 	"users.google_id":  true, // Identifies the Google login, which stays with Google.
 	// Computed from text that is exported.
 	"links":             true,

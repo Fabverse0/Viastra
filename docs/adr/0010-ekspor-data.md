@@ -15,7 +15,7 @@ Data di Viastra milik pengguna, jadi harus bisa dibawa keluar kapan saja. Ekspor
 4. **Satu snapshot.** Semua modul membaca dalam satu transaksi `REPEATABLE READ` yang hanya bisa membaca. Tabel yang bisa besar dibaca per 200 baris, jadi memori tetap kecil dan tidak ada query per goal atau per tugas.
 5. **Arsip selesai dulu, baru dikirim.** Isinya ditulis ke file sementara, bukan ke memori. Selama belum selesai, kegagalan tetap menjadi respons error biasa. Setelah itu `Content-Length` membuat unduhan yang terputus dianggap gagal oleh browser. File sementara dihapus di semua jalur, termasuk saat klien terputus atau terjadi panic.
 6. **Satu ekspor per pengguna pada satu waktu.** Permintaan kedua mendapat `409 export_in_progress`. Penandanya ada di memori proses, cukup selama servernya satu.
-7. **Rahasia tidak ikut.** Tabel `sessions` dan `users.google_id` tidak diekspor. Permintaan yang dipicu situs lain ditolak dengan `403 cross_site_request`, supaya halaman luar tidak bisa menjalankan ekspor berulang kali.
+7. **Rahasia tidak ikut.** Tabel `sessions`, `integrations`, dan `users.google_id` tidak diekspor. Permintaan yang dipicu situs lain ditolak dengan `403 cross_site_request`, supaya halaman luar tidak bisa menjalankan ekspor berulang kali.
 8. **Kelengkapan dijaga test.** Test membandingkan semua tabel dan kolom di database dengan isi ekspor. Migration yang menambah tabel atau kolom membuatnya gagal sampai data itu diekspor atau dikecualikan dengan alasan. Di sebagian besar tabel, kolom baru juga menggagalkan kompilasi, karena baris sqlc dikonversi langsung ke struct ekspor.
 
 ### Markdown
