@@ -1,6 +1,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { readPush, safePath, type OpenPathMessage } from './notifications.js';
 import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
 
 const CACHE_PREFIX = 'viastra-';
@@ -73,4 +74,33 @@ self.addEventListener('fetch', (event) => {
 	} else if (request.mode === 'navigate') {
 		event.respondWith(fetch(request).catch(() => fromCache(SHELL, request)));
 	}
+});
+
+self.addEventListener('push', (event) => {
+	const { title, path, ...options } = readPush(event.data?.text(), self.location.origin);
+	event.waitUntil(
+		self.registration.showNotification(title, {
+			...options,
+			icon: toPathname('icon-192.png'),
+			data: path
+		})
+	);
+});
+
+async function openPath(path: string) {
+	const windows = await self.clients.matchAll({ type: 'window' });
+	const open = windows.find((client) => client.focused) ?? windows[0];
+	if (!open) {
+		await self.clients.openWindow(path);
+		return;
+	}
+	await open.focus();
+	// The page goes there by itself, because loading it again would lose unsaved text.
+	const message: OpenPathMessage = { type: 'open-path', path };
+	open.postMessage(message);
+}
+
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	event.waitUntil(openPath(safePath(event.notification.data, self.location.origin)));
 });
