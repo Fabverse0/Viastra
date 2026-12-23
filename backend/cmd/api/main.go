@@ -39,7 +39,10 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
-const shutdownTimeout = 10 * time.Second
+const (
+	shutdownTimeout  = 10 * time.Second
+	poolCloseTimeout = 5 * time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -63,7 +66,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer func() {
+		if !database.Close(pool, poolCloseTimeout) {
+			logger.Warn("stopped while database connections were still in use")
+		}
+	}()
 
 	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
 	if err != nil {
