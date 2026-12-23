@@ -248,11 +248,16 @@ func TestUpdateTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTokens(t, conn.Tokens, "second", refreshText)
+	stored, err := a.service.Connection(t.Context(), user, "google_calendar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTokens(t, stored.Tokens, "second", refreshText)
 	conn, err = a.service.UpdateTokens(t.Context(), conn, Tokens{Access: secret.New("third"), Refresh: secret.New("rotated"), ExpiresAt: expiresAt})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := a.service.Connection(t.Context(), user, "google_calendar")
+	stored, err = a.service.Connection(t.Context(), user, "google_calendar")
 	if err != nil {
 		t.Fatal(err)
 	}
