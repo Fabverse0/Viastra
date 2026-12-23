@@ -1,9 +1,10 @@
 -- name: ListNotes :many
 -- Only the start of a long body is tidied. A link that the cut left open is dropped,
--- because it would show a piece of its ID.
-SELECT id, title, left(strip_link_markers(
+-- because it would show a piece of its ID. U+0004 is what strip_link_markers puts
+-- around labels.
+SELECT id, title, left(replace(strip_link_markers(
            CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END
-       ), 200)::text AS excerpt, updated_at, archived_at
+       ), E'\x04', ''), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
@@ -12,9 +13,9 @@ ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(max_rows)::integer;
 
 -- name: SearchNotes :many
-SELECT id, title, left(strip_link_markers(
+SELECT id, title, left(replace(strip_link_markers(
            CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END
-       ), 200)::text AS excerpt, updated_at, archived_at
+       ), E'\x04', ''), 200)::text AS excerpt, updated_at, archived_at
 FROM notes
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
