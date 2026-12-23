@@ -37,11 +37,12 @@ type YearGoal struct {
 }
 
 type MonthSummary struct {
-	PeriodStart      string                   `json:"periodStart"`
-	Mood             dailylog.MoodSummary     `json:"mood"`
-	TasksCompleted   int64                    `json:"tasksCompleted"`
-	AchievementCount int64                    `json:"achievementCount"`
-	Consistency      tasks.ConsistencySummary `json:"consistency"`
+	PeriodStart        string                   `json:"periodStart"`
+	Mood               dailylog.MoodSummary     `json:"mood"`
+	TasksCompleted     int64                    `json:"tasksCompleted"`
+	AchievementCount   int64                    `json:"achievementCount"`
+	FulfilledWishCount int64                    `json:"fulfilledWishCount"`
+	Consistency        tasks.ConsistencySummary `json:"consistency"`
 }
 
 // summarizeYear also returns the consistency of the whole year, which comes from
@@ -108,7 +109,12 @@ func (s *Service) summarizeMonths(ctx context.Context, userID pgtype.UUID, p per
 		starts, boundaries = append(starts, start), append(boundaries, from)
 	}
 	until, _ := day.Range(starts[len(starts)-1].AddDate(0, 1, 0), loc)
-	completed, err := s.timeline.CountCompletedTasks(ctx, userID, append(boundaries, until))
+	boundaries = append(boundaries, until)
+	completed, err := s.timeline.CountCompletedTasks(ctx, userID, boundaries)
+	if err != nil {
+		return none, nil, err
+	}
+	wishes, err := s.wishes.CountFulfilled(ctx, userID, boundaries)
 	if err != nil {
 		return none, nil, err
 	}
@@ -116,7 +122,7 @@ func (s *Service) summarizeMonths(ctx context.Context, userID pgtype.UUID, p per
 	for i, start := range starts {
 		months[i] = MonthSummary{
 			PeriodStart: start.Format(time.DateOnly), Mood: moods[i], TasksCompleted: completed[i],
-			AchievementCount: achieved[i], Consistency: consistencies[i],
+			AchievementCount: achieved[i], FulfilledWishCount: wishes[i], Consistency: consistencies[i],
 		}
 	}
 	return consistency, months, nil

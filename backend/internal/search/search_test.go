@@ -67,7 +67,7 @@ func newApp(t *testing.T) *app {
 		search.TypeTask:         taskService.Search,
 		search.TypeInboxItem:    inbox.NewService(db, nil, nil).Search,
 		search.TypeDailyLog:     dailyLogService.Search,
-		search.TypeReview:       reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService).Search,
+		search.TypeReview:       reviews.NewService(db, time.Now, areaService, goalService, timeline.NewService(db), dailyLogService, taskService, achievementService, manifestingService).Search,
 		search.TypeAchievement:  achievementService.Search,
 		search.TypeAffirmation:  manifestingService.SearchAffirmations,
 		search.TypeVisionItem:   manifestingService.SearchVisionItems,
