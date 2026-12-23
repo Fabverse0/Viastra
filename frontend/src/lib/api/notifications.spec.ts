@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { clientId } from './client';
 import {
 	getNotificationSettings,
 	patchNotificationSettings,
@@ -31,7 +32,7 @@ it('patches only the fields supplied, including explicit nulls', async () => {
 		'/api/settings/notifications',
 		expect.objectContaining({
 			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
 			body: JSON.stringify(patch)
 		})
 	);

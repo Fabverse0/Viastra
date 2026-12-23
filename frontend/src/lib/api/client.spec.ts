@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, pathSegment, request } from './client';
+import { ApiError, clientId, pathSegment, request } from './client';
 
 const respond = (status: number, body: string | null) =>
 	vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status })));
@@ -15,7 +15,7 @@ describe('request', () => {
 			'/api/tasks',
 			expect.objectContaining({
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
 				body: JSON.stringify(body)
 			})
 		);
@@ -26,10 +26,10 @@ describe('request', () => {
 		await expect(request('/areas/order', { fetchFn: respond(204, null) })).resolves.toBeUndefined();
 	});
 
-	it('omits Content-Type when the request has no body', async () => {
+	it('sends no headers of its own when reading', async () => {
 		const fetchFn = respond(200, '{}');
 		await request('/tasks', { fetchFn });
-		expect(new Headers(fetchFn.mock.calls[0]?.[1]?.headers).has('Content-Type')).toBe(false);
+		expect(fetchFn.mock.calls[0]?.[1]?.headers).toEqual({});
 	});
 
 	it('keeps the backend code and details out of the error message', async () => {

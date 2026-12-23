@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { clientId } from './client';
 import { ApiError } from './client';
 import { hasDataImportProblems, importData } from './data-import';
 
@@ -18,7 +19,7 @@ it.each([
 	expect(init?.method).toBe('POST');
 	expect(init?.body).toBe(file);
 	// Without a header the browser uses the type of the file.
-	expect(init?.headers).toBeUndefined();
+	expect(init?.headers).toEqual({ 'X-Client-Id': clientId });
 });
 
 it('narrows problems from an import error', async () => {

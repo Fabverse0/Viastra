@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
 
 describe('isApiPath', () => {
-	it.each(['/api', '/api/', '/api/me', '/api/auth/google/login'])('matches %s', (path) => {
-		expect(isApiPath(path)).toBe(true);
-	});
+	it.each(['/api', '/api/', '/api/me', '/api/events', '/api/auth/google/login'])(
+		'matches %s',
+		(path) => {
+			expect(isApiPath(path)).toBe(true);
+		}
+	);
 
 	it.each(['/', '/apis', '/api-docs.png', '/_app/immutable/chunks/api.js'])(
 		'leaves %s alone',
