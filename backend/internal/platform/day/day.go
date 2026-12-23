@@ -35,16 +35,25 @@ func Range(date time.Time, loc *time.Location) (from, to time.Time) {
 }
 
 func start(date time.Time, loc *time.Location) time.Time {
-	return ClockTime(date, boundaryHour*time.Hour, loc)
+	return firstReading(date, boundaryHour*time.Hour, loc)
 }
 
-// ClockTime returns the first instant, in UTC, at which the local clock on a
-// calendar date shows a time or later. The time counts from midnight. If the clock
-// skips it, that is when the clock jumps.
-//
-// It walks the zone's offset periods, because time.Date does not say which instant
-// it picks for a skipped or repeated clock reading.
+// ClockTime returns when the local clock shows a time during the user's day, in UTC.
+// The time counts from midnight, and one before 03:00 comes at the end of the day.
+// If the clock shows it twice, the first one counts. If the clock skips it, that is
+// when the clock jumps, which can be the moment the day ends.
 func ClockTime(date time.Time, sinceMidnight time.Duration, loc *time.Location) time.Time {
+	if sinceMidnight < boundaryHour*time.Hour {
+		y, m, d := date.Date()
+		date = time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
+	}
+	return firstReading(date, sinceMidnight, loc)
+}
+
+// firstReading returns the first instant at which the local clock on a calendar
+// date shows a time or later. It walks the zone's offset periods, because time.Date
+// does not say which instant it picks for a skipped or repeated clock reading.
+func firstReading(date time.Time, sinceMidnight time.Duration, loc *time.Location) time.Time {
 	y, m, d := date.Date()
 	// The reading as if the clock showed UTC. An offset turns it into an instant.
 	clock := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Add(sinceMidnight)
