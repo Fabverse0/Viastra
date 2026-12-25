@@ -16,6 +16,10 @@ info:
 
     A user only ever sees their own data. Something that belongs to someone else answers
     `404 not_found`, exactly like something that does not exist.
+    The web app sends an optional `X-Viastra-User` header with the ID of the account that
+    opened the page. If the cookie is now for a different account, protected requests and
+    sign-out return `401 unauthenticated` with `X-Viastra-Session-Changed: true`.
+    The event stream accepts the account ID in its optional `user` query parameter.
 
     ## Errors
     An error is `{"error": "<code>"}`. The codes are stable and meant for programs. Each
@@ -244,6 +248,7 @@ paths:
           description: Signed out. The cookie is cleared.
           headers:
             Set-Cookie: {required: true, schema: {type: string}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "500": {$ref: "#/components/responses/Internal"}
   /api/auth/logout-all:
@@ -1486,6 +1491,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                expectedUpdatedAt: {type: [string, "null"], format: date-time, description: "Matches updatedAt. Send null for an empty day."}
                 mood: {type: [integer, "null"], minimum: 1, maximum: 5}
                 moodTags:
                   type: array
@@ -1506,6 +1512,13 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The stored version changed. Read it again before retrying.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [stale_edit]}}
         "422":
           description: A value breaks a rule.
           content:
@@ -1624,6 +1637,7 @@ paths:
               allOf: [{$ref: "#/components/schemas/NoteInputFields"}]
               unevaluatedProperties: false
               properties:
+                expectedUpdatedAt: {type: string, format: date-time, description: "Matches the note updatedAt."}
                 archived: {type: boolean}
             example: {title: Trail running shoes}
       responses:
@@ -1634,6 +1648,13 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The stored version changed. Read it again before retrying.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [stale_edit]}}
         "422":
           description: A value breaks a rule.
           content:
@@ -2548,6 +2569,10 @@ paths:
             A random ID that the page chose for itself. It is in the query because `EventSource` cannot
             send headers.
           schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,64}$"}
+        - name: user
+          in: query
+          description: Account that opened the page, equivalent to the X-Viastra-User header.
+          schema: {type: string, format: uuid}
       responses:
         "200":
           description: The stream.
@@ -3067,7 +3092,11 @@ components:
             allOf: [{$ref: "#/components/schemas/Error"}]
             properties: {error: {enum: [invalid_json, invalid_query_string]}}
     Unauthenticated:
-      description: Not signed in, or the session has ended.
+      description: Not signed in, the session has ended, or it belongs to a different account.
+      headers:
+        X-Viastra-Session-Changed:
+          description: Set to true when the session is for a different account than the page owner.
+          schema: {type: string}
       content:
         application/json:
           schema:

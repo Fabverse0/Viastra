@@ -99,7 +99,11 @@ func parseDate(raw string) (time.Time, bool) {
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, action string, err error) {
 	if refused, ok := errors.AsType[logError](err); ok {
-		httpserver.WriteError(w, r, http.StatusUnprocessableEntity, string(refused))
+		status := http.StatusUnprocessableEntity
+		if refused == errStaleEdit {
+			status = http.StatusConflict
+		}
+		httpserver.WriteError(w, r, status, string(refused))
 		return
 	}
 	httpserver.WriteInternalError(w, r, h.logger, action, err)

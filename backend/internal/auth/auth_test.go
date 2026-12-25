@@ -493,3 +493,29 @@ func TestCookieAttributes(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestsStayWithPageOwner(t *testing.T) {
+	a := newApp(t)
+	client := a.browser()
+	a.signIn(client)
+	for _, endpoint := range []struct{ method, path string }{
+		{http.MethodGet, "/api/me"},
+		{http.MethodPatch, "/api/me"},
+		{http.MethodPost, "/api/auth/logout"},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), endpoint.method, a.url+endpoint.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Viastra-User", "00000000-0000-0000-0000-000000000001")
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s %s: got %d, want 401", endpoint.method, endpoint.path, res.StatusCode)
+		}
+	}
+	a.wantStatus(client, http.StatusOK)
+}

@@ -712,3 +712,15 @@ func TestExcerptWithoutLinkIDs(t *testing.T) {
 		t.Errorf("notes for the link type = %+v", page.Notes)
 	}
 }
+
+func TestNoteRejectsStaleEdit(t *testing.T) {
+	a := newTestApp(t)
+	token := a.signIn(t, "one")
+	first := a.create(t, token, "Title", "Before")
+	a.patch(t, token, first, `{"body":"Other device"}`)
+	body := encode(t, map[string]any{"body": "Stale edit", "expectedUpdatedAt": first.UpdatedAt})
+	wantResponse(t, a.request(t, token, http.MethodPatch, notePath(first), body), http.StatusConflict, "stale_edit")
+	if got := a.get(t, token, first).Body; got != "Other device" {
+		t.Fatalf("stored body = %q", got)
+	}
+}

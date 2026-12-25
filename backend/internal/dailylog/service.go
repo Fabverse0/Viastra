@@ -16,6 +16,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
@@ -113,7 +114,7 @@ func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, inp
 	}
 	params.UserID = user.ID
 	params.LogDate = pgDate(date)
-	row, err := s.upsert(ctx, params)
+	row, err := s.upsert(ctx, params, input.ExpectedUpdatedAt)
 	if err != nil {
 		return Log{}, err
 	}
@@ -122,23 +123,29 @@ func (s *Service) patch(ctx context.Context, user auth.User, date time.Time, inp
 
 // upsert stores the log together with its links and mood event. Under read committed,
 // a save that waited for another one sees what that one stored.
-func (s *Service) upsert(ctx context.Context, params dailylogdb.UpsertLogParams) (dailylogdb.UpsertLogRow, error) {
+func (s *Service) upsert(ctx context.Context, params dailylogdb.UpsertLogParams, expected request.Nullable[time.Time]) (dailylogdb.UpsertLogRow, error) {
 	var row dailylogdb.UpsertLogRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		if err := auth.HoldOffImport(ctx, tx, params.UserID); err != nil {
 			return err
 		}
 		q := s.queries.WithTx(tx)
+		// Serialize writes even when this day's row does not yet exist.
+		if err := q.LockLog(ctx, dailylogdb.LockLogParams{UserID: params.UserID, LogDate: params.LogDate}); err != nil {
+			return err
+		}
 		var current dailylogdb.GetLogRow
-		if params.SetMood {
-			// Serialize mood changes even before this day's row exists.
-			if err := q.LockMood(ctx, dailylogdb.LockMoodParams{UserID: params.UserID, LogDate: params.LogDate}); err != nil {
-				return err
-			}
+		if params.SetMood || expected.Set {
 			var err error
 			current, err = q.GetLog(ctx, dailylogdb.GetLogParams{UserID: params.UserID, LogDate: params.LogDate})
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
+			}
+		}
+		if expected.Set {
+			stored := current.UpdatedAt
+			if stored.Valid != (expected.Value != nil) || (stored.Valid && !stored.Time.Equal(*expected.Value)) {
+				return errStaleEdit
 			}
 		}
 		var err error

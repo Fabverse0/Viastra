@@ -29,7 +29,11 @@ export async function getDailyLog(date: string, options?: ApiOptions) {
 	return request<DailyLog>(`/daily-logs/${pathSegment(date)}`, options);
 }
 
-export async function patchDailyLog(date: string, body: PatchDailyLogInput, options?: ApiOptions) {
+export async function patchDailyLog(
+	date: string,
+	body: PatchDailyLogInput & { expectedUpdatedAt?: string | null },
+	options?: ApiOptions
+) {
 	return request<DailyLog>(`/daily-logs/${pathSegment(date)}`, {
 		...options,
 		method: 'PATCH',

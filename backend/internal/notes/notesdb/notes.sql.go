@@ -90,6 +90,22 @@ func (q *Queries) GetNote(ctx context.Context, arg GetNoteParams) (GetNoteRow, e
 	return i, err
 }
 
+const getNoteVersionForUpdate = `-- name: GetNoteVersionForUpdate :one
+SELECT updated_at FROM notes WHERE user_id = $1 AND id = $2 FOR UPDATE
+`
+
+type GetNoteVersionForUpdateParams struct {
+	UserID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) GetNoteVersionForUpdate(ctx context.Context, arg GetNoteVersionForUpdateParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getNoteVersionForUpdate, arg.UserID, arg.ID)
+	var updated_at pgtype.Timestamptz
+	err := row.Scan(&updated_at)
+	return updated_at, err
+}
+
 const listNotes = `-- name: ListNotes :many
 SELECT id, title, left(replace(strip_link_markers(
            CASE WHEN length(left(body, 1001)) > 1000 THEN regexp_replace(left(body, 1000), '\[\[[^][\r\n]*\]?$', '') ELSE body END

@@ -1,29 +1,119 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@fontsource-variable/plus-jakarta-sans';
 
 @custom-variant dark (&:is(.dark *));
 
-/* Default shadcn-svelte neutral tokens, to be replaced once DESIGN.md exists. */
+/* The values come from DESIGN.md. Change them there first. */
+@theme static {
+	--font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+
+	--color-ink: #111111;
+	--color-ink-soft: #4a4a48;
+	--color-ink-faint: #6a6a66;
+	--color-ground: #efefed;
+	--color-paper: #fcfcfbb8;
+	--color-paper-strong: #fcfcfbd9;
+	--color-sheet: #fbfbf9;
+	--color-line: #8a8a86;
+	--color-hairline: #1111111c;
+	--color-wash: #1111110d;
+	--color-on-ink: #ffffff;
+	--color-on-ink-soft: #c9c9c4;
+	--color-ink-field: #232321;
+	--color-ink-hover: #2c2c2a;
+	--color-signal: #b8431c;
+	--color-late: #8c1f2b;
+	--color-late-soft: #f3e3e2;
+	--color-holiday: #8f2430;
+	--color-focus-ring: #4a6b90;
+
+	--color-area-blue: #4a6b90;
+	--color-area-blue-soft: #e0e7ee;
+	--color-area-purple: #745d8d;
+	--color-area-purple-soft: #e8e3ee;
+	--color-area-green: #4a755b;
+	--color-area-green-soft: #e0e9e2;
+	--color-area-teal: #1f6a72;
+	--color-area-teal-soft: #d9e8ea;
+	--color-area-orange: #8f5330;
+	--color-area-orange-soft: #efe1da;
+	--color-area-pink: #8a4576;
+	--color-area-pink-soft: #ede0e8;
+	--color-area-yellow: #86692a;
+	--color-area-yellow-soft: #eee7d6;
+	--color-area-red: #a35c6d;
+	--color-area-red-soft: #f0e0e3;
+	--color-area-gray: #6b6b67;
+	--color-area-gray-soft: #e7e7e4;
+
+	--radius-chip: 0.5625rem;
+	--radius-tick: 0.75rem;
+	--radius-block: 0.875rem;
+	--radius-field: 0.875rem;
+	--radius-card: 1.5rem;
+	--radius-dialog: 1.75rem;
+
+	--shadow-card: inset 0 0 0 1px #ffffffe6, 0 22px 40px -34px #00000066;
+	--shadow-float: 0 22px 40px -18px #00000080;
+
+	--ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+	--ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+	--text-page: 2.375rem;
+	--text-page--line-height: 1.04;
+	--text-page--letter-spacing: -0.035em;
+	--text-page--font-weight: 750;
+	--text-greeting: 2.25rem;
+	--text-greeting--line-height: 1.1;
+	--text-greeting--letter-spacing: -0.03em;
+	--text-greeting--font-weight: 720;
+	--text-focus: 1.5625rem;
+	--text-focus--line-height: 1.12;
+	--text-focus--letter-spacing: -0.02em;
+	--text-focus--font-weight: 680;
+	--text-goal: 1.5rem;
+	--text-goal--line-height: 1.12;
+	--text-goal--letter-spacing: -0.02em;
+	--text-goal--font-weight: 720;
+	--text-group: 1.3125rem;
+	--text-group--line-height: 1.25;
+	--text-group--letter-spacing: -0.02em;
+	--text-group--font-weight: 700;
+	--text-heading: 1.1875rem;
+	--text-heading--line-height: 1.3;
+	--text-heading--letter-spacing: -0.02em;
+	--text-heading--font-weight: 700;
+	--text-task: 1rem;
+	--text-task--line-height: 1.3;
+	--text-task--font-weight: 550;
+	--text-caption: 0.875rem;
+	--text-caption--line-height: 1.4;
+	--text-caption--font-weight: 550;
+}
+
+/* The names shadcn uses, so that pages written before the tokens above keep working. */
 :root {
-	--radius: 0.625rem;
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.205 0 0);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.97 0 0);
-	--secondary-foreground: oklch(0.205 0 0);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+	--radius: 0.875rem;
+	--background: var(--color-ground);
+	--foreground: var(--color-ink);
+	--card: var(--color-paper);
+	--card-foreground: var(--color-ink);
+	--popover: var(--color-sheet);
+	--popover-foreground: var(--color-ink);
+	--primary: var(--color-ink);
+	--primary-foreground: var(--color-on-ink);
+	--secondary: var(--color-wash);
+	--secondary-foreground: var(--color-ink);
+	--muted: var(--color-wash);
+	--muted-foreground: var(--color-ink-soft);
+	--accent: var(--color-wash);
+	--accent-foreground: var(--color-ink);
+	--destructive: var(--color-late);
+	--border: var(--color-hairline);
+	--input: var(--color-line);
+	--ring: var(--color-focus-ring);
 }
 
 @theme inline {
@@ -52,25 +142,313 @@
 }
 
 @layer base {
+	/* Keeps a title such as "Pengaturan" on one line beside the buttons in the corner. */
+	@media (width < 22.5rem) {
+		:root {
+			--text-page: 1.9375rem;
+		}
+	}
+	@media (width >= 48rem) {
+		:root {
+			--radius-card: 1.75rem;
+			--text-page: 3.125rem;
+			--text-focus: 1.6875rem;
+			--text-goal: 1.8125rem;
+			--text-task: 1.0625rem;
+		}
+	}
 	* {
 		@apply border-border;
 	}
+	html {
+		background: var(--color-ground);
+		-webkit-tap-highlight-color: transparent;
+		-webkit-text-size-adjust: 100%;
+		scrollbar-color: var(--color-line) transparent;
+		/* Stops the floating menus from covering whatever receives focus. */
+		@apply max-md:scroll-pb-32 md:scroll-pt-28;
+	}
 	body {
-		@apply flex min-h-dvh flex-col bg-background text-foreground;
+		@apply flex min-h-dvh flex-col font-sans text-foreground;
 		/* Keeps content clear of a notch in landscape. */
 		padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 	}
-	/* Stops the bottom navigation from covering whatever receives focus on a phone. */
-	html {
-		@apply max-md:scroll-pb-32;
+	/*
+	 * A layer of its own instead of background-attachment: fixed, which phones paint again on every
+	 * scrolled frame. The large viewport height keeps it still while the address bar hides.
+	 */
+	body::before {
+		content: '';
+		position: fixed;
+		inset: 0 0 auto;
+		z-index: -1;
+		height: 100lvh;
+		pointer-events: none;
+		will-change: transform;
+		background:
+			radial-gradient(circle at -6% 2%, #d9d9d5 0, #d9d9d500 62%),
+			radial-gradient(circle at 108% 26%, #e0e0dd 0, #e0e0dd00 46%),
+			radial-gradient(circle at 60% 52%, #fcfcfb 0, #fcfcfb00 52%),
+			radial-gradient(circle at 4% 104%, #dcdcd8 0, #dcdcd800 56%);
 	}
-	button:not(:disabled) {
+	@media (width >= 48rem) {
+		body::before {
+			background:
+				radial-gradient(circle at 12% -4%, #d9d9d5 0, #d9d9d500 46%),
+				radial-gradient(circle at 74% 4%, #e0e0dd 0, #e0e0dd00 34%),
+				radial-gradient(circle at 46% 34%, #fcfcfb 0, #fcfcfb00 40%),
+				radial-gradient(circle at 100% 100%, #dcdcd8 0, #dcdcd800 44%);
+		}
+	}
+	:focus-visible {
+		outline: 3px solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	a,
+	button,
+	summary,
+	label,
+	select {
+		touch-action: manipulation;
+	}
+	button,
+	summary {
+		user-select: none;
+	}
+	button:not(:disabled, [aria-disabled='true']),
+	summary,
+	select {
 		cursor: pointer;
+	}
+	/* A control with aria-disabled keeps keyboard focus while its request runs. */
+	:is(:disabled, [aria-disabled='true']) {
+		cursor: not-allowed;
 	}
 }
 
 @layer components {
+	.card,
+	.card-ink {
+		min-width: 0;
+		padding: 1.125rem 1.25rem;
+		border-radius: var(--radius-card);
+		@apply md:px-6 md:py-5.5;
+	}
+	.card {
+		background: var(--color-paper);
+		box-shadow: var(--shadow-card);
+	}
+	/* Everything inside turns light, also what is written with the older colour names. */
+	.card-ink {
+		--foreground: var(--color-on-ink);
+		--muted-foreground: var(--color-on-ink-soft);
+		--border: #ffffff33;
+		--muted: #ffffff1f;
+		--color-focus-ring: #e0e7ee;
+		background: var(--color-ink);
+		color: var(--color-on-ink);
+	}
+
+	.button,
+	.button-solid,
+	.button-quiet,
+	.icon-button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5625rem;
+		min-height: 3rem;
+		font-weight: 650;
+		line-height: 1.25;
+		transition:
+			transform 120ms var(--ease-enter),
+			background-color 120ms,
+			box-shadow 120ms;
+	}
+	.button,
+	.button-solid,
+	.button-quiet {
+		padding: 0.5rem 1.25rem;
+		border-radius: 1.5rem;
+		font-size: 1rem;
+		text-align: center;
+	}
 	.button {
-		@apply inline-flex min-h-11 items-center justify-center rounded-md border border-foreground px-4 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground active:bg-foreground active:text-background disabled:opacity-60;
+		background: #fcfcfb;
+		color: var(--color-ink);
+		box-shadow: inset 0 0 0 1px #11111126;
+	}
+	.button-solid {
+		background: var(--color-ink);
+		color: var(--color-on-ink);
+		box-shadow: none;
+	}
+	.button-quiet {
+		padding-inline: 0.75rem;
+		background: none;
+		color: inherit;
+		box-shadow: none;
+		text-underline-offset: 4px;
+	}
+	.icon-button {
+		position: relative;
+		flex: none;
+		/* With larger text on a phone the buttons must leave room for the title beside them. */
+		width: min(3rem, 14vw);
+		min-height: min(3rem, 14vw);
+		border-radius: 50%;
+		background: var(--color-sheet);
+		color: var(--color-ink);
+		font-size: min(1.4375rem, 7vw);
+		box-shadow:
+			inset 0 0 0 1px #ffffff,
+			0 8px 18px -12px #00000040;
+	}
+	.card-ink .button-solid {
+		background: #fcfcfb;
+		color: var(--color-ink);
+	}
+	:is(.button, .button-solid, .button-quiet, .icon-button):active:not(
+			:disabled,
+			[aria-disabled='true']
+		) {
+		transform: scale(0.97);
+	}
+	:is(.button, .button-solid, .button-quiet, .icon-button):is(:disabled, [aria-disabled='true']) {
+		opacity: 0.55;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.button:hover:not(:disabled, [aria-disabled='true']) {
+			background: #ffffff;
+			box-shadow: inset 0 0 0 1px #11111155;
+		}
+		.button-solid:hover:not(:disabled, [aria-disabled='true']) {
+			background: var(--color-ink-hover);
+			box-shadow: none;
+		}
+		.button-quiet:hover:not(:disabled, [aria-disabled='true']) {
+			background: none;
+			box-shadow: none;
+			text-decoration: underline;
+		}
+		.icon-button:hover:not(:disabled, [aria-disabled='true']) {
+			background: #ffffff;
+		}
+		.card-ink .button-solid:hover:not(:disabled, [aria-disabled='true']) {
+			background: #e4e4e0;
+		}
+	}
+	.button-quiet:active:not(:disabled, [aria-disabled='true']) {
+		text-decoration: underline;
+	}
+
+	/* 16px text, because iOS zooms the page into anything smaller. */
+	.field {
+		width: 100%;
+		min-width: 0;
+		min-height: 3rem;
+		padding: 0.625rem 0.875rem;
+		border: 1.5px solid var(--color-line);
+		border-radius: var(--radius-field);
+		background: #ffffff;
+		color: var(--color-ink);
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	.field::placeholder {
+		color: var(--color-ink-faint);
+		opacity: 1;
+	}
+	.field[aria-invalid='true'] {
+		border-color: var(--color-late);
+	}
+	.field:is(:disabled, [aria-disabled='true']) {
+		opacity: 0.6;
+	}
+	.card-ink .field {
+		background: var(--color-ink-field);
+		color: var(--color-on-ink);
+	}
+	.card-ink .field::placeholder {
+		color: var(--color-on-ink-soft);
+	}
+
+	.choice {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		min-height: 3rem;
+		cursor: pointer;
+	}
+	.choice:has(:disabled, [aria-disabled='true']) {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.choice input {
+		flex: none;
+		width: 1.375rem;
+		height: 1.375rem;
+		accent-color: var(--color-ink);
+	}
+	.card-ink .choice input {
+		accent-color: var(--color-on-ink);
+	}
+
+	.chip,
+	.chip-late,
+	.chip-attention {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 1.875rem;
+		padding: 0.1875rem 0.625rem;
+		border-radius: var(--radius-chip);
+		font-size: 0.875rem;
+		font-weight: 650;
+		line-height: 1.25;
+	}
+	.chip {
+		background: #11111112;
+		color: var(--color-ink);
+	}
+	.chip-late {
+		background: var(--color-late-soft);
+		color: var(--color-late);
+	}
+	.chip-attention {
+		background: var(--color-ink);
+		color: var(--color-on-ink);
+	}
+	.card-ink .chip,
+	.card-ink .chip-attention {
+		background: #ffffff24;
+		color: var(--color-on-ink);
+	}
+
+	/* The orange number of open tasks. */
+	.count {
+		display: inline-grid;
+		place-items: center;
+		min-width: 1.375rem;
+		height: 1.375rem;
+		padding-inline: 0.375rem;
+		border-radius: 0.6875rem;
+		background: var(--color-signal);
+		color: var(--color-on-ink);
+		font-size: 0.8125rem;
+		font-weight: 700;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
 	}
 }

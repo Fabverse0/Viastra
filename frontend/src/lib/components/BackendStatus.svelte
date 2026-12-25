@@ -11,12 +11,12 @@
 	let health = $state.raw(checkHealth());
 </script>
 
-<h2 class="font-semibold">{m.status_heading()}</h2>
+<h2 class="text-heading">{m.status_heading()}</h2>
 <div role="status" class="mt-2 mb-4 min-h-24">
 	{#await health}
 		<p class="text-muted-foreground">{m.status_loading()}</p>
 	{:then result}
-		<p class={['text-2xl font-semibold', result !== 'ok' && 'text-destructive']}>
+		<p class={['text-group', result !== 'ok' && 'text-late']}>
 			{labels[result].label()}
 		</p>
 		<p class="mt-2 text-muted-foreground">{labels[result].detail()}</p>

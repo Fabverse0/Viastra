@@ -72,7 +72,14 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// In the query, because EventSource cannot send headers.
-	clientID := r.URL.Query().Get("client")
+	query := r.URL.Query()
+	userID := h.currentUser(r.Context())
+	if expected := query.Get("user"); expected != "" && expected != userID.String() {
+		w.Header().Set("X-Viastra-Session-Changed", "true")
+		httpserver.WriteError(w, r, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	clientID := query.Get("client")
 	if clientID != "" && !clientIDFormat.MatchString(clientID) {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "invalid_client_id")
 		return
@@ -83,7 +90,7 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	sub, err := h.hub.subscribe(h.currentUser(r.Context()), clientID, cancel)
+	sub, err := h.hub.subscribe(userID, clientID, cancel)
 	if errors.Is(err, errTooManyForUser) {
 		httpserver.WriteError(w, r, http.StatusTooManyRequests, "too_many_streams")
 		return

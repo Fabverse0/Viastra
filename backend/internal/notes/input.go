@@ -41,6 +41,7 @@ const (
 	errInvalidLimit       noteError = "invalid_limit"
 	errInvalidCursor      noteError = "invalid_cursor"
 	errNotFound           noteError = "not_found"
+	errStaleEdit          noteError = "stale_edit"
 )
 
 type noteFields struct {
@@ -51,7 +52,8 @@ type noteFields struct {
 
 type patchInput struct {
 	noteFields
-	Archived request.Field[bool] `json:"archived"`
+	Archived          request.Field[bool]      `json:"archived"`
+	ExpectedUpdatedAt request.Field[time.Time] `json:"expectedUpdatedAt"`
 }
 
 // PostgreSQL text and jsonb cannot hold the NUL character.
