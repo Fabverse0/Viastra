@@ -75,6 +75,9 @@ func TestImportRefusesAccountWithData(t *testing.T) {
 		goal = area + `INSERT INTO goals (id, user_id, area_id, title, start_date, end_date, progress_type)
 			VALUES ('ID', $1, 'ID', 'Mine', '2026-01-01', '2026-12-31', 'auto');`
 		task = `INSERT INTO tasks (id, user_id, title) VALUES ('ID', $1, 'Mine');`
+		repo = `INSERT INTO github_repos (id, user_id, github_id, full_name, url, private) VALUES ('ID', $1, 1, 'a/b', 'https://github.com/a/b', false);`
+
+		coding = `INSERT INTO coding_days (id, user_id, day, last_active_at) VALUES ('ID', $1, '2026-12-01', now());`
 	)
 	inserts := map[string]string{
 		"areas":                 area,
@@ -92,6 +95,10 @@ func TestImportRefusesAccountWithData(t *testing.T) {
 		"inbox_items":           `INSERT INTO inbox_items (user_id, content) VALUES ($1, 'Mine');`,
 		"daily_logs":            `INSERT INTO daily_logs (user_id, log_date) VALUES ($1, '2026-12-01');`,
 		"reviews":               `INSERT INTO reviews (user_id, kind, period_start) VALUES ($1, 'monthly', '2026-12-01');`,
+		"github_repos":          repo,
+		"github_commit_days":    repo + `INSERT INTO github_commit_days (user_id, repo_id, day, commits, last_commit_at) VALUES ($1, 'ID', '2026-12-01', 1, now());`,
+		"coding_days":           coding,
+		"coding_times":          coding + `INSERT INTO coding_times (user_id, coding_day_id, project, seconds) VALUES ($1, 'ID', 'Mine', 1);`,
 		"timeline_events":       `INSERT INTO timeline_events (user_id, event_type, entity_type, entity_id, payload) VALUES ($1, 'note.created', 'note', uuidv7(), '{"title": "Mine"}');`,
 	}
 	// Settings are replaced, and links follow from the texts.

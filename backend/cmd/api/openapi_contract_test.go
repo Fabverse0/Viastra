@@ -103,6 +103,7 @@ func TestDocsMatchTheServer(t *testing.T) {
 	docsPush(t, p, pool)
 	docsPlanning(t, p, days)
 	docsWriting(t, p, days)
+	docsServices(t, p, pool, days)
 	docsLookingBack(t, p, days)
 	docsListening(t, p, pool)
 	docsMoveData(t, p, pool)

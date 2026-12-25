@@ -287,7 +287,7 @@ func (a account) dump(t *testing.T) string {
 		case "links":
 			order = "source_type, source_id, position"
 		default:
-			if strings.Contains(" areas goals milestones goal_progress_entries achievements affirmations vision_items wishlist_items tasks notes inbox_items daily_logs reviews ", " "+table+" ") {
+			if strings.Contains(" areas goals milestones goal_progress_entries achievements affirmations vision_items wishlist_items tasks notes inbox_items daily_logs reviews github_repos coding_days ", " "+table+" ") {
 				order = "id"
 			}
 		}

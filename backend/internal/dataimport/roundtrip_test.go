@@ -23,7 +23,7 @@ func TestImportRestoresTheWholeExport(t *testing.T) {
 	stored := owner.dump(t)
 
 	result := other.restore(t, file)
-	if result.DryRun || result.Counts["areas"] != 3 || result.Counts["timelineEvents"] != 10 || result.Counts["taskOccurrences"] != 4 {
+	if result.DryRun || result.Counts["areas"] != 3 || result.Counts["timelineEvents"] != 14 || result.Counts["taskOccurrences"] != 4 {
 		t.Errorf("result = %+v", result)
 	}
 	_, after := other.export(t)
@@ -81,9 +81,6 @@ func TestImportRestoresTheWholeExport(t *testing.T) {
 	}
 }
 
-// Only one value is valid in these columns, and it is the default.
-var singleValued = map[string]bool{"timeline_events.source": true}
-
 // checkSeed makes sure that every column, also one that a later migration adds, has a
 // value to lose, which is neither null nor the default. Without it the comparison would
 // pass for a column that is dropped.
@@ -104,7 +101,7 @@ func (a account) checkSeed(t *testing.T) {
 	}
 	for _, column := range columns {
 		name, owner := column.Table+"."+column.Name, "user_id"
-		if notRestored[column.Table] || singleValued[name] {
+		if notRestored[column.Table] {
 			continue
 		}
 		if column.Table == "users" {
