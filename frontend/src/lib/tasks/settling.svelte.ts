@@ -51,10 +51,10 @@ export function withHeld<Item extends { id: string }>(
 	held: DayItem[],
 	belongs: (item: DayItem) => boolean
 ): (Item | DayItem['task'])[] {
-	const listed = new Set(tasks.map(({ id }) => id));
+	const isListed = (id: string) => tasks.some((task) => task.id === id);
 	return [
 		...tasks,
-		...held.filter((item) => belongs(item) && !listed.has(item.task.id)).map(({ task }) => task)
+		...held.filter((item) => belongs(item) && !isListed(item.task.id)).map(({ task }) => task)
 	];
 }
 

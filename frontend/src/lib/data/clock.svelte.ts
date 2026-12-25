@@ -13,5 +13,7 @@ const subscribe = createSubscriber((update) => {
 /** The time now. What reads it on screen follows the clock. */
 export function now(): Date {
 	subscribe();
+	// Every reading is a new date that nobody changes.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	return new Date();
 }
