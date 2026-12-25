@@ -629,5 +629,7 @@
 	"data_inbox": "Inbox",
 	"data_logs": "Log harian",
 	"data_reviews": "Review",
-	"data_timeline": "Jejak"
+	"data_timeline": "Jejak",
+	"shell_task_added": "{title} masuk ke tugas hari ini",
+	"shell_sign_out_confirm": "Tulisan yang belum disimpan akan hilang. Tetap keluar?"
 }

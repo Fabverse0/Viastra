@@ -1,32 +1,39 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { connectLive } from '#lib/api/live.js';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { refreshAll } from '#lib/data/resource.svelte.js';
-	import { session, watchSignIn } from '#lib/data/session.svelte.js';
+	import { session, watchUser } from '#lib/data/session.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { refreshPush } from '#lib/push.js';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+	/** The person this page was opened for. Loading the data again must not hide a change. */
+	const owner = untrack(() => data.user.id);
 
 	// The navigation sits beside the content on a wide screen and below it on a phone. It moves in
 	// the DOM too, so keyboard focus follows what is on screen. Same width as Tailwind's md.
 	const wide = new MediaQuery('min-width: 48rem');
 
 	// A browser may replace its push subscription. This never asks for permission.
-	onMount(() => void refreshPush(data.user.id).catch(() => undefined));
+	onMount(() => void refreshPush(owner).catch(() => undefined));
 
 	// This page only opens with a session, and may still know that an earlier one ended.
 	$effect(() => {
 		session.ended = false;
 	});
 
+	$effect(() => watchUser(owner));
+	$effect(() => {
+		if (data.user.id !== owner) session.ended = true;
+	});
+
 	// Shows changes from other devices, and the new day when the app is opened again.
 	$effect(() => {
-		if (session.ended) return watchSignIn(data.user.id);
+		if (session.ended) return;
 		return connectLive({
 			onChange: () => void refreshAll(),
 			onSignedOut: () => (session.ended = true)
