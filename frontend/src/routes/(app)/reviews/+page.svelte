@@ -86,7 +86,7 @@
 <PageHeader title={m.nav_reviews()}>
 	{#snippet tabs()}
 		<!-- Below the round buttons in the corner, which would leave too little room for the tabs. -->
-		<div class="flex flex-col items-start gap-3 max-md:clear-both">
+		<div class="flex flex-col items-start gap-3">
 			<SectionTabs section="timeline" value="reviews" />
 			<Tabs
 				items={reviewKinds.map((value) => ({ value, label: kindLabels[value]() }))}
