@@ -113,6 +113,7 @@
 	async function remove() {
 		const place = chosen;
 		if (!place) return;
+		const { id } = achievement;
 		await change(
 			(list) => removeLink(list, place),
 			m.achievement_link_gone,
@@ -121,14 +122,14 @@
 				editing = false;
 				toast.show({
 					text: m.achievement_link_removed({ label: place.link.label }),
-					undo: () => putBack(place)
+					undo: () => putBack(id, place)
 				});
 			}
 		);
 	}
 
-	async function putBack({ link, index }: Place) {
-		const { evidence } = await getAchievement(achievement.id);
+	async function putBack(id: string, { link, index }: Place) {
+		const { evidence } = await getAchievement(id);
 		if (evidence.length >= MAX_LINKS) {
 			toast.show({ text: m.achievement_link_full() });
 			return;

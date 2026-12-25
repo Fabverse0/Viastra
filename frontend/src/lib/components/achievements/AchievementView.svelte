@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		getAchievement,
 		patchAchievement,
@@ -27,7 +28,9 @@
 	import PostDialog from './PostDialog.svelte';
 	import UsedCard from './UsedCard.svelte';
 
-	let { id, user }: { id: string; user: User } = $props();
+	let { id: shown, user }: { id: string; user: User } = $props();
+	// Undo still works after leaving, when the address already names another achievement.
+	const id = untrack(() => shown);
 
 	const today = useToday(() => user.timeZone);
 	const detail = useResource(async (signal) => {
