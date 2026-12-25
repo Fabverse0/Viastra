@@ -1,6 +1,6 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
-	import { m } from '#lib/paraglide/messages.js';
+	import Toaster from '#lib/components/ui/Toaster.svelte';
 	import type { LayoutProps } from './$types';
 	import './layout.css';
 
@@ -11,8 +11,5 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<header class="border-b px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3">
-	<span class="font-semibold">{m.app_name()}</span>
-</header>
-
 {@render children()}
+<Toaster />
