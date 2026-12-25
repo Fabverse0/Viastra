@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { signOut, type User } from '#lib/api/auth.js';
 	import { request } from '#lib/api/client.js';
@@ -22,6 +22,7 @@
 	const profile = useResource((signal) => request<User>('/me', { signal }));
 	const notifications = useResource((signal) => getNotificationSettings({ signal }));
 	// Lint cannot read the types of a .svelte import, so what is used of each is written out.
+	let areas: { dirty: () => boolean };
 	let time: { dirty: () => boolean };
 	let schedule: { dirty: () => boolean };
 	let backup: { busy: () => boolean };
@@ -33,7 +34,7 @@
 	sessionStorage.removeItem(noticeKey);
 
 	function unsaved() {
-		return time?.dirty() || schedule?.dirty() || backup?.busy();
+		return areas?.dirty() || time?.dirty() || schedule?.dirty() || backup?.busy();
 	}
 	guardUnsaved(() => !leaving && unsaved());
 
@@ -64,9 +65,9 @@
 </script>
 
 <PageHeader title={m.nav_settings()} />
-<div class="settings grid min-w-0 items-start gap-3.5 wrap-anywhere lg:grid-cols-2">
-	<div class="grid min-w-0 gap-3.5">
-		<Areas />
+<div class="settings grid min-w-0 items-start gap-3.5 wrap-anywhere lg:grid-cols-12">
+	<div class="grid min-w-0 gap-3.5 lg:col-span-6">
+		<Areas bind:this={areas} />
 		<section class="card min-w-0">
 			<h2 class="mb-3 text-heading">{m.settings_time()}</h2>
 			<Loadable resource={profile}>
@@ -76,14 +77,16 @@
 						bind:this={time}
 						justSaved={notice === 'profile'}
 						canSwitch={() =>
-							!(schedule?.dirty() || backup?.busy()) || confirm(m.settings_discard())}
+							!(areas?.dirty() || schedule?.dirty() || backup?.busy()) ||
+							confirm(m.settings_discard())}
 						switchTo={(locale: string) => reload(locale, 'profile')}
+						onsaved={() => void invalidateAll()}
 					/>
 				{/snippet}
 			</Loadable>
 		</section>
 	</div>
-	<div class="grid min-w-0 gap-3.5">
+	<div class="grid min-w-0 gap-3.5 lg:col-span-6">
 		<section class="card min-w-0">
 			<h2 class="mb-3 text-heading">{m.reminder_title()}</h2>
 			<Loadable resource={notifications}>

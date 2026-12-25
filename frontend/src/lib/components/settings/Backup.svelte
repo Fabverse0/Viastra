@@ -94,16 +94,25 @@
 		</div>
 		{#if restore.preview}
 			{const { counts } = $derived(restore.preview.report)}
+			{const rows = $derived(
+				Object.entries(tables).map(([key, label]) => ({
+					key,
+					label: label(),
+					count: counts[key as keyof typeof tables]
+				}))
+			)}
+			{const none = $derived(rows.filter((row) => !row.count).map((row) => row.label))}
 			<dl class="grid gap-1 text-sm">
-				{#each Object.entries(tables) as [key, label] (key)}
+				{#each rows.filter((row) => row.count) as row (row.key)}
 					<div class="flex justify-between gap-3">
-						<dt>{label()}</dt>
-						<dd class="font-semibold tabular-nums">
-							{counts[key as keyof typeof tables].toLocaleString(getLocale())}
-						</dd>
+						<dt>{row.label}</dt>
+						<dd class="font-semibold tabular-nums">{row.count.toLocaleString(getLocale())}</dd>
 					</div>
 				{/each}
 			</dl>
+			{#if none.length}
+				<p class="text-caption text-ink-soft">{m.data_none({ items: none.join(', ') })}</p>
+			{/if}
 			<p>{m.data_replace()}</p>
 			<button
 				class="button button-solid"
