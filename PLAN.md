@@ -394,7 +394,7 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 
 ## 14. Belum Diputuskan atau Menyusul
 
-- Arah desain dan tampilan (sebelum mulai frontend).
+- Tema gelap (setelah tema terang selesai).
 - Alur onboarding pertama kali.
 - Target performa.
 - Daftar ide parkir (diisi sambil implementasi).
@@ -446,3 +446,5 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-23 | Perubahan di satu perangkat memberi tahu perangkat lain lewat `GET /api/events` (SSE). Pesannya hanya "ada yang berubah", tanpa isi data, dan setiap sambungan diawali pesan itu supaya tidak ada yang terlewat. Penerbitnya dipasang di `RequireUser`, sesi diperiksa sebelum setiap pesan, dan hub-nya di memori karena servernya satu. Lihat ADR 0018. |
 | 2026-12-23 | API didokumentasikan di `docs/api/openapi.yaml` (OpenAPI 3.1, ditulis tangan). Test mencocokkannya dengan rute dan jawaban server yang sebenarnya, jadi endpoint baru yang belum ditulis membuat CI gagal. Lihat ADR 0019. |
 | 2026-12-23 | Notifikasi dikirim lewat Web Push dengan pustaka standar Go: pengingat check-in, rangkuman pagi, dan rangkuman mingguan setiap Senin. Perangkat terikat ke sesi login dan berhenti menerima saat sesinya berakhir. Setiap jenis dikirim paling banyak sekali per hari, paling lambat 3 jam, dan tidak pernah di jam tenang. Kalau tidak pasti sudah sampai, notifikasinya tidak diulang. Cron disarankan setiap 30 menit supaya Neon tetap bisa tidur. Halaman pengaturannya belum dibuat. Lihat ADR 0020. |
+| 2026-12-25 | Arah desain ditulis di `DESIGN.md`: kertas abu, tinta hitam, sedikit warna yang punya arti, dan HP lebih dulu. Tema terang dikerjakan dulu. Contohnya ada di `docs/design/`. |
+| 2026-12-25 | Aplikasi akan punya halaman Kalender sendiri dengan tampilan Bulan, Pekan, Hari, dan Agenda. Rencana backend-nya (kegiatan berjam, jam pada tugas, dan memindahkan satu tanggal tugas berulang) dibahas dulu sebelum dibuat. Sinkron Google Calendar tetap di Fase 2. |

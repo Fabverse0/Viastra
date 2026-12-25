@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import type { InboxItem } from '#lib/api/inbox.js';
+import type { Task, TaskDay } from '#lib/api/tasks.js';
+import { summarize } from './attention';
+
+const task = (id: string, changes: Partial<Task> = {}) =>
+	({ id, title: id, completedAt: null, dueDate: '2027-01-04', ...changes }) as Task;
+
+const day = (changes: Partial<TaskDay> = {}): TaskDay => ({
+	date: '2027-01-04',
+	focus: [],
+	dueTasks: [],
+	occurrences: [],
+	completedTasks: [],
+	overdueTasks: [],
+	...changes
+});
+
+const item = { id: 'i' } as InboxItem;
+
+describe('summarize', () => {
+	it('counts open tasks of today once, also when they are a focus', () => {
+		const focus = task('a');
+		const { openToday } = summarize(
+			day({
+				focus: [focus, task('b', { completedAt: '2027-01-04T01:00:00Z' })],
+				dueTasks: [focus, task('c')],
+				occurrences: [
+					{ task: task('d'), date: '2027-01-04', status: 'open', completedAt: null },
+					{ task: task('e'), date: '2027-01-04', status: 'skipped', completedAt: null }
+				]
+			}),
+			{ items: [], nextCursor: null }
+		);
+		expect(openToday).toBe(3);
+	});
+
+	it('keeps late tasks out of the count of today, but names them', () => {
+		const late = task('late', { dueDate: '2027-01-01' });
+		const result = summarize(day({ overdueTasks: [late] }), { items: [], nextCursor: null });
+		expect(result.openToday).toBe(0);
+		expect(result.late).toEqual([late]);
+	});
+
+	it('says when the Inbox holds more than was loaded', () => {
+		expect(summarize(day(), { items: [item], nextCursor: null })).toMatchObject({
+			inbox: 1,
+			inboxMore: false
+		});
+		expect(summarize(day(), { items: [item], nextCursor: 'x' }).inboxMore).toBe(true);
+	});
+});
