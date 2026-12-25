@@ -39,7 +39,8 @@
 					<dd class="value flex items-end gap-2">
 						<span aria-hidden="true" class="bars">
 							{#each moods as { value } (value)}
-								<i class:chosen={value === word.value} style:height="{0.25 + value * 0.25}rem"></i>
+								<i class={{ chosen: value === word.value }} style:height="{0.25 + value * 0.25}rem"
+								></i>
 							{/each}
 						</span>
 						{word.label()}
