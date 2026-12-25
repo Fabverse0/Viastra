@@ -10,7 +10,7 @@
 	import GoalMilestones from './GoalMilestones.svelte';
 	import GoalSummary from './GoalSummary.svelte';
 	import Loadable from './Loadable.svelte';
-	import PageTitle from './PageTitle.svelte';
+	import PageHeader from './ui/PageHeader.svelte';
 
 	let { id }: { id: string } = $props();
 
@@ -31,23 +31,37 @@
 	}
 </script>
 
-<PageTitle title={detail.data?.goal.title ?? m.goal_detail_title()} />
+<PageHeader title={detail.data?.goal.title ?? m.goal_detail_title()}>
+	{#snippet actions()}
+		{#if detail.data}
+			{const { goal, areas } = $derived(detail.data)}
+			<!-- Also for a goal in the archive, which can only be restored with an area in use. -->
+			<GoalEditor {goal} areas={choosableAreas(areas, goal.areaId)} {send} />
+		{/if}
+	{/snippet}
+</PageHeader>
 <Loadable resource={detail}>
 	{#snippet children({ goal, areas, today }: Loaded<typeof detail>)}
 		{const area = $derived(areas.find((one) => one.id === goal.areaId))}
-		<GoalSummary {goal} areaName={area && areaLabel(area)} {send} />
-		{#if goal.description}
-			<p class="mt-4 wrap-anywhere whitespace-pre-wrap">{goal.description}</p>
-		{/if}
-		<!-- Also for a goal in the archive. It keeps what was typed when the goal is archived, and a
-		goal can only be restored once it has an area that is in use. -->
-		<details class="mt-4">
-			<summary class="min-h-11 py-2 font-semibold">{m.goal_edit()}</summary>
-			<GoalEditor {goal} areas={choosableAreas(areas, goal.areaId)} {send} />
-		</details>
-		{#if goal.progressType === 'target'}
-			<GoalEntries {goal} {today} />
-		{/if}
-		<GoalMilestones {goal} />
+		<div class="grid items-start gap-3.5 md:grid-cols-12">
+			<div class="grid min-w-0 gap-3.5 md:col-span-5">
+				<GoalSummary
+					{goal}
+					milestones={goal.milestones}
+					area={area && { ...area, name: areaLabel(area) }}
+					{today}
+					{send}
+				/>
+				{#if goal.description}
+					<p class="px-2 wrap-anywhere whitespace-pre-wrap text-ink-soft">{goal.description}</p>
+				{/if}
+			</div>
+			<div class="grid min-w-0 gap-3.5 md:col-span-7">
+				<GoalMilestones {goal} {today} color={area?.color} />
+				{#if goal.progressType === 'target'}
+					<GoalEntries {goal} {today} />
+				{/if}
+			</div>
+		</div>
 	{/snippet}
 </Loadable>

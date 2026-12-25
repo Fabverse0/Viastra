@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon';
 	import { resolve } from '$app/paths';
 	import {
 		patchInboxItem,
@@ -7,11 +8,12 @@
 		type InboxResultType
 	} from '#lib/api/inbox.js';
 	import { useDraft } from '#lib/data/draft.svelte.js';
-	import { Action } from '#lib/data/resource.svelte.js';
+	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatMoment } from '#lib/dates.js';
 	import { sortChanges, sortForm, splitThought } from '#lib/inbox.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toast } from '#lib/ui/toast.svelte.js';
 	import ErrorNote from './ErrorNote.svelte';
 
 	let { item }: { item: InboxItem } = $props();
@@ -34,6 +36,7 @@
 	let current = $derived(item);
 	const draft = useDraft(() => current, sortForm, sortChanges);
 
+	let sorting = $state(false);
 	const pending = $derived(current.archivedAt === null && current.processedAt === null);
 	const typed = $derived(pending && ('title' in draft.changes || 'content' in draft.changes));
 	const name = $derived(splitThought(current.content).title);
@@ -44,18 +47,40 @@
 	);
 	guardUnsaved(() => typed);
 
-	function sort(event: SubmitEvent) {
+	function choose(type: InboxResultType) {
+		sorting = !sorting || draft.form.type !== type;
+		draft.form.type = type;
+	}
+
+	async function sort(event: SubmitEvent) {
 		event.preventDefault();
 		const { type, title, content } = draft.form;
-		void action.run(async () => {
+		const sorted = await action.run(async () => {
 			current = await processInboxItem(item.id, { type, title: title.trim(), content });
+		});
+		// Without undo, because the backend cannot take an item back out of what it became.
+		if (sorted) toast.show({ text: m.inbox_sorted({ type: types[type]() }) });
+	}
+
+	async function archive() {
+		if (typed && !confirm(m.inbox_archive_unsaved())) return;
+		const itemId = item.id;
+		const archived = await action.run(async () => {
+			current = await patchInboxItem(itemId, { archived: true });
+		});
+		if (!archived) return;
+		toast.show({
+			text: m.inbox_put_away(),
+			undo: async () => {
+				await patchInboxItem(itemId, { archived: false });
+				await refreshAll();
+			}
 		});
 	}
 
-	function setArchived(archived: boolean) {
-		if (archived && typed && !confirm(m.inbox_archive_unsaved())) return;
+	function restore() {
 		void action.run(async () => {
-			current = await patchInboxItem(item.id, { archived });
+			current = await patchInboxItem(item.id, { archived: false });
 		});
 	}
 </script>
@@ -67,11 +92,35 @@
 	</a>
 {/snippet}
 
-<li class="border-b py-3">
-	<p class="wrap-anywhere whitespace-pre-wrap">{current.content}</p>
-	<p class="text-sm text-muted-foreground">{details.join(' · ')}</p>
+<li class="border-b border-hairline py-4 first:pt-0 last:border-0 last:pb-0">
+	<div class="flex items-start gap-3">
+		<div class="min-w-0 flex-1">
+			<p class="text-task wrap-anywhere whitespace-pre-wrap">{current.content}</p>
+			<p class="mt-1 text-caption text-ink-soft">{details.join(' · ')}</p>
+		</div>
+		{#if current.archivedAt === null}
+			<button
+				type="button"
+				class="icon-button -mt-1.5 aria-disabled:opacity-60"
+				aria-label="{m.archive()}: {name}"
+				aria-disabled={action.pending}
+				onclick={archive}
+			>
+				<ArchiveIcon weight="bold" size="1.25rem" aria-hidden="true" />
+			</button>
+		{:else}
+			<button
+				type="button"
+				class="button aria-disabled:opacity-60"
+				aria-disabled={action.pending}
+				onclick={restore}
+			>
+				{m.restore()}<span class="sr-only">: {name}</span>
+			</button>
+		{/if}
+	</div>
 	{#if current.resultType !== null}
-		<p class="mt-1">
+		<p class="mt-1 flex flex-wrap items-center gap-x-3">
 			{m.inbox_became({ type: types[current.resultType]() })}
 			{#if current.resultId !== null && current.resultType === 'task'}
 				{@render resultLink(resolve('/(app)/tasks/[id]', { id: current.resultId }))}
@@ -80,62 +129,64 @@
 			{/if}
 		</p>
 	{/if}
-	<div class="flex flex-wrap items-start gap-2">
-		{#if pending}
-			<details class="min-w-0 flex-1 open:basis-full">
-				<summary class="min-h-11 py-2">
-					{m.inbox_sort()}<span class="sr-only">: {name}</span>
-				</summary>
-				<form onsubmit={sort} class="pb-3">
-					<fieldset disabled={action.pending} class="min-w-0 space-y-4">
-						<fieldset>
-							<legend>{m.inbox_sort_as()}</legend>
-							<div class="flex flex-wrap gap-x-6">
-								{#each Object.entries(types) as [type, label] (type)}
-									<label class="choice">
-										<input type="radio" bind:group={draft.form.type} value={type} />
-										{label()}
-									</label>
-								{/each}
-							</div>
-						</fieldset>
-						<div>
-							<label for="{id}-title">{m.task_title()}</label>
-							<input
-								id="{id}-title"
-								class="field"
-								bind:value={draft.form.title}
-								required
-								maxlength="200"
-								autocomplete="off"
-							/>
-						</div>
-						<div>
-							<label for="{id}-content">{m.inbox_content()}</label>
-							<textarea
-								id="{id}-content"
-								class="field"
-								rows="4"
-								maxlength="10000"
-								bind:value={draft.form.content}></textarea>
-						</div>
-					</fieldset>
-					<button class="button mt-4 aria-disabled:opacity-60" aria-disabled={action.pending}>
-						{action.pending ? m.saving() : m.save()}
-					</button>
-				</form>
-			</details>
-		{/if}
-		<button
-			type="button"
-			class="button aria-disabled:opacity-60"
-			aria-disabled={action.pending}
-			onclick={() => setArchived(current.archivedAt === null)}
+	{#if pending}
+		<div
+			class="mt-3 grid grid-cols-2 gap-2 md:flex"
+			role="group"
+			aria-label="{m.inbox_sort_as()}: {name}"
 		>
-			{current.archivedAt === null ? m.archive() : m.restore()}<span class="sr-only">
-				: {name}
-			</span>
-		</button>
-	</div>
+			{#each Object.entries(types) as [type, label] (type)}
+				{const active = $derived(sorting && draft.form.type === type)}
+				<button
+					type="button"
+					class={[
+						active ? 'button-solid' : 'button',
+						'min-h-11 px-3.5 text-[0.9375rem] aria-disabled:opacity-60'
+					]}
+					aria-pressed={active}
+					aria-disabled={action.pending}
+					onclick={() => {
+						if (!action.pending) choose(type as InboxResultType);
+					}}
+				>
+					{label()}
+				</button>
+			{/each}
+		</div>
+		<form onsubmit={sort} class="mt-4" hidden={!sorting}>
+			<fieldset disabled={action.pending} class="min-w-0 space-y-4">
+				<div>
+					<label for="{id}-title" class="mb-1.5 block text-sm font-semibold">
+						{m.task_title()}
+					</label>
+					<input
+						id="{id}-title"
+						class="field"
+						bind:value={draft.form.title}
+						required
+						maxlength="200"
+						autocomplete="off"
+					/>
+				</div>
+				<div>
+					<label for="{id}-content" class="mb-1.5 block text-sm font-semibold">
+						{m.inbox_content()}
+					</label>
+					<textarea
+						id="{id}-content"
+						class="field"
+						rows="3"
+						maxlength="10000"
+						bind:value={draft.form.content}></textarea>
+				</div>
+			</fieldset>
+			<button
+				class="button-solid mt-3.5 aria-disabled:opacity-60 max-md:w-full"
+				aria-disabled={action.pending}
+			>
+				{action.pending ? m.saving() : m.inbox_save_as({ type: types[draft.form.type]() })}
+			</button>
+		</form>
+	{/if}
 	<ErrorNote error={action.error} />
 </li>

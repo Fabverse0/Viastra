@@ -9,6 +9,7 @@ import {
 	milestoneChanges,
 	milestoneForm,
 	moved,
+	movedWithin,
 	newEntry,
 	newGoal,
 	newMilestone,
@@ -201,5 +202,17 @@ describe('moved', () => {
 		expect(moved(['a', 'b'], 'a', -1)).toEqual(['a', 'b']);
 		expect(moved(['a', 'b'], 'b', 1)).toEqual(['a', 'b']);
 		expect(moved(['a', 'b'], 'x', 1)).toEqual(['a', 'b']);
+	});
+});
+
+describe('movedWithin', () => {
+	it('skips the ones that are not shown, and leaves them where they are', () => {
+		expect(movedWithin(['a', 'done', 'b', 'c'], ['a', 'b', 'c'], 'b', -1)).toEqual([
+			'b',
+			'done',
+			'a',
+			'c'
+		]);
+		expect(movedWithin(['a', 'done', 'b'], ['a', 'b'], 'a', -1)).toEqual(['a', 'done', 'b']);
 	});
 });

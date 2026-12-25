@@ -10,6 +10,11 @@ export const statusLabels: Record<GoalStatus, () => string> = {
 	cancelled: m.goal_cancelled
 };
 
+/** Active or paused, so that it can still make progress. */
+export function isOpen({ status }: Goal): boolean {
+	return status === 'active' || status === 'paused';
+}
+
 export const progressTypes: { value: ProgressType; label: () => string }[] = [
 	{ value: 'auto', label: m.goal_auto },
 	{ value: 'target', label: m.goal_target_type },
@@ -25,14 +30,19 @@ export function describeAmount(value: number, unit: string): string {
 	return unit ? `${formatNumber(value)} ${unit}` : formatNumber(value);
 }
 
-/** For example "24% tercapai, 120,5 dari 500 km". */
-export function describeProgress({ progress, currentValue, targetValue, unit }: Goal): string {
-	if (progress === null) return m.goal_no_progress();
-	const percent = m.goal_percent({ percent: progress });
-	if (currentValue === null || targetValue === null) return percent;
-	const amount = m.goal_amount({
+/** For example "120,5 dari 500 km". Undefined for a goal without a number. */
+export function describeCurrent({ currentValue, targetValue, unit }: Goal): string | undefined {
+	if (currentValue === null || targetValue === null) return undefined;
+	return m.goal_amount({
 		current: formatNumber(currentValue),
 		target: describeAmount(targetValue, unit)
 	});
-	return `${percent}, ${amount}`;
+}
+
+/** For example "24% tercapai, 120,5 dari 500 km". */
+export function describeProgress(goal: Goal): string {
+	if (goal.progress === null) return m.goal_no_progress();
+	const percent = m.goal_percent({ percent: goal.progress });
+	const amount = describeCurrent(goal);
+	return amount ? `${percent}, ${amount}` : percent;
 }

@@ -13,7 +13,9 @@
 
 <div class="grid gap-4 sm:grid-cols-2">
 	<div>
-		<label for="{id}-value">{unit ? m.entry_value_unit({ unit }) : m.entry_value()}</label>
+		<label for="{id}-value" class="mb-1.5 block text-sm font-semibold">
+			{unit ? m.entry_value_unit({ unit }) : m.entry_value()}
+		</label>
 		<input
 			id="{id}-value"
 			type="number"
@@ -27,7 +29,7 @@
 		/>
 	</div>
 	<div>
-		<label for="{id}-date">{m.entry_date()}</label>
+		<label for="{id}-date" class="mb-1.5 block text-sm font-semibold">{m.entry_date()}</label>
 		<input
 			id="{id}-date"
 			type="date"
@@ -39,7 +41,7 @@
 		/>
 	</div>
 	<div class="sm:col-span-2">
-		<label for="{id}-note">{m.entry_note()}</label>
+		<label for="{id}-note" class="mb-1.5 block text-sm font-semibold">{m.entry_note()}</label>
 		<textarea id="{id}-note" class="field" rows="2" maxlength="10000" bind:value={form.note}
 		></textarea>
 	</div>
