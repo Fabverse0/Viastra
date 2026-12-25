@@ -58,7 +58,7 @@
 			active: areas,
 			all: [...areas, ...archived.areas],
 			affirmation: affirmation?.content,
-			weekFocus: week?.focus
+			week
 		};
 	});
 
@@ -157,10 +157,20 @@
 			{#if today.error === undefined}
 				<ErrorNote error={extras.error} stale={extras.data !== undefined} onretry={extras.reload} />
 			{/if}
-			{#if extras.data?.weekFocus}
+			{#if extras.data?.week}
+				{const { focus, periodStart } = $derived(extras.data.week)}
 				<section class="px-5 pt-3 md:px-6">
 					<h2 class="text-caption text-muted-foreground">{m.today_week_focus()}</h2>
-					<p class="mt-1 text-task wrap-anywhere whitespace-pre-line">{extras.data.weekFocus}</p>
+					<p class="mt-1 text-task wrap-anywhere whitespace-pre-line">{focus}</p>
+					<a
+						class="button-quiet -ml-3"
+						href={resolve('/(app)/reviews/[kind]/[date]', {
+							kind: 'weekly',
+							date: addDays(periodStart, -7)
+						})}
+					>
+						{m.review_focus_source()}
+					</a>
 				</section>
 			{/if}
 			{#if extras.data?.affirmation}
