@@ -4,15 +4,13 @@
 	import { page } from '$app/state';
 	import { listAreas } from '#lib/api/areas.js';
 	import { getTodayLog } from '#lib/api/dailylog.js';
-	import { createTask, listTasks, type TaskFilters } from '#lib/api/tasks.js';
+	import { createTask, listTasks, type Task, type TaskFilters } from '#lib/api/tasks.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
-	import Loadable from '#lib/components/Loadable.svelte';
-	import LoadMore from '#lib/components/LoadMore.svelte';
+	import PagedList from '#lib/components/PagedList.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import TaskFields from '#lib/components/TaskFields.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
-	import { collectPages } from '#lib/data/pages.js';
-	import { Action, useResource, type Loaded } from '#lib/data/resource.svelte.js';
+	import { Action, useResource } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { emptyTaskForm, newTask, type TaskForm } from '#lib/tasks/form.js';
@@ -29,25 +27,12 @@
 		return Object.hasOwn(views, name) ? name : 'open';
 	});
 	const areaId = $derived(page.url.searchParams.get('area') ?? '');
-	// Starts again for every list that is chosen, also when the browser goes back to one.
-	const filters = $derived(`${view} ${areaId}`);
-	let pages = $derived.by(() => {
-		void filters;
-		return 1;
-	});
-	let list = $state<HTMLElement>();
 
-	const tasks = useResource(
-		(signal) => {
-			const query = { ...views[view].query, areaId: areaId || undefined, limit: 50 };
-			return collectPages(
-				pages,
-				(cursor) => listTasks({ ...query, cursor }, { signal }),
-				(one) => one.tasks
-			);
-		},
-		() => filters
-	);
+	async function load(cursor: string | undefined, signal: AbortSignal) {
+		const query = { ...views[view].query, areaId: areaId || undefined, limit: 50, cursor };
+		const { tasks, nextCursor } = await listTasks(query, { signal });
+		return { items: tasks, nextCursor };
+	}
 	const options = useResource(async (signal) => {
 		const [{ areas }, { date }] = await Promise.all([
 			listAreas({}, { signal }),
@@ -143,22 +128,15 @@
 
 	<section class="mt-6">
 		<h2 class="sr-only">{views[view].label()}</h2>
-		<Loadable resource={tasks}>
-			{#snippet children({ items, hasMore }: Loaded<typeof tasks>)}
-				<ul bind:this={list} aria-busy={tasks.loading}>
-					{#each items as task (task.id)}
-						<TaskRow
-							item={{ task, occurrenceDate: null, status: task.completedAt ? 'done' : 'open' }}
-							areaName={options.data?.areas.find(({ id }) => id === task.areaId)?.name}
-						/>
-					{:else}
-						<li class="py-3 text-muted-foreground">{m.tasks_empty()}</li>
-					{/each}
-				</ul>
-				{#if hasMore}
-					<div class="mt-4"><LoadMore resource={tasks} {list} onmore={() => pages++} /></div>
-				{/if}
-			{/snippet}
-		</Loadable>
+		{#key `${view} ${areaId}`}
+			<PagedList {load} empty={m.tasks_empty()}>
+				{#snippet row(task: Task)}
+					<TaskRow
+						item={{ task, occurrenceDate: null, status: task.completedAt ? 'done' : 'open' }}
+						areaName={options.data?.areas.find(({ id }) => id === task.areaId)?.name}
+					/>
+				{/snippet}
+			</PagedList>
+		{/key}
 	</section>
 </div>
