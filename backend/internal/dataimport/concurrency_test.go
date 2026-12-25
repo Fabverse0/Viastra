@@ -116,12 +116,16 @@ func TestImportNextToOtherWrites(t *testing.T) {
 		}
 		return nil
 	})
-	service := NewService(a.areas, targets, func() time.Time { return testNow })
+	service := NewService(a.areas, targets, time.Now)
 	go func() {
 		_, err := service.run(t.Context(), user.user, zipped, false)
 		done <- err
 	}()
-	<-reached
+	select {
+	case <-reached:
+	case err := <-done:
+		t.Fatalf("the import ended before its first write: %v", err)
+	}
 	wrote := make(chan int, 1)
 	go func() { wrote <- user.send(t, http.MethodPost, "/api/notes", []byte(`{"title":"Mine"}`)).Code }()
 	a.waitForLock(t)
@@ -232,8 +236,9 @@ func TestEveryWriteDuringImport(t *testing.T) {
 			}
 			return nil
 		})
-		if _, err := NewService(a.areas, targets, func() time.Time { return testNow }).run(t.Context(), user.user, zipped, false); err != nil {
-			t.Errorf("%s: the import failed: %v", name, err)
+		if _, err := NewService(a.areas, targets, time.Now).run(t.Context(), user.user, zipped, false); err != nil {
+			// The write may not have begun, so nothing would ever arrive in done.
+			t.Fatalf("%s: the import failed: %v", name, err)
 		}
 		if got := <-done; got.err != nil || got.code != http.StatusOK && got.code != http.StatusCreated {
 			t.Errorf("%s: the write failed: %d %v", name, got.code, got.err)
