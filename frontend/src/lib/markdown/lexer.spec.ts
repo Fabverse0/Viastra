@@ -62,3 +62,9 @@ it.each([
 ])('allows %s', (href) => {
 	expect(destination(href)?.href).toBe(href);
 });
+
+// marked takes quadratic time on many unclosed brackets: 200 KB of "![" froze the tab for 40 seconds.
+it('shows a text with thousands of brackets as written instead of reading it', () => {
+	const source = '# Title\n' + '!['.repeat(3_001);
+	expect(lex(source)).toEqual([{ type: 'code', raw: source, text: source }]);
+});

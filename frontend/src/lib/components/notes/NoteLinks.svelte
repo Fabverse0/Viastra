@@ -2,7 +2,8 @@
 	import type { LinkList, ItemLinks } from '#lib/api/links.js';
 	import { itemHref, itemTitle, itemType } from '#lib/notes/targets.js';
 	import { m } from '#lib/paraglide/messages.js';
-	let { data }: { data: ItemLinks } = $props();
+	/** Only notes, daily logs and reviews have text that can link to something. */
+	let { data, outgoing = true }: { data: ItemLinks; outgoing?: boolean } = $props();
 </script>
 
 {#snippet column(title: string, list: LinkList)}
@@ -28,7 +29,7 @@
 		{#if list.hasMore}<p>{m.note_limited()}</p>{/if}
 	</section>
 {/snippet}
-<div class="card grid gap-5 md:grid-cols-2">
-	{@render column(m.note_links(), data.links)}
+<div class={['card grid gap-5', { 'md:grid-cols-2': outgoing }]}>
+	{#if outgoing}{@render column(m.note_links(), data.links)}{/if}
 	{@render column(m.note_backlinks(), data.backlinks)}
 </div>

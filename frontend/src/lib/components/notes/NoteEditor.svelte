@@ -22,9 +22,14 @@
 		targets = []
 	}: { note?: Note; accept?: (note: Note) => void; targets?: LinkedItem[] } = $props();
 	const blank: Fields = { title: '', body: '' };
+	// What the form was last filled from, to notice a change made on another device.
+	let base = $state.raw<Fields>(blank);
 	const draft = useDraft(
 		() => note ?? blank,
-		({ title, body }) => ({ title, body }),
+		(stored) => {
+			base = stored;
+			return { title: stored.title, body: stored.body };
+		},
 		changes
 	);
 	const action = new Action();
@@ -39,6 +44,16 @@
 	const tooLong = $derived(new TextEncoder().encode(draft.form.body).length > 200 * 1024);
 	const blocked = $derived(action.pending || tooLong || !draft.changed || !draft.form.title.trim());
 	guardUnsaved(() => draft.changed);
+	const overwrites = $derived(
+		!action.pending &&
+			(['title', 'body'] as const).some(
+				(field) =>
+					note &&
+					draft.changes[field] !== undefined &&
+					note[field] !== base[field] &&
+					note[field] !== draft.form[field]
+			)
+	);
 
 	function bodyField() {
 		return document.getElementById('note-body') as HTMLTextAreaElement;
@@ -97,9 +112,19 @@
 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
 	<PageTitle title={note?.title ?? m.note_new()} />
 	{#if note}
-		<button class="button" aria-disabled={action.pending || draft.changed} onclick={toggleArchive}>
-			{archived ? m.note_restore() : m.note_archive()}
-		</button>
+		<div class="flex min-w-0 flex-col items-start gap-1">
+			<button
+				class="button"
+				aria-disabled={action.pending || draft.changed}
+				aria-describedby={draft.changed ? 'note-archive-hint' : undefined}
+				onclick={toggleArchive}
+			>
+				{archived ? m.note_restore() : m.note_archive()}
+			</button>
+			{#if draft.changed}
+				<p id="note-archive-hint" class="text-sm">{m.note_save_first()}</p>
+			{/if}
+		</div>
 	{/if}
 </div>
 <form class="card mb-3.5" onsubmit={save}>
@@ -190,6 +215,16 @@
 			{/if}
 		</div>
 		{#if tooLong}<p role="alert" class="text-destructive">{m.note_body_limit()}</p>{/if}
+		<div role="status">
+			{#if overwrites}<p class="mt-3 font-semibold">{m.note_changed_elsewhere()}</p>{/if}
+		</div>
+		{#if overwrites && note}
+			<details class="mt-1">
+				<summary class="min-h-11 py-2">{m.note_other_version()}</summary>
+				<p class="font-semibold wrap-anywhere">{note.title}</p>
+				<p class="wrap-anywhere whitespace-pre-wrap">{note.body}</p>
+			</details>
+		{/if}
 		<div class="mt-4 flex flex-wrap items-center gap-3">
 			<button class="button button-solid" aria-disabled={!!blocked}>
 				{action.pending ? m.saving() : m.note_save()}

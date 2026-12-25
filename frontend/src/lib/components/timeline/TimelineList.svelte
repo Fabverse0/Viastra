@@ -5,6 +5,7 @@
 	import type { Loaded } from '#lib/data/resource.svelte.js';
 	import { formatDay } from '#lib/dates.js';
 	import { moods } from '#lib/moods.js';
+	import { focusAfterRetry } from '#lib/notes/focus.svelte.js';
 	import { usePages } from '#lib/notes/pagination.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { clock, groupEvents } from '#lib/timeline/events.js';
@@ -48,7 +49,7 @@
 	}
 </script>
 
-<div class="min-h-64 min-w-0">
+<div class="min-h-64 min-w-0" tabindex="-1" {@attach focusAfterRetry(resource)}>
 	<Loadable {resource}>
 		{#snippet children({ items, hasMore }: Loaded<typeof resource>)}
 			{#each groupEvents(items) as { day, events } (day)}
@@ -94,6 +95,10 @@
 				<button class="button" aria-disabled={resource.loading} onclick={more}>
 					{resource.loading ? m.loading() : m.load_more()}
 				</button>
+				<!-- The alert at the top of the list is out of sight from here. -->
+				{#if resource.error !== undefined}
+					<p class="mt-2 text-destructive">{m.stale_data()}</p>
+				{/if}
 			{/if}
 		{/snippet}
 	</Loadable>

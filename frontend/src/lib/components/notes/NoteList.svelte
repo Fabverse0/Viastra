@@ -4,7 +4,9 @@
 	import { listNotes } from '#lib/api/notes.js';
 	import Loadable from '#lib/components/Loadable.svelte';
 	import type { Loaded } from '#lib/data/resource.svelte.js';
+	import { focusAfterRetry } from '#lib/notes/focus.svelte.js';
 	import { usePages } from '#lib/notes/pagination.js';
+	import { typingPause } from '#lib/notes/pause.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
@@ -25,8 +27,7 @@
 		async (cursor, signal) => {
 			const filters = { q, archived, cursor };
 			if (q && !cursor) {
-				await new Promise((resolve) => setTimeout(resolve, 220));
-				signal.throwIfAborted();
+				await typingPause(signal);
 			}
 			return listNotes(filters, { signal });
 		},
@@ -34,7 +35,7 @@
 	);
 </script>
 
-<div class="min-h-64">
+<div class="min-h-64" tabindex="-1" {@attach focusAfterRetry(resource)}>
 	<Loadable {resource}>
 		{#snippet children({ items, hasMore }: Loaded<typeof resource>)}
 			{#if items.length}
@@ -59,6 +60,10 @@
 					<button class="button mt-4" aria-disabled={resource.loading} onclick={more}>
 						{resource.loading ? m.loading() : m.load_more()}
 					</button>
+					<!-- The alert at the top of the list is out of sight from here. -->
+					{#if resource.error !== undefined}
+						<p class="mt-2 text-destructive">{m.stale_data()}</p>
+					{/if}
 				{/if}
 			{:else}
 				<div class="card">

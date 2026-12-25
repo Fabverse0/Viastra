@@ -6,22 +6,26 @@ export function usePages<P extends { nextCursor: string | null }, T extends { id
 	load: (cursor: string | undefined, signal: AbortSignal) => Promise<P>,
 	read: (page: P) => T[]
 ) {
-	let count = 1;
+	let wanted = 1;
 	const resource = useResource(async (signal) => {
-		const page = await collectPages(count, (cursor) => load(cursor, signal), read);
+		const pages = wanted;
+		const page = await collectPages(pages, (cursor) => load(cursor, signal), read);
 		const items = [...new Map(page.items.map((item) => [item.id, item])).values()];
-		return { items, hasMore: page.hasMore };
+		return { items, hasMore: page.hasMore, pages };
 	});
 
 	async function more(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
-		if (resource.loading) return;
+		if (resource.loading || !resource.data) return;
 		const button = event.currentTarget;
-		const existing = new Set(resource.data?.items.map((item) => item.id));
-		count++;
+		const last = resource.data.items.at(-1)?.id;
+		// Counted from what is shown, so that pressing again after a failure asks for one page.
+		wanted = resource.data.pages + 1;
 		await resource.reload();
 		await tick();
 		if (document.activeElement !== button && document.activeElement !== document.body) return;
-		const first = resource.data?.items.find((item) => !existing.has(item.id));
+		const { items } = resource.data;
+		const at = items.findIndex((item) => item.id === last);
+		const first = at < 0 ? undefined : items[at + 1];
 		if (first) document.getElementById('entry-' + first.id)?.focus();
 		else if (!button.isConnected) document.getElementById('content')?.focus();
 	}

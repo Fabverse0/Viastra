@@ -36,7 +36,10 @@
 		{:else if node.type === 'codespan'}
 			<code>{node.text}</code>
 		{:else if node.type === 'list'}
-			<svelte:element this={node.ordered ? 'ol' : 'ul'} start={node.start || undefined}>
+			<svelte:element
+				this={node.ordered ? 'ol' : 'ul'}
+				start={node.ordered ? Number(node.start) : undefined}
+			>
 				{#each node.items as item, j (j)}
 					<li>{@render render(item.tokens, depth + 1)}</li>
 				{/each}

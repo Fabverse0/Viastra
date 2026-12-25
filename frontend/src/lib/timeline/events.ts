@@ -1,4 +1,5 @@
 import type { TimelineItem } from '#lib/api/timeline.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 export function groupEvents(items: TimelineItem[]) {
 	const days = new Map<string, TimelineItem[]>();
@@ -13,13 +14,11 @@ export function groupEvents(items: TimelineItem[]) {
 	return Array.from(days, ([day, events]) => ({ day, events }));
 }
 
-export function clock(moment: string, timeZone: string) {
-	return new Intl.DateTimeFormat('id-ID', {
+export function clock(moment: string, timeZone: string, locale = getLocale()) {
+	return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
 		hourCycle: 'h23',
 		hour: '2-digit',
 		minute: '2-digit',
 		timeZone
-	})
-		.format(new Date(moment))
-		.replace(':', '.');
+	}).format(new Date(moment));
 }

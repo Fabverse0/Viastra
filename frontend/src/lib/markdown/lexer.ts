@@ -30,12 +30,18 @@ export function nodes(tokens: Token[]) {
 	return tokens as (MarkedToken | Wiki)[];
 }
 
+/** Far more brackets than a written note has. marked gets slow on them, see the test. */
+const maxBrackets = 3000;
+
 export function lex(source: string): Token[] {
+	// A code token keeps the line breaks of a text that is shown as written.
+	const asWritten: Token[] = [{ type: 'code', raw: source, text: source }];
+	if (source.split('[').length - 1 > maxBrackets) return asWritten;
 	try {
 		return markdown.lexer(source);
 	} catch {
-		// Even exceptionally deep or incomplete Markdown must leave the editor usable.
-		return [{ type: 'text', raw: source, text: source }];
+		// Even exceptionally deep Markdown must leave the editor usable.
+		return asWritten;
 	}
 }
 
