@@ -121,7 +121,13 @@
 						</div>
 						{#if current}
 							{const items = $derived(
-								withHeld(tasks, settling.items, ({ task }) => task.milestoneId === current.id)
+								withHeld(
+									tasks,
+									settling.items,
+									({ task }) => task.milestoneId === current.id
+								).toSorted((one, other) =>
+									(one.dueDate ?? '9999').localeCompare(other.dueDate ?? '9999')
+								)
 							)}
 							<div class="mt-5 border-t border-hairline pt-4">
 								<div class="flex flex-wrap items-baseline justify-between gap-x-3">

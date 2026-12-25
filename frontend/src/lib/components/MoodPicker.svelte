@@ -16,7 +16,7 @@
 	} = $props();
 </script>
 
-<div role="group" aria-label={label} class="grid grid-cols-5 gap-1 min-[22rem]:gap-1.5">
+<div role="group" aria-label={label} class="grid grid-cols-5 gap-1">
 	{#each moods as mood (mood.value)}
 		<button
 			type="button"
