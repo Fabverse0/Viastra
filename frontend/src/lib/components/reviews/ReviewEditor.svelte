@@ -14,6 +14,7 @@
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { useDraft } from '#lib/data/draft.svelte.js';
 	import { draftStore } from '#lib/data/kept-drafts.js';
+	import { rememberFocus } from '#lib/data/focus.js';
 	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatMoment } from '#lib/dates.js';
@@ -105,23 +106,25 @@
 	async function finish() {
 		if (blocked) return;
 		saved = false;
+		// The button goes away at once, and the rest of the page takes a while to load again.
+		const restoreFocus = rememberFocus();
+		const focusNext = () => void restoreFocus();
 		if (draft.changed) {
 			const done = (changes: PatchReviewInput) => send({ ...changes, completed: true });
+			const sent = await draft.save(action, done, { fresh, saved: focusNext });
 			// Nothing was sent when the other device turned out to have the same text.
-			if (!(await draft.save(action, done, { fresh })) || draft.stored.completedAt) return;
+			if (!sent || draft.stored.completedAt) return;
 		}
-		await action.run(
-			() => send({ completed: true }),
-			() => undefined
-		);
+		await action.run(() => send({ completed: true }), focusNext);
 	}
 
 	function reopen() {
 		saved = false;
 		preview = false;
+		const restoreFocus = rememberFocus();
 		void action.run(
 			() => send({ completed: false }),
-			() => undefined
+			() => void restoreFocus()
 		);
 	}
 
@@ -271,10 +274,10 @@
 							? m.draft_save_mine()
 							: m.review_save()}
 				</button>
-				<p role="status" class="text-caption text-muted-foreground">
-					{saved && !draft.changed ? m.saved() : ''}
-				</p>
 			</div>
+			<p role="status" class="mt-2 text-caption text-muted-foreground">
+				{saved && !draft.changed ? m.saved() : ''}
+			</p>
 		</form>
 	{/if}
 	<ErrorNote error={action.error} />
