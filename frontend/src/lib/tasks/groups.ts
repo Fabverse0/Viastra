@@ -95,3 +95,18 @@ export function groupByDate(tasks: Task[], day: TaskDay): DateGroup[][] {
 		]
 	].filter((column) => column.length > 0);
 }
+
+/**
+ * Adds the open tasks of today and the late ones to a list that was loaded in part. The backend
+ * sorts by the last change, so the oldest tasks would be the ones that are missing.
+ */
+export function withDay(tasks: Task[], day: TaskDay, belongs: (task: Task) => boolean): Task[] {
+	const urgent = [
+		...day.overdueTasks,
+		...day.dueTasks.filter(({ completedAt }) => completedAt === null),
+		...day.occurrences.filter(({ status }) => status === 'open').map(({ task }) => task)
+	];
+	const missing = new Map(urgent.filter(belongs).map((task) => [task.id, task]));
+	for (const { id } of tasks) missing.delete(id);
+	return [...tasks, ...missing.values()];
+}
