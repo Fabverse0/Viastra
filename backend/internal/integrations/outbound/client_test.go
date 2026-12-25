@@ -20,11 +20,15 @@ type transport func(*http.Request) (*http.Response, error)
 func (t transport) RoundTrip(r *http.Request) (*http.Response, error) { return t(r) }
 
 func answer(status int, body string, header ...string) *http.Response {
-	res := &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
-	for pair := range slices.Chunk(header, 2) {
-		res.Header.Set(pair[0], pair[1])
+	return &http.Response{StatusCode: status, Header: headers(header...), Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func headers(pairs ...string) http.Header {
+	header := http.Header{}
+	for pair := range slices.Chunk(pairs, 2) {
+		header.Set(pair[0], pair[1])
 	}
-	return res
+	return header
 }
 
 func TestOnlyTheOneHostIsCalled(t *testing.T) {
@@ -98,7 +102,7 @@ func TestRetryAt(t *testing.T) {
 		{[]string{"X-RateLimit-Remaining", "0", "X-RateLimit-Reset", "9900001800"}, 24 * time.Hour},
 		{[]string{"X-RateLimit-Remaining", "0", "X-RateLimit-Reset", "1"}, time.Minute},
 	} {
-		if got := (Answer{Header: answer(429, "", tt.header...).Header}).RetryAt(now).Sub(now); got != tt.want {
+		if got := (Answer{Header: headers(tt.header...)}).RetryAt(now).Sub(now); got != tt.want {
 			t.Errorf("%v = %v, want %v", tt.header, got, tt.want)
 		}
 	}
@@ -111,7 +115,7 @@ func TestNext(t *testing.T) {
 		`<https://a.example/?page=9>; rel="last"`:                                          "",
 		`nonsense`: "",
 	} {
-		if got := (Answer{Header: answer(200, "", "Link", link).Header}).Next(); got != want {
+		if got := (Answer{Header: headers("Link", link)}).Next(); got != want {
 			t.Errorf("%s = %q, want %q", link, got, want)
 		}
 	}
