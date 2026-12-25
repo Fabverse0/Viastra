@@ -500,7 +500,7 @@ func TestManagingTokens(t *testing.T) {
 	token := created["token"].(map[string]any)
 	path := tokens + "/" + token["id"].(string)
 	// Nothing is open that was not asked for.
-	if fmt.Sprint(token["kinds"], token["areaIds"], token["withoutArea"], token["mayPropose"], token["status"]) != "[notes] [] false false active" {
+	if fmt.Sprintf("%v %v %v %v %v", token["kinds"], token["areaIds"], token["withoutArea"], token["mayPropose"], token["status"]) != "[notes] [] false false active" {
 		t.Errorf("token = %v", token)
 	}
 	expires, _ := time.Parse(time.RFC3339, token["expiresAt"].(string))
@@ -519,7 +519,7 @@ func TestManagingTokens(t *testing.T) {
 	a.call("PATCH", path, session, `{"areaIds":["`+foreign+`"]}`, 422)
 	a.call("PATCH", path, session, `{"kinds":[]}`, 422)
 	a.call("PATCH", path, session, `{"areaIds":["`+area+`"],"withoutArea":true}`, 200)
-	if got := a.call("PATCH", path, session, `{"name":"Codex 2"}`, 200); fmt.Sprint(got["name"], got["kinds"], got["areaIds"], got["withoutArea"]) != "Codex 2 [notes] ["+area+"] true" {
+	if got := a.call("PATCH", path, session, `{"name":"Codex 2"}`, 200); fmt.Sprintf("%v %v %v %v", got["name"], got["kinds"], got["areaIds"], got["withoutArea"]) != "Codex 2 [notes] ["+area+"] true" {
 		t.Errorf("changing the name = %v", got)
 	}
 	a.call("POST", path+"/revoke", session, "", 204)

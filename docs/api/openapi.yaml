@@ -77,6 +77,13 @@ info:
     another device. Every write by a signed-in user that succeeds is announced there, except the
     preview of an import. With `X-Client-Id`, the page that sends the write is not told about it.
 
+    A new proposal of an AI program is announced as well.
+
+    ## AI programs
+    `POST /api/mcp` is a server of the Model Context Protocol for the user's own AI programs. It takes
+    a token that the user made in the app, and never a session. Such a token opens no other operation.
+    docs/adr/0022-server-mcp.md has the rules.
+
     ## Archiving
     Nothing is deleted. `{"archived": true}` in a `PATCH` hides an item from lists, and
     `{"archived": false}` brings it back. Lists hold only items that are not archived, unless
@@ -125,6 +132,8 @@ tags:
     description: Finding items and how they refer to each other.
   - name: Settings
     description: Notifications and connected services.
+  - name: AI access
+    description: What AI programs of the user may read, and what they proposed.
   - name: Data
     description: Exporting and importing everything.
   - name: Operations
@@ -166,7 +175,7 @@ paths:
       summary: Run all background jobs
       description: |
         For an external scheduler. The jobs send the notifications that are due, delete expired
-        sessions and encrypt integration tokens again after a key change. The call returns when all of them are done, and it is
+        sessions and old entries of the AI activity log, and encrypt integration tokens again after a key change. The call returns when all of them are done, and it is
         safe to repeat. Without `JOBS_TOKEN` in the configuration this path does not exist.
       security:
         - jobsToken: []
@@ -2929,6 +2938,381 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/Internal"}
 
+  /api/ai/tokens:
+    get:
+      tags: [AI access]
+      operationId: listAiTokens
+      summary: List the tokens of AI programs
+      description: At most 100. Those that still work come first, then the newest. The token itself is never returned.
+      responses:
+        "200":
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                additionalProperties: false
+                properties:
+                  tokens:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: "#/components/schemas/AiToken"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [AI access]
+      operationId: createAiToken
+      summary: Make a token for an AI program
+      description: |
+        Everything that is not sent stays closed, so ask the user about `mood` and the area for
+        finance in particular. An area that is made later is closed too. The expiry cannot be changed.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, expiresInDays]
+              additionalProperties: false
+              properties:
+                name: {type: string, description: One line of at most 100 characters.}
+                expiresInDays: {type: integer, minimum: 1, maximum: 90}
+                kinds: {$ref: "#/components/schemas/AiKinds"}
+                areaIds: {$ref: "#/components/schemas/AiAreaIds"}
+                withoutArea: {type: boolean, default: false, description: Opens tasks and achievements without an area.}
+                mayPropose: {type: boolean, default: false}
+            example: {name: Claude Code, expiresInDays: 30, kinds: [goals, tasks, timeline], areaIds: [], mayPropose: true}
+      responses:
+        "201":
+          description: The token. This is the only time that `secret` is shown.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, secret]
+                additionalProperties: false
+                properties:
+                  token: {$ref: "#/components/schemas/AiToken"}
+                  secret: {type: string, pattern: "^viastra_ai_[A-Z2-7]{26}$", description: What the AI program sends.}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: Ten tokens still work. Revoke one first.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_tokens]}}
+        "422":
+          description: |
+            A value breaks a rule. `invalid_kinds` also means that the token could do nothing at all, and
+            `invalid_area_ids` that the user has no such area.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_name, invalid_expires_in_days, invalid_kinds, invalid_area_ids]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/tokens/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [AI access]
+      operationId: updateAiToken
+      summary: Change what a token may see
+      description: Takes effect with the next request of the AI program. A list that is sent replaces the stored one.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string, description: One line of at most 100 characters.}
+                kinds: {$ref: "#/components/schemas/AiKinds"}
+                areaIds: {$ref: "#/components/schemas/AiAreaIds"}
+                withoutArea: {type: boolean}
+                mayPropose: {type: boolean}
+      responses:
+        "200":
+          description: The token.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiToken"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The token was revoked or has expired.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [token_inactive]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_name, invalid_kinds, invalid_area_ids]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/tokens/{id}/revoke:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: revokeAiToken
+      summary: Revoke a token
+      description: It stops working at once and for good. Its proposals and its log stay. It is safe to repeat.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "204":
+          description: Revoked.
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals:
+    get:
+      tags: [AI access]
+      operationId: listAiProposals
+      summary: List what AI programs proposed
+      description: |
+        The newest first. A proposal never changes after it was made, so it shows exactly what accepting
+        it stores. Show `title` and `content` as plain text and in full, not as rendered Markdown.
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [pending, accepted, rejected, undone], default: pending}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of proposals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposals, nextCursor]
+                additionalProperties: false
+                properties:
+                  proposals:
+                    type: array
+                    items: {$ref: "#/components/schemas/AiProposal"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_status, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals/{id}/accept:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: acceptAiProposal
+      summary: Accept a proposal
+      description: Stores it as a task, a note or an achievement. `resultId` is the ID of that.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The proposal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiProposal"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: It is not pending any more, or its area was archived.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_decided, area_archived]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals/{id}/reject:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: rejectAiProposal
+      summary: Reject a proposal
+      description: Nothing is stored. The proposal stays in the list of rejected ones.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The proposal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiProposal"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: It is not pending any more.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_decided]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals/{id}/undo:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: undoAiProposal
+      summary: Take an acceptance back
+      description: Archives what accepting made, together with later edits. It can be restored from the archive like anything else.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The proposal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiProposal"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: It was not accepted, or this was already undone.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [not_accepted]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/activity:
+    get:
+      tags: [AI access]
+      operationId: listAiActivity
+      summary: List what AI programs did
+      description: |
+        Every call of a tool, the latest first. What was asked and answered is not stored. Entries are
+        deleted after 90 days.
+      parameters:
+        - {name: tokenId, in: query, description: Only the calls with this token., schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of the log.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/AiActivity"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_token_id, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/mcp:
+    post:
+      tags: [AI access]
+      operationId: callMcp
+      summary: Talk to the MCP server
+      description: |
+        One message of the Model Context Protocol, over Streamable HTTP without sessions. Send
+        `Accept: application/json, text/event-stream`. The tools are `cari_catatan`, `ringkas_periode`,
+        `progres_goal`, `timeline`, `usul_tugas`, `usul_catatan` and `usul_pencapaian`, and only those
+        that the token may use are listed. A request has at most 128 KiB. A token can send 120 requests
+        and 60 calls of tools a minute. `GET` and `DELETE` answer 405, because there are no sessions.
+      security:
+        - aiToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true, description: A JSON-RPC message.}
+            example: {jsonrpc: "2.0", id: 1, method: tools/list}
+      responses:
+        "200":
+          description: The JSON-RPC answer. A call that was refused is also answered with 200.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        "202":
+          description: The message was a notification, which has no answer.
+        "400":
+          description: The body or the query string cannot be read. Problems with the protocol are plain text.
+          content:
+            text/plain:
+              schema: {type: string}
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [upload_failed, invalid_query_string]}}
+        "401":
+          description: The token is missing or wrong, was revoked or has expired. A session does not count.
+          headers:
+            WWW-Authenticate:
+              required: true
+              schema: {type: string, enum: [Bearer]}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [unauthenticated]}}
+        "403":
+          description: A browser sent the request. No page may use this path, not even one of this app.
+          content:
+            text/plain:
+              schema: {type: string}
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [cross_site_request]}}
+        "413":
+          description: The request is too large.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [request_too_large]}}
+        "415":
+          description: The body is not sent as JSON.
+          content:
+            text/plain:
+              schema: {type: string}
+        "429":
+          description: Too many requests with this token, or too many wrong tokens from this address.
+          headers:
+            Retry-After: {required: true, schema: {type: integer}}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_requests]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
   /api/export:
     get:
       tags: [Data]
@@ -3046,6 +3430,10 @@ components:
       type: http
       scheme: bearer
       description: The value of `JOBS_TOKEN`.
+    aiToken:
+      type: http
+      scheme: bearer
+      description: The `secret` of `POST /api/ai/tokens`.
 
   parameters:
     ItemId:
@@ -4234,6 +4622,70 @@ components:
           items: {type: string}
         connectedAt: {type: string, format: date-time}
         disconnectedAt: {type: [string, "null"], format: date-time}
+
+    AiKinds:
+      type: array
+      description: |
+        What is open. `goals` includes milestones, `daily_log` is the note and the gratitude of a day
+        without the mood, and `timeline` only shows events whose own kind is open too. A note, a daily
+        log or a review that links to something closed is closed as well.
+      items: {type: string, enum: [goals, tasks, notes, timeline, daily_log, mood, reviews, achievements]}
+    AiAreaIds:
+      type: array
+      description: The open areas, for goals, tasks and achievements. Notes, daily logs, moods and reviews have no area.
+      maxItems: 200
+      items: {type: string, format: uuid}
+    AiToken:
+      type: object
+      required: [id, name, status, kinds, areaIds, withoutArea, mayPropose, createdAt, expiresAt, lastUsedAt, revokedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string, enum: [active, expired, revoked]}
+        kinds: {$ref: "#/components/schemas/AiKinds"}
+        areaIds: {$ref: "#/components/schemas/AiAreaIds"}
+        withoutArea: {type: boolean}
+        mayPropose: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        lastUsedAt: {type: [string, "null"], format: date-time, description: Exact to a minute.}
+        revokedAt: {type: [string, "null"], format: date-time}
+    AiProposal:
+      type: object
+      required: [id, type, title, content, areaId, areaName, date, status, tokenId, tokenName, resultId, createdAt, decidedAt, undoneAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [task, note, achievement]}
+        title: {type: string}
+        content: {type: string, description: The notes of a task or the body of a note or a description. At most 10000 characters.}
+        areaId: {type: [string, "null"], format: uuid}
+        areaName: {type: [string, "null"]}
+        date: {type: [string, "null"], format: date, description: When a task is due or the day of an achievement.}
+        status: {type: string, enum: [pending, accepted, rejected, undone]}
+        tokenId: {type: string, format: uuid}
+        tokenName: {type: string, description: The name of the token that proposed it.}
+        resultId: {type: [string, "null"], format: uuid, description: What accepting made.}
+        createdAt: {type: string, format: date-time}
+        decidedAt: {type: [string, "null"], format: date-time}
+        undoneAt: {type: [string, "null"], format: date-time}
+    AiActivity:
+      type: object
+      required: [id, tokenId, tokenName, tool, kinds, results, outcome, createdAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        tokenId: {type: string, format: uuid}
+        tokenName: {type: string}
+        tool: {type: string, description: "`unknown` for a tool that does not exist, and for calls over the limit."}
+        kinds: {$ref: "#/components/schemas/AiKinds"}
+        results: {type: integer, minimum: 0, description: How many items the answer had.}
+        outcome:
+          type: string
+          enum: [ok, refused, failed, limited]
+          description: "`limited` stands for all calls over the limit within one minute."
+        createdAt: {type: string, format: date-time}
 
     DataImportResult:
       type: object

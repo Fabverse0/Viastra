@@ -193,7 +193,7 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 			if method != "tools/call" {
 				return next(ctx, method, req)
 			}
-			seen := &record{tool: "unknown", kinds: []string{}}
+			seen := &record{tool: toolName(req), kinds: []string{}}
 			// Counted here and not per request, because old versions of the protocol can put
 			// many calls into one request.
 			if n := e.calls.add(who.tokenID.String(), e.service.now()); n > callsPerWindow {
@@ -219,6 +219,20 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 			return result, err
 		}
 	}
+}
+
+// toolName keeps text that an AI program made up out of the log.
+func toolName(req sdk.Request) string {
+	if sdk.HasParams(req) {
+		if params, ok := req.GetParams().(*sdk.CallToolParamsRaw); ok {
+			for _, tool := range tools {
+				if tool.name == params.Name {
+					return tool.name
+				}
+			}
+		}
+	}
+	return "unknown"
 }
 
 func (e *Endpoint) call(ctx context.Context, next sdk.MethodHandler, method string, req sdk.Request, seen *record) (result sdk.Result, err error) {
