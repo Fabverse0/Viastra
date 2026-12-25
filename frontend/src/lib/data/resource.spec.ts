@@ -41,6 +41,33 @@ describe('Resource', () => {
 		expect(resource.data).toBe('current');
 	});
 
+	it('lets an older reload wait for the newest one', async () => {
+		const [old, current] = [deferred<string>(), deferred<string>()];
+		const load = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+		const resource = new Resource<string>(load);
+		let done = false;
+		const first = resource.reload().then(() => (done = true));
+		void resource.reload();
+		old.reject(new Error('aborted'));
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(done).toBe(false);
+		current.resolve('current');
+		await first;
+		expect(resource.data).toBe('current');
+		expect(resource.error).toBeUndefined();
+	});
+
+	it('forgets data that belongs to something else', async () => {
+		const resource = new Resource(
+			vi.fn().mockResolvedValueOnce('a').mockRejectedValue(new Error())
+		);
+		await resource.reload();
+		resource.clear();
+		await resource.reload();
+		expect(resource.data).toBeUndefined();
+		expect(resource.error).toEqual(new Error());
+	});
+
 	it('cancels its request and changes nothing after it was stopped', async () => {
 		const answer = deferred<string>();
 		let signal: AbortSignal | undefined;
@@ -83,6 +110,26 @@ describe('Action', () => {
 		expect(succeeded).toBe(false);
 		expect(action.error).toEqual(new Error('timeout'));
 		expect(refresh).toHaveBeenCalledOnce();
+	});
+
+	it('stays pending until the newest reload is on screen', async () => {
+		const [old, current] = [deferred<string>(), deferred<string>()];
+		const load = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+		const resource = new Resource<string>(load);
+		const stop = watch(resource.reload);
+		const action = new Action();
+		const saved = action.run(() => Promise.resolve());
+		await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+		// A change on another device arrives.
+		void refreshAll();
+		old.resolve('old');
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(action.pending).toBe(true);
+		current.resolve('current');
+		await saved;
+		stop();
+		expect(action.pending).toBe(false);
+		expect(resource.data).toBe('current');
 	});
 
 	it('does not start twice', async () => {

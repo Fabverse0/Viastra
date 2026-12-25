@@ -1,5 +1,5 @@
 import type { CreateTaskInput, PatchTaskInput, Task } from '#lib/api/tasks.js';
-import { buildRule, parseRule, type Repeat } from './recurrence';
+import { buildRule, nextDate, parseRule, type Repeat } from './recurrence';
 
 export type TaskForm = {
 	title: string;
@@ -51,8 +51,23 @@ export function newTask(form: TaskForm, milestoneId?: string): CreateTaskInput {
 	};
 }
 
+/**
+ * Where a changed rule starts when its start is in the past and was left alone. The days before
+ * today keep their old dates. Within the same rhythm the dates to come stay where they were, for
+ * example on the 15th; another rhythm starts today.
+ */
+export function movedStart(task: Task, form: TaskForm, today: string): string | undefined {
+	const { recurrenceRule: rule, recurrenceStart: start } = task;
+	if (form.schedule !== 'repeat' || rule === null || start === null) return undefined;
+	if (form.start !== start || start >= today || buildRule(form.repeat) === rule) return undefined;
+	const before = parseRule(rule);
+	const { frequency, interval } = form.repeat;
+	if (before?.frequency !== frequency || before.interval !== interval) return today;
+	return nextDate(form.repeat, start, today);
+}
+
 /** Returns only the fields that differ, so that nothing changed elsewhere is overwritten. */
-export function taskChanges(task: Task, form: TaskForm): PatchTaskInput {
+export function taskChanges(task: Task, form: TaskForm, today: string): PatchTaskInput {
 	const changes: PatchTaskInput = {};
 	const title = form.title.trim();
 	if (title !== task.title) changes.title = title;
@@ -72,12 +87,11 @@ export function taskChanges(task: Task, form: TaskForm): PatchTaskInput {
 		if (task.dueDate !== null) changes.dueDate = null;
 		if (task.completedAt !== null) changes.completed = false;
 	}
-	// Without a start, the backend lets a new rule begin today and keeps the past as it was.
-	if (form.start !== task.recurrenceStart) {
+	const start = movedStart(task, form, today) ?? form.start;
+	if (rule !== task.recurrenceRule || start !== task.recurrenceStart) {
+		// Always together. Without a start the backend chooses today, which can move every date.
 		changes.recurrenceRule = rule;
-		changes.recurrenceStart = form.start;
-	} else if (rule !== task.recurrenceRule) {
-		changes.recurrenceRule = rule;
+		changes.recurrenceStart = start;
 	}
 	return changes;
 }

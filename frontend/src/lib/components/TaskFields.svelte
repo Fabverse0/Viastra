@@ -1,27 +1,35 @@
 <script lang="ts">
 	import type { Area } from '#lib/api/areas.js';
-	import { weekdayName } from '#lib/dates.js';
+	import { formatDay, weekdayName } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { describeRule, frequencyLabels } from '#lib/tasks/describe.js';
+	import { describeRule, describeSkipped, frequencyLabels } from '#lib/tasks/describe.js';
 	import type { TaskForm } from '#lib/tasks/form.js';
 	import { buildRule, frequencies, weekdays } from '#lib/tasks/recurrence.js';
 
 	let {
 		form = $bindable(),
 		areas,
+		archivedArea,
 		linked = false,
-		customRule = null
+		customRule = null,
+		movedStart
 	}: {
 		form: TaskForm;
 		/** Areas that can be chosen. */
 		areas: Area[];
+		/** The area of the task, when it is no longer among them. */
+		archivedArea?: Area;
 		/** Whether the task belongs to a milestone. */
 		linked?: boolean;
 		/** The stored rule, when the form cannot show it. */
 		customRule?: string | null;
+		/** Where the rule will start, when that is not the start in the form. */
+		movedStart?: string;
 	} = $props();
 
 	const id = $props.id();
+	const start = $derived(movedStart ?? form.start);
+	const skipped = $derived(describeSkipped(form.repeat.frequency, start));
 </script>
 
 <div class="space-y-4">
@@ -47,6 +55,11 @@
 				{#each areas as area (area.id)}
 					<option value={area.id}>{area.name}</option>
 				{/each}
+				{#if archivedArea}
+					<option value={archivedArea.id}>
+						{m.task_area_archived({ name: archivedArea.name })}
+					</option>
+				{/if}
 			</select>
 		</div>
 	{/if}
@@ -153,7 +166,13 @@
 			{/if}
 		</div>
 		{#if form.schedule === 'repeat' && form.repeat.interval >= 1}
-			<p class="text-sm text-muted-foreground">{describeRule(buildRule(form.repeat))}</p>
+			<div class="text-sm text-muted-foreground">
+				<p>{describeRule(buildRule(form.repeat), start)}</p>
+				{#if skipped}<p>{skipped}</p>{/if}
+				<p role="status">
+					{movedStart ? m.task_start_moves({ date: formatDay(movedStart) }) : ''}
+				</p>
+			</div>
 		{/if}
 	{/if}
 

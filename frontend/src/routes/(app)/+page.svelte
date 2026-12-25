@@ -13,17 +13,28 @@
 	import QuickTask from '#lib/components/QuickTask.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
 	import TomorrowFocus from '#lib/components/TomorrowFocus.svelte';
-	import { Action, useResource, type Loaded } from '#lib/data/resource.svelte.js';
+	import { Action, refreshAll, useResource, type Loaded } from '#lib/data/resource.svelte.js';
+	import { watchDay } from '#lib/data/watch-day.js';
 	import { addDays, formatDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { MAX_FOCUS, planDay, type DayItem } from '#lib/tasks/day.js';
+	import { MAX_FOCUS, planDay, withFocus, type DayItem } from '#lib/tasks/day.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	// The backend decides which day it is, because the user's day starts at 03:00.
 	const today = useResource(async (signal) => {
 		const log = await getTodayLog({ signal });
 		const day = await getTaskDay(log.date, { signal });
-		return { date: log.date, mood: log.mood, plan: planDay(day) };
+		return { date: log.date, mood: log.mood, day };
 	});
+	$effect(() =>
+		watchDay(
+			data.user.timeZone,
+			() => today.data?.date,
+			() => void refreshAll()
+		)
+	);
 	const extras = useResource(async (signal) => {
 		const [{ areas }, { affirmation }, { week }] = await Promise.all([
 			listAreas({}, { signal }),
@@ -40,13 +51,14 @@
 
 	const areaName = ({ areaId }: Task) => extras.data?.areas.find(({ id }) => id === areaId)?.name;
 
-	function saveFocus(date: string, items: DayItem[]) {
-		void focusAction.run(() =>
-			setFocus(
+	function saveFocus(date: string, tasks: Task[]) {
+		void focusAction.run(async () => {
+			const saved = await setFocus(
 				date,
-				items.map(({ task }) => task.id)
-			)
-		);
+				tasks.map(({ id }) => id)
+			);
+			if (today.data) today.data = { ...today.data, day: withFocus(today.data.day, saved) };
+		});
 	}
 
 	function saveMood(date: string, mood: Mood | null) {
@@ -54,7 +66,7 @@
 	}
 </script>
 
-{#snippet addable(date: string, focus: DayItem[], items: DayItem[])}
+{#snippet addable(date: string, focus: Task[], items: DayItem[])}
 	<ul class="mt-2">
 		{#each items as item (item.task.id)}
 			<TaskRow {item} areaName={areaName(item.task)} skippable>
@@ -63,9 +75,10 @@
 						<button
 							type="button"
 							class="button"
-							disabled={focusAction.pending || focus.length >= MAX_FOCUS}
+							disabled={focus.length >= MAX_FOCUS}
+							aria-disabled={focusAction.pending}
 							aria-label={m.focus_add_label({ title: item.task.title })}
-							onclick={() => saveFocus(date, [...focus, item])}
+							onclick={() => saveFocus(date, [...focus, item.task])}
 						>
 							{m.focus_add()}
 						</button>
@@ -79,7 +92,8 @@
 <div class="max-w-2xl">
 	<PageTitle title={m.nav_today()} />
 	<Loadable resource={today}>
-		{#snippet children({ date, mood, plan }: Loaded<typeof today>)}
+		{#snippet children({ date, mood, day }: Loaded<typeof today>)}
+			{const plan = $derived(planDay(day))}
 			<p class="mt-1 text-muted-foreground">{formatDay(date)}</p>
 
 			<section class="mt-8">
@@ -101,12 +115,12 @@
 								<button
 									type="button"
 									class="button"
-									disabled={focusAction.pending}
+									aria-disabled={focusAction.pending}
 									aria-label={m.focus_remove_label({ title: item.task.title })}
 									onclick={() =>
 										saveFocus(
 											date,
-											plan.focus.filter((other) => other !== item)
+											day.focus.filter(({ id }) => id !== item.task.id)
 										)}
 								>
 									{m.focus_remove()}
@@ -124,14 +138,14 @@
 			{#if plan.overdue.length > 0}
 				<section class="mt-8">
 					<h2 class="text-lg font-semibold">{m.today_overdue()}</h2>
-					{@render addable(date, plan.focus, plan.overdue)}
+					{@render addable(date, day.focus, plan.overdue)}
 				</section>
 			{/if}
 
 			<section class="mt-8">
 				<h2 class="text-lg font-semibold">{m.today_tasks()}</h2>
 				{#if plan.open.length > 0}
-					{@render addable(date, plan.focus, plan.open)}
+					{@render addable(date, day.focus, plan.open)}
 				{:else}
 					<p class="mt-1 text-muted-foreground">{m.today_tasks_empty()}</p>
 				{/if}
@@ -140,10 +154,10 @@
 					<summary class="min-h-11 py-2">{m.focus_pick_other()}</summary>
 					{#if picking}
 						<FocusPicker
-							{date}
-							focus={plan.focus.map(({ task }) => task)}
+							focus={day.focus}
 							hidden={[...plan.overdue, ...plan.open].map(({ task }) => task)}
-							action={focusAction}
+							pending={focusAction.pending}
+							onchoose={(task: Task) => saveFocus(date, [...day.focus, task])}
 						/>
 					{/if}
 				</details>
@@ -152,7 +166,7 @@
 			{#if plan.closed.length > 0}
 				<section class="mt-8">
 					<h2 class="text-lg font-semibold">{m.today_closed()}</h2>
-					{@render addable(date, plan.focus, plan.closed)}
+					{@render addable(date, day.focus, plan.closed)}
 				</section>
 			{/if}
 
@@ -183,19 +197,21 @@
 				</section>
 			{/if}
 			{#if today.error === undefined}
-				<ErrorNote
-					error={extras.error}
-					stale={extras.data !== undefined}
-					onretry={() => void extras.reload()}
-				/>
+				<ErrorNote error={extras.error} stale={extras.data !== undefined} onretry={extras.reload} />
 			{/if}
 
-			<details class="mt-8" bind:open={planning}>
-				<summary class="min-h-11 py-2 font-semibold">{m.tomorrow_focus()}</summary>
-				{#if planning}
-					<TomorrowFocus date={addDays(date, 1)} />
-				{/if}
-			</details>
+			<section class="mt-8">
+				<details bind:open={planning}>
+					<summary class="min-h-11 py-2 font-semibold">
+						<h2 class="inline">{m.tomorrow_focus()}</h2>
+					</summary>
+					{#if planning}
+						{#key addDays(date, 1)}
+							<TomorrowFocus date={addDays(date, 1)} />
+						{/key}
+					{/if}
+				</details>
+			</section>
 		{/snippet}
 	</Loadable>
 </div>

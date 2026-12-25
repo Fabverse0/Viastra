@@ -7,11 +7,7 @@
 	let { resource, children }: { resource: Resource<T>; children: Snippet<[T]> } = $props();
 </script>
 
-<ErrorNote
-	error={resource.error}
-	stale={resource.data !== undefined}
-	onretry={() => void resource.reload()}
-/>
+<ErrorNote error={resource.error} stale={resource.data !== undefined} onretry={resource.reload} />
 {#if resource.data !== undefined}
 	{@render children(resource.data)}
 {:else if resource.error === undefined}

@@ -14,7 +14,7 @@ const byCode: Record<string, () => string> = {
 	task_archived: m.error_task_archived,
 	invalid_focus: m.error_focus,
 	invalid_focus_task: m.error_focus,
-	invalid_focus_date: m.error_focus,
+	invalid_focus_date: m.error_focus_date,
 	invalid_mood_tags: m.error_mood_tags,
 	invalid_note: m.error_log_note,
 	invalid_gratitude: m.error_gratitude,
@@ -41,5 +41,6 @@ export function errorText(error: unknown): string {
 	if (error.isUnauthenticated) return m.error_session();
 	if (error.kind === 'timeout') return m.error_timeout();
 	if (error.kind === 'network') return m.error_network();
-	return (byCode[error.code ?? ''] ?? m.error_unknown)();
+	const refused = error.kind === 'http' && error.status !== undefined && error.status < 500;
+	return (byCode[error.code ?? ''] ?? (refused ? m.error_refused : m.error_unknown))();
 }

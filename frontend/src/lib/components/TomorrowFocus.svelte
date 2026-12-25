@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { getTaskDay, setFocus } from '#lib/api/tasks.js';
+	import { getTaskDay, setFocus, type Task } from '#lib/api/tasks.js';
 	import { Action, useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { MAX_FOCUS, planDay } from '#lib/tasks/day.js';
+	import { MAX_FOCUS, planDay, withFocus } from '#lib/tasks/day.js';
 	import ErrorNote from './ErrorNote.svelte';
 	import FocusPicker from './FocusPicker.svelte';
 	import Loadable from './Loadable.svelte';
@@ -12,6 +12,16 @@
 
 	const day = useResource((signal) => getTaskDay(date, { signal }));
 	const action = new Action();
+
+	function save(focus: Task[]) {
+		void action.run(async () => {
+			const saved = await setFocus(
+				date,
+				focus.map(({ id }) => id)
+			);
+			if (day.data) day.data = withFocus(day.data, saved);
+		});
+	}
 </script>
 
 <Loadable resource={day}>
@@ -25,15 +35,9 @@
 						<button
 							type="button"
 							class="button"
-							disabled={action.pending}
+							aria-disabled={action.pending}
 							aria-label={m.focus_remove_label({ title: task.title })}
-							onclick={() =>
-								action.run(() =>
-									setFocus(
-										date,
-										focus.map(({ id }) => id).filter((id) => id !== task.id)
-									)
-								)}
+							onclick={() => save(focus.filter((other) => other !== task))}
 						>
 							{m.focus_remove()}
 						</button>
@@ -49,12 +53,12 @@
 		<ErrorNote error={action.error} />
 		<h3 class="mt-4 font-semibold">{m.focus_pick_other()}</h3>
 		<FocusPicker
-			{date}
 			{focus}
 			recurring={planDay(tomorrow)
 				.open.filter(({ occurrenceDate }) => occurrenceDate !== null)
 				.map(({ task }) => task)}
-			{action}
+			pending={action.pending}
+			onchoose={(task: Task) => save([...focus, task])}
 		/>
 	{/snippet}
 </Loadable>

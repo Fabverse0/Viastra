@@ -34,7 +34,7 @@
 		[
 			item.status === 'skipped' && m.occurrence_skipped(),
 			task.dueDate && m.task_due_on({ date: formatShortDay(task.dueDate) }),
-			task.recurrenceRule !== null && describeRule(task.recurrenceRule),
+			task.recurrenceRule !== null && describeRule(task.recurrenceRule, task.recurrenceStart ?? ''),
 			areaName
 		].filter((detail) => typeof detail === 'string')
 	);
@@ -65,7 +65,10 @@
 					type="checkbox"
 					class="size-5"
 					checked={done}
-					disabled={action.pending}
+					aria-disabled={action.pending}
+					onclick={(event) => {
+						if (action.pending) event.preventDefault();
+					}}
 					onchange={toggle}
 				/>
 				<span class="sr-only">{task.title}</span>
@@ -87,7 +90,7 @@
 				<button
 					type="button"
 					class="button"
-					disabled={action.pending}
+					aria-disabled={action.pending}
 					aria-label={m.occurrence_skip_label({ title: task.title })}
 					onclick={() => setStatus('skipped')}
 				>
@@ -97,7 +100,7 @@
 				<button
 					type="button"
 					class="button"
-					disabled={action.pending}
+					aria-disabled={action.pending}
 					aria-label={m.occurrence_undo_skip_label({ title: task.title })}
 					onclick={() => setStatus('open')}
 				>

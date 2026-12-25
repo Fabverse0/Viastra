@@ -212,12 +212,13 @@
 	summary {
 		user-select: none;
 	}
-	button:not(:disabled),
+	button:not(:disabled, [aria-disabled='true']),
 	summary,
 	select {
 		cursor: pointer;
 	}
-	:disabled {
+	/* A control with aria-disabled keeps keyboard focus while its request runs. */
+	:is(:disabled, [aria-disabled='true']) {
 		cursor: not-allowed;
 	}
 }
@@ -302,34 +303,34 @@
 		background: #fcfcfb;
 		color: var(--color-ink);
 	}
-	:is(.button, .button-solid, .button-quiet, .icon-button):active:not(:disabled) {
+	:is(.button, .button-solid, .button-quiet, .icon-button):active:not(:disabled, [aria-disabled='true']) {
 		transform: scale(0.97);
 	}
-	:is(.button, .button-solid, .button-quiet, .icon-button):disabled {
+	:is(.button, .button-solid, .button-quiet, .icon-button):is(:disabled, [aria-disabled='true']) {
 		opacity: 0.55;
 	}
 	@media (hover: hover) and (pointer: fine) {
-		.button:hover:not(:disabled) {
+		.button:hover:not(:disabled, [aria-disabled='true']) {
 			background: #ffffff;
 			box-shadow: inset 0 0 0 1px #11111155;
 		}
-		.button-solid:hover:not(:disabled) {
+		.button-solid:hover:not(:disabled, [aria-disabled='true']) {
 			background: var(--color-ink-hover);
 			box-shadow: none;
 		}
-		.button-quiet:hover:not(:disabled) {
+		.button-quiet:hover:not(:disabled, [aria-disabled='true']) {
 			background: none;
 			box-shadow: none;
 			text-decoration: underline;
 		}
-		.icon-button:hover:not(:disabled) {
+		.icon-button:hover:not(:disabled, [aria-disabled='true']) {
 			background: #ffffff;
 		}
-		.card-ink .button-solid:hover:not(:disabled) {
+		.card-ink .button-solid:hover:not(:disabled, [aria-disabled='true']) {
 			background: #e4e4e0;
 		}
 	}
-	.button-quiet:active:not(:disabled) {
+	.button-quiet:active:not(:disabled, [aria-disabled='true']) {
 		text-decoration: underline;
 	}
 
@@ -353,7 +354,7 @@
 	.field[aria-invalid='true'] {
 		border-color: var(--color-late);
 	}
-	.field:disabled {
+	.field:is(:disabled, [aria-disabled='true']) {
 		opacity: 0.6;
 	}
 	.card-ink .field {
@@ -371,7 +372,7 @@
 		min-height: 3rem;
 		cursor: pointer;
 	}
-	.choice:has(:disabled) {
+	.choice:has(:disabled, [aria-disabled='true']) {
 		cursor: not-allowed;
 		opacity: 0.6;
 	}
