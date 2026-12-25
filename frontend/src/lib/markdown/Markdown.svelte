@@ -121,14 +121,14 @@
 	.markdown :global(:is(code, pre)) {
 		font: inherit;
 		white-space: pre-wrap;
-		background: var(--ground);
+		background: var(--color-wash);
 		border-radius: 5px;
 	}
 	.markdown :global(pre) {
 		padding: 0.75em;
 	}
 	.markdown :global(blockquote) {
-		border-inline-start: 3px solid var(--line);
+		border-inline-start: 3px solid var(--color-hairline);
 		padding-left: 1em;
 	}
 	.markdown :global(ol) {
@@ -145,7 +145,7 @@
 	}
 	.markdown :global(:is(td, th)) {
 		text-align: start;
-		border-bottom: 1px solid var(--line);
+		border-bottom: 1px solid var(--color-hairline);
 		padding-block: 0.4em;
 	}
 </style>

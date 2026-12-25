@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import Tabs from '#lib/components/ui/Tabs.svelte';
+	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import NoteList from '#lib/components/notes/NoteList.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	let archived = $state(false);
@@ -13,38 +15,33 @@
 </script>
 
 <div class="mx-auto max-w-5xl">
-	<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-		<PageTitle title={m.nav_notes()} />
-		<a class="button button-solid" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
-			{m.note_new()}
-		</a>
-	</div>
-	<div class="mb-5 flex flex-wrap items-center gap-3">
-		<input
-			type="search"
-			class="field min-w-0 flex-[1_1_20rem]"
-			id="notes-query"
-			aria-label={m.note_search()}
-			placeholder={m.note_search()}
-			bind:value={query}
-		/>
-		<div role="group" aria-label={m.note_filter()} class="flex gap-1">
-			<button
-				class={['button', { 'button-solid': !archived }]}
-				aria-pressed={!archived}
-				onclick={() => (archived = false)}
-			>
-				{m.note_active()}
-			</button>
-			<button
-				class={['button', { 'button-solid': archived }]}
-				aria-pressed={archived}
-				onclick={() => (archived = true)}
-			>
-				{m.tasks_archived()}
-			</button>
-		</div>
-	</div>
+	<PageHeader title={m.nav_notes()}>
+		{#snippet actions()}
+			<a class="button-solid" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
+				<PlusIcon weight="bold" aria-hidden="true" />
+				{m.note_new()}
+			</a>
+		{/snippet}
+		{#snippet tabs()}
+			<Tabs
+				items={[
+					{ value: 'active', label: m.note_active() },
+					{ value: 'archived', label: m.tasks_archived() }
+				]}
+				value={archived ? 'archived' : 'active'}
+				label={m.note_filter()}
+				onchange={(value) => (archived = value === 'archived')}
+			/>
+		{/snippet}
+	</PageHeader>
+	<input
+		type="search"
+		class="field mb-3.5"
+		id="notes-query"
+		aria-label={m.note_search()}
+		placeholder={m.note_search()}
+		bind:value={query}
+	/>
 	{#key JSON.stringify([q, archived])}
 		<NoteList {archived} {q} {clear} showActive={() => (archived = false)} />
 	{/key}

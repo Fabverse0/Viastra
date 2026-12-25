@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import TimelineList from '#lib/components/timeline/TimelineList.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -14,14 +14,14 @@
 </script>
 
 <div class="mx-auto max-w-5xl">
-	<PageTitle title={m.nav_timeline()} />
-	<div class="mt-5 grid items-start gap-3.5 md:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)]">
-		<div class="flex min-w-0 flex-wrap items-end gap-3 md:flex-col md:items-stretch">
-			<label class="min-w-0 flex-[1_1_11rem] md:flex-none">
+	<PageHeader title={m.nav_timeline()} />
+	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 md:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)]">
+		<div class="card flex min-w-0 flex-wrap items-end gap-3 md:flex-col md:items-stretch">
+			<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:flex-none">
 				{m.timeline_from()}
 				<input id="timeline-from" type="date" class="field mt-1" bind:value={from} />
 			</label>
-			<label class="min-w-0 flex-[1_1_11rem] md:flex-none">
+			<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:flex-none">
 				{m.timeline_to()}
 				<input type="date" class="field mt-1" bind:value={to} />
 			</label>

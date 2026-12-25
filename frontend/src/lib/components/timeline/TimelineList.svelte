@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { listTimeline, type TimelineItem } from '#lib/api/timeline.js';
 	import Loadable from '#lib/components/Loadable.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import type { Loaded } from '#lib/data/resource.svelte.js';
 	import { formatDay } from '#lib/dates.js';
 	import { moods } from '#lib/moods.js';
@@ -54,7 +55,7 @@
 		{#snippet children({ items, hasMore }: Loaded<typeof resource>)}
 			{#each groupEvents(items) as { day, events } (day)}
 				<section class="card mb-3.5">
-					<h2 class="mb-3 text-[21px] tracking-tight">
+					<h2 class="text-group mb-3">
 						<time datetime={day}>{formatDay(day)}</time>
 					</h2>
 					<ol>
@@ -81,14 +82,14 @@
 					</ol>
 				</section>
 			{:else}
-				<div class="card">
-					{#if from || to}
-						<p role="status">{m.timeline_empty()}</p>
-						<button class="button mt-3" onclick={reset}>{m.timeline_reset()}</button>
-					{:else}
-						<p role="status">{m.timeline_start()}</p>
-						<a class="button mt-3" href={resolve('/(app)/log')}>{m.timeline_log()}</a>
-					{/if}
+				<div class="card" role="status">
+					<EmptyState text={from || to ? m.timeline_empty() : m.timeline_start()}>
+						{#if from || to}
+							<button class="button" onclick={reset}>{m.timeline_reset()}</button>
+						{:else}
+							<a class="button" href={resolve('/(app)/log')}>{m.timeline_log()}</a>
+						{/if}
+					</EmptyState>
 				</div>
 			{/each}
 			{#if hasMore}
@@ -97,7 +98,7 @@
 				</button>
 				<!-- The alert at the top of the list is out of sight from here. -->
 				{#if resource.error !== undefined}
-					<p class="mt-2 text-destructive">{m.stale_data()}</p>
+					<p class="mt-2 text-late">{m.stale_data()}</p>
 				{/if}
 			{/if}
 		{/snippet}
@@ -123,7 +124,7 @@
 		position: absolute;
 		inset-block: -0.65rem;
 		width: 1px;
-		background: var(--line);
+		background: var(--color-hairline);
 	}
 	li:first-child .marker::before {
 		top: 50%;
@@ -137,7 +138,7 @@
 		width: 0.6rem;
 		height: 0.6rem;
 		border-radius: 4px;
-		background: var(--ink);
+		background: var(--color-ink);
 	}
 	.bar {
 		width: 0.8rem;

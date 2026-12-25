@@ -5,7 +5,8 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { createNote, patchNote, type Note } from '#lib/api/notes.js';
 	import type { LinkedItem } from '#lib/api/links.js';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import { useDraft } from '#lib/data/draft.svelte.js';
 	import { Action } from '#lib/data/resource.svelte.js';
@@ -109,10 +110,9 @@
 	}
 </script>
 
-<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-	<PageTitle title={note?.title ?? m.note_new()} />
-	{#if note}
-		<div class="flex min-w-0 flex-col items-start gap-1">
+<PageHeader title={note?.title ?? m.note_new()}>
+	{#snippet actions()}
+		{#if note}
 			<button
 				class="button"
 				aria-disabled={action.pending || draft.changed}
@@ -122,15 +122,15 @@
 				{archived ? m.note_restore() : m.note_archive()}
 			</button>
 			{#if draft.changed}
-				<p id="note-archive-hint" class="text-sm">{m.note_save_first()}</p>
+				<p id="note-archive-hint" class="text-ink-soft w-full text-sm">{m.note_save_first()}</p>
 			{/if}
-		</div>
-	{/if}
-</div>
+		{/if}
+	{/snippet}
+</PageHeader>
 <form class="card mb-3.5" onsubmit={save}>
 	{#if archived}<p role="status" class="mb-3">{m.note_archived()}</p>{/if}
 	{#if !archived || draft.changed}
-		<label for="note-title">{m.note_title()}</label>
+		<label class="text-sm font-semibold" for="note-title">{m.note_title()}</label>
 		<input
 			class="field mt-1"
 			id="note-title"
@@ -141,24 +141,16 @@
 		/>
 		<div class="my-3 flex flex-wrap items-center justify-between gap-2">
 			{#if !wide.current}
-				<div role="group" aria-label={m.note_mode()} class="flex gap-1">
-					<button
-						type="button"
-						class={['button', { 'button-solid': !preview }]}
-						aria-pressed={!preview}
-						onclick={() => (preview = false)}
-					>
-						{m.note_edit()}
-					</button>
-					<button
-						type="button"
-						class={['button', { 'button-solid': preview }]}
-						aria-pressed={preview}
-						onclick={() => (preview = true)}
-					>
-						{m.note_preview()}
-					</button>
-				</div>
+				<Tabs
+					items={[
+						{ value: 'edit', label: m.note_edit() },
+						{ value: 'preview', label: m.note_preview() }
+					]}
+					value={preview ? 'preview' : 'edit'}
+					label={m.note_mode()}
+					size="small"
+					onchange={(value) => (preview = value === 'preview')}
+				/>
 			{/if}
 			{#if editing}
 				<button
@@ -176,7 +168,7 @@
 		</div>
 		{#if picking && editing}
 			<div class="mb-3">
-				<label for="link-search">{m.note_find()}</label>
+				<label class="text-sm font-semibold" for="link-search">{m.note_find()}</label>
 				<input
 					id="link-search"
 					class="field"
@@ -195,7 +187,7 @@
 		{/if}
 		<div class="grid gap-6 min-[56rem]:grid-cols-2">
 			<div hidden={!editing} class="min-w-0">
-				<label for="note-body">{m.note_body()}</label>
+				<label class="text-sm font-semibold" for="note-body">{m.note_body()}</label>
 				<textarea
 					id="note-body"
 					class="field mt-1 min-h-64 resize-y leading-relaxed"
@@ -205,7 +197,7 @@
 			</div>
 			{#if wide.current || preview}
 				<section class="min-w-0">
-					<h2 class="mb-3">{m.note_preview()}</h2>
+					<h2 class="text-heading mb-3">{m.note_preview()}</h2>
 					{#if draft.form.body}<Markdown
 							source={draft.form.body}
 							targets={[...inserted, ...targets]}
@@ -214,7 +206,7 @@
 				</section>
 			{/if}
 		</div>
-		{#if tooLong}<p role="alert" class="text-destructive">{m.note_body_limit()}</p>{/if}
+		{#if tooLong}<p role="alert" class="text-late">{m.note_body_limit()}</p>{/if}
 		<div role="status">
 			{#if overwrites}<p class="mt-3 font-semibold">{m.note_changed_elsewhere()}</p>{/if}
 		</div>
@@ -226,7 +218,7 @@
 			</details>
 		{/if}
 		<div class="mt-4 flex flex-wrap items-center gap-3">
-			<button class="button button-solid" aria-disabled={!!blocked}>
+			<button class="button-solid" aria-disabled={!!blocked}>
 				{action.pending ? m.saving() : m.note_save()}
 			</button>
 			<span role="status">{saved && !draft.changed ? m.saved() : ''}</span>

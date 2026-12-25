@@ -8,7 +8,7 @@
 
 {#snippet column(title: string, list: LinkList)}
 	<section>
-		<h2>{title}</h2>
+		<h2 class="text-heading">{title}</h2>
 		<ul class="mt-2">
 			{#each list.items as item (item.type + item.id)}
 				<li>

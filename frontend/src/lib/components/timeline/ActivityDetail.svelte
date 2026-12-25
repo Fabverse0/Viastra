@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import Loadable from '#lib/components/Loadable.svelte';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import Markdown from '#lib/markdown/Markdown.svelte';
 	import NoteLinks from '#lib/components/notes/NoteLinks.svelte';
@@ -15,9 +15,9 @@
 <div tabindex="-1" {@attach focusAfterRetry(resource)}>
 	<Loadable {resource}>
 		{#snippet children(item: Loaded<typeof resource>)}
-			<PageTitle title={item.title} />
-			<section class="card mt-4">
-				<h2 class="mb-3">{item.subtitle}</h2>
+			<PageHeader title={item.title} />
+			<section class="card">
+				<h2 class="text-heading mb-3">{item.subtitle}</h2>
 				{#if item.archived}<span class="chip">{m.tasks_archived()}</span>{/if}
 				<Markdown source={item.body} targets={item.links.links.items} />
 				{#if item.goalId}

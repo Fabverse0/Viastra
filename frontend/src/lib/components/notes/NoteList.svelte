@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { listNotes } from '#lib/api/notes.js';
 	import Loadable from '#lib/components/Loadable.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import type { Loaded } from '#lib/data/resource.svelte.js';
 	import { focusAfterRetry } from '#lib/notes/focus.svelte.js';
 	import { usePages } from '#lib/notes/pagination.js';
@@ -47,7 +48,7 @@
 								id={'entry-' + item.id}
 								href={resolve('/(app)/notes/[id]', { id: item.id })}
 							>
-								<h2>{item.title}</h2>
+								<h2 class="text-heading">{item.title}</h2>
 								{#if item.excerpt}<p class="text-ink-soft mb-2">{item.excerpt}</p>{/if}
 								<time class="text-ink-soft mt-auto text-sm tabular-nums" datetime={item.updatedAt}>
 									{m.note_updated({ date: dates.format(new Date(item.updatedAt)) })}
@@ -62,19 +63,18 @@
 					</button>
 					<!-- The alert at the top of the list is out of sight from here. -->
 					{#if resource.error !== undefined}
-						<p class="mt-2 text-destructive">{m.stale_data()}</p>
+						<p class="mt-2 text-late">{m.stale_data()}</p>
 					{/if}
 				{/if}
 			{:else}
-				<div class="card">
-					<p role="status">{q ? m.note_none() : archived ? m.archive_empty() : m.note_empty()}</p>
-					{#if q}<button class="button mt-3" onclick={clear}>{m.note_clear()}</button>
-					{:else if archived}<button class="button mt-3" onclick={showActive}>
-							{m.note_active()}
-						</button>
-					{:else}<a class="button mt-3" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
-							{m.note_write()}
-						</a>{/if}
+				<div class="card" role="status">
+					<EmptyState text={q ? m.note_none() : archived ? m.archive_empty() : m.note_empty()}>
+						{#if q}<button class="button" onclick={clear}>{m.note_clear()}</button>
+						{:else if archived}<button class="button" onclick={showActive}>{m.note_active()}</button>
+						{:else}<a class="button" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
+								{m.note_write()}
+							</a>{/if}
+					</EmptyState>
 				</div>
 			{/if}
 		{/snippet}
