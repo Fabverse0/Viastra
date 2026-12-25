@@ -156,6 +156,8 @@ Kartu memakai garis dalam `inset 0 0 0 1px #ffffffe6` dan satu bayangan pendek `
 - Tinggi bar 70, jarak dari tepi 12, dari bawah 14 ditambah `safe-area-inset-bottom`. Tombol tambah 50.
 - Cari dan "Perlu dilihat" ada di kanan atas halaman.
 
+Halaman yang satu keluarga memakai tab (`SectionTabs`), bukan tempat baru di menu: Jejak berisi Kegiatan, Review, dan Pencapaian, sedangkan Goal berisi Goal dan Visi.
+
 Menu hanya memuat halaman yang sudah ada. Kalender baru muncul di menu setelah halamannya jadi. Sebelum itu, tempatnya di bar HP dipakai Goal supaya tombol tambah tetap di tengah.
 
 ---
@@ -325,3 +327,4 @@ Cadra, Corbel, Welvy, dan sebuah dashboard HR dipakai sebagai inspirasi susunan.
 | 2026-12-25 | Versi pertama, dari konsep yang disetujui. |
 | 2026-12-25 | Tempat Kalender di bar HP dipakai Goal dulu sampai halaman Kalender jadi. |
 | 2026-12-25 | Status Perlu dilirik tidak berlaku untuk goal dengan persentase yang diisi sendiri. Cincin mengisi milestone yang sedang dikerjakan sejauh kemajuannya. |
+| 2026-12-26 | Review dan Pencapaian masuk Jejak, Visi masuk Goal. |

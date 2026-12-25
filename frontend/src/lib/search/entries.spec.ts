@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchResult, SearchType } from '#lib/api/search.js';
 import type { Task } from '#lib/api/tasks.js';
-import { attentionEntries, searchable, searchEntry } from './entries';
+import { attentionEntries, searchEntry } from './entries';
 
 const result = (type: SearchType, changes: Partial<SearchResult> = {}) =>
 	({
@@ -23,27 +23,30 @@ describe('searchEntry', () => {
 		['milestone', '/goals/g'],
 		['note', '/notes/x'],
 		['inbox_item', '/inbox'],
-		['daily_log', '/log/2027-01-04']
+		['daily_log', '/log/2027-01-04'],
+		['achievement', '/achievements/x'],
+		['wishlist_item', '/vision/wishlist/x'],
+		['vision_item', '/vision/board/x'],
+		['affirmation', '/vision?view=affirmations']
 	] as const)('opens the page of a %s', (type, path) => {
-		expect(searchEntry(result(type))?.href).toBe(path);
+		expect(searchEntry(result(type)).href).toBe(path);
+	});
+
+	it('opens a review by its period', () => {
+		expect(searchEntry(result('review', { kind: 'weekly' })).href).toBe(
+			'/reviews/weekly/2027-01-04'
+		);
 	});
 
 	it('opens a sorted inbox item where it is listed', () => {
-		expect(searchEntry(result('inbox_item', { completed: true }))?.href).toBe(
+		expect(searchEntry(result('inbox_item', { completed: true })).href).toBe(
 			'/inbox?view=processed'
 		);
 	});
 
 	it('shows the text itself for results without a title', () => {
-		expect(searchEntry(result('inbox_item', { title: null }))?.title).toBe('potongan');
-		expect(searchEntry(result('daily_log', { title: null }))?.title).toBe('potongan');
-	});
-
-	it('only asks for types that can be opened', () => {
-		for (const type of searchable) expect(searchEntry(result(type))).toBeDefined();
-		for (const type of ['review', 'achievement', 'affirmation', 'vision_item'] as const) {
-			expect(searchEntry(result(type))).toBeUndefined();
-		}
+		expect(searchEntry(result('inbox_item', { title: null })).title).toBe('potongan');
+		expect(searchEntry(result('daily_log', { title: null })).title).toBe('potongan');
 	});
 });
 

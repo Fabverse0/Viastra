@@ -44,7 +44,7 @@ export function itemTitle(item: Target) {
 }
 
 export function itemHref(item: Target) {
-	const { type, id } = item;
+	const { id } = item;
 	switch (item.type) {
 		case 'goal':
 			return resolve('/(app)/goals/[id]', { id });
@@ -57,8 +57,12 @@ export function itemHref(item: Target) {
 		case 'daily_log':
 			return resolve('/(app)/log/[date]', { date: item.date });
 		case 'review':
-			return resolve('/(app)/timeline/[type]/[id]', { type: item.kind, id: item.date });
-		default:
-			return resolve('/(app)/timeline/[type]/[id]', { type, id });
+			return resolve('/(app)/reviews/[kind]/[date]', { kind: item.kind, date: item.date });
+		case 'achievement':
+			return resolve('/(app)/achievements/[id]', { id });
+		case 'wishlist_item':
+			return resolve('/(app)/vision/wishlist/[id]', { id });
+		case 'vision_item':
+			return resolve('/(app)/vision/board/[id]', { id });
 	}
 }

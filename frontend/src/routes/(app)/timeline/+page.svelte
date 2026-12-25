@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CapCard from '#lib/components/timeline/CapCard.svelte';
+	import SectionTabs from '#lib/components/shell/SectionTabs.svelte';
 	import TimelineList from '#lib/components/timeline/TimelineList.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
@@ -57,18 +58,21 @@
 <div class="periods">
 	<PageHeader title={m.nav_timeline()}>
 		{#snippet tabs()}
-			<Tabs
-				items={[
-					{ value: 'week', label: m.timeline_week() },
-					{ value: 'month', label: m.timeline_month() },
-					{ value: 'all', label: m.timeline_all() },
-					{ value: 'custom', label: m.timeline_custom() }
-				]}
-				value={period}
-				label={m.timeline_period()}
-				size="small"
-				onchange={choose}
-			/>
+			<div class="flex flex-col items-start gap-3">
+				<SectionTabs section="timeline" value="activity" />
+				<Tabs
+					items={[
+						{ value: 'week', label: m.timeline_week() },
+						{ value: 'month', label: m.timeline_month() },
+						{ value: 'all', label: m.timeline_all() },
+						{ value: 'custom', label: m.timeline_custom() }
+					]}
+					value={period}
+					label={m.timeline_period()}
+					size="small"
+					onchange={choose}
+				/>
+			</div>
 		{/snippet}
 	</PageHeader>
 </div>
@@ -120,7 +124,7 @@
 <style>
 	/* Four periods do not fit side by side on a phone, and a scrolling strip hides the last. */
 	@media (width < 26rem) {
-		.periods :global(.tabs) {
+		.periods :global(.tabs.small) {
 			display: grid;
 			grid-template-columns: 1fr 1fr;
 			width: 100%;
