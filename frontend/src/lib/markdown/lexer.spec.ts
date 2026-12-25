@@ -68,3 +68,10 @@ it('shows a text with thousands of brackets as written instead of reading it', (
 	const source = '# Title\n' + '!['.repeat(3_001);
 	expect(lex(source)).toEqual([{ type: 'code', raw: source, text: source }]);
 });
+
+// People writing on a phone expect the line to end where they pressed Enter.
+it('keeps single line breaks', () => {
+	expect(lex('satu\ndua')[0]).toMatchObject({
+		tokens: [{ type: 'text' }, { type: 'br' }, { type: 'text' }]
+	});
+});

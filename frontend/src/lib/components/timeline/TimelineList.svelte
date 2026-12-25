@@ -6,10 +6,15 @@
 	import type { Loaded } from '#lib/data/resource.svelte.js';
 	import { formatDay } from '#lib/dates.js';
 	import { moods } from '#lib/moods.js';
-	import { focusAfterRetry } from '#lib/notes/focus.svelte.js';
 	import { usePages } from '#lib/notes/pagination.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { clock, groupEvents } from '#lib/timeline/events.js';
+	import { groupEvents, withTimes } from '#lib/timeline/events.js';
+	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
+	import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
+	import GiftIcon from 'phosphor-svelte/lib/GiftIcon';
+	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
+	import TargetIcon from 'phosphor-svelte/lib/TargetIcon';
+	import TrophyIcon from 'phosphor-svelte/lib/TrophyIcon';
 
 	let {
 		from,
@@ -22,17 +27,18 @@
 			listTimeline({ from: from || undefined, to: to || undefined, cursor }, { signal }),
 		(p) => p.items
 	);
-	const labels = {
-		'task.completed': m.timeline_task,
-		'note.created': m.timeline_note,
-		'mood.recorded': m.timeline_mood,
-		'goal.completed': m.timeline_goal,
-		'milestone.completed': m.timeline_milestone,
-		'achievement.created': m.timeline_achievement,
-		'wishlist.fulfilled': m.timeline_wish
+	// The mood has no icon: its bar says how the day was.
+	const kinds = {
+		'task.completed': { label: m.timeline_task, icon: CheckIcon },
+		'note.created': { label: m.timeline_note, icon: NotePencilIcon },
+		'mood.recorded': { label: m.timeline_mood, icon: undefined },
+		'goal.completed': { label: m.timeline_goal, icon: TargetIcon },
+		'milestone.completed': { label: m.timeline_milestone, icon: FlagIcon },
+		'achievement.created': { label: m.timeline_achievement, icon: TrophyIcon },
+		'wishlist.fulfilled': { label: m.timeline_wish, icon: GiftIcon }
 	};
 
-	function href({ entityType: type, entityId: id, entityDate, day }: TimelineItem) {
+	function href({ entityType: type, entityId: id, entityDate, goalId, day }: TimelineItem) {
 		switch (type) {
 			case 'note':
 				return resolve('/(app)/notes/[id]', { id });
@@ -43,14 +49,14 @@
 			case 'daily_log':
 				return resolve('/(app)/log/[date]', { date: entityDate ?? day });
 			case 'milestone':
-				return resolve('/(app)/timeline/[type]/[id]', { type, id: day + '_' + id });
+				return goalId ? resolve('/(app)/goals/[id]', { id: goalId }) : resolve('/(app)/goals');
 			default:
 				return resolve('/(app)/timeline/[type]/[id]', { type, id });
 		}
 	}
 </script>
 
-<div class="min-h-64 min-w-0" tabindex="-1" {@attach focusAfterRetry(resource)}>
+<div class="min-h-64 min-w-0">
 	<Loadable {resource}>
 		{#snippet children({ items, hasMore }: Loaded<typeof resource>)}
 			{#each groupEvents(items) as { day, events } (day)}
@@ -59,19 +65,23 @@
 						<time datetime={day}>{formatDay(day)}</time>
 					</h2>
 					<ol>
-						{#each events as item (item.id)}
+						{#each withTimes(events, timeZone) as { item, time, repeated } (item.id)}
+							{@const Icon = kinds[item.type].icon}
 							<li>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 								<a class="event" href={href(item)} id={'entry-' + item.id}>
-									<time class="text-sm text-ink-soft tabular-nums" datetime={item.occurredAt}>
-										{clock(item.occurredAt, timeZone)}
+									<time
+										class={['text-sm text-ink-soft tabular-nums', { 'sr-only': repeated }]}
+										datetime={item.occurredAt}
+									>
+										{time}
 									</time>
 									<span class="marker" aria-hidden="true">
 										{#if item.mood}<span class="bar" style:height={6 + item.mood * 4 + 'px'}></span>
-										{:else}<span class="dot"></span>{/if}
+										{:else if Icon}<span class="icon"><Icon weight="bold" /></span>{/if}
 									</span>
 									<span class="min-w-0 wrap-anywhere">
-										<span class="block text-sm text-ink-soft">{labels[item.type]()}</span>
+										<span class="block text-sm text-ink-soft">{kinds[item.type].label()}</span>
 										<span class="font-semibold">
 											{item.mood ? moods[item.mood - 1].label() : item.title}
 										</span>
@@ -108,12 +118,13 @@
 <style>
 	.event {
 		display: grid;
-		grid-template-columns: 3rem 1rem minmax(0, 1fr);
+		grid-template-columns: 3rem 1.75rem minmax(0, 1fr);
 		gap: 0.7rem;
 		align-items: center;
 		padding-block: 0.65rem;
 	}
 	.marker {
+		grid-column: 2;
 		position: relative;
 		display: grid;
 		place-items: center;
@@ -132,16 +143,23 @@
 	li:last-child .marker::before {
 		bottom: 50%;
 	}
-	.dot,
+	.icon,
 	.bar {
 		position: relative;
-		width: 0.6rem;
-		height: 0.6rem;
-		border-radius: 4px;
 		background: var(--color-ink);
+	}
+	.icon {
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		background: var(--color-sheet);
+		box-shadow: inset 0 0 0 1px var(--color-hairline);
 	}
 	.bar {
 		width: 0.8rem;
+		border-radius: 4px;
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.event:hover .font-semibold {

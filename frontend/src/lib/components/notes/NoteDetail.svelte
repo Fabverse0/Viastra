@@ -3,7 +3,6 @@
 	import { getLinks } from '#lib/api/links.js';
 	import Loadable from '#lib/components/Loadable.svelte';
 	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
-	import { focusAfterRetry } from '#lib/notes/focus.svelte.js';
 	import NoteEditor from './NoteEditor.svelte';
 	import NoteLinks from './NoteLinks.svelte';
 	let { id }: { id: string } = $props();
@@ -15,17 +14,19 @@
 	}
 </script>
 
-<div tabindex="-1" {@attach focusAfterRetry(detail)}>
-	<Loadable resource={detail}>
-		{#snippet children(note: Note)}
-			<NoteEditor {note} {accept} targets={links.data?.links.items} />
-			<div tabindex="-1" {@attach focusAfterRetry(links)}>
+<Loadable resource={detail}>
+	{#snippet children(note: Note)}
+		<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 xl:grid-cols-12">
+			<div class="min-w-0 xl:col-span-8">
+				<NoteEditor {note} {accept} targets={links.data?.links.items} />
+			</div>
+			<div class="min-w-0 xl:col-span-4">
 				<Loadable resource={links}>
 					{#snippet children(data: Loaded<typeof links>)}
 						<NoteLinks {data} />
 					{/snippet}
 				</Loadable>
 			</div>
-		{/snippet}
-	</Loadable>
-</div>
+		</div>
+	{/snippet}
+</Loadable>

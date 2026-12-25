@@ -4,7 +4,7 @@
 	import Loadable from '#lib/components/Loadable.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import type { Loaded } from '#lib/data/resource.svelte.js';
-	import { focusAfterRetry } from '#lib/notes/focus.svelte.js';
+	import { plainText } from '#lib/markdown/plain.js';
 	import { usePages } from '#lib/notes/pagination.js';
 	import { typingPause } from '#lib/notes/pause.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -37,11 +37,11 @@
 	);
 </script>
 
-<div class="min-h-64" tabindex="-1" {@attach focusAfterRetry(resource)}>
+<div class="min-h-64">
 	<Loadable {resource}>
 		{#snippet children({ items, hasMore }: Loaded<typeof resource>)}
 			{#if items.length}
-				<ul class="grid gap-3.5 md:grid-cols-2">
+				<ul class="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
 					{#each items as item (item.id)}
 						<li class="min-w-0">
 							<a
@@ -50,7 +50,8 @@
 								href={resolve('/(app)/notes/[id]', { id: item.id })}
 							>
 								<h2 class="text-heading">{item.title}</h2>
-								{#if item.excerpt}<p class="mb-2 text-ink-soft">{item.excerpt}</p>{/if}
+								{const excerpt = $derived(plainText(item.excerpt))}
+								{#if excerpt}<p class="mb-2 text-ink-soft">{excerpt}</p>{/if}
 								<time class="mt-auto text-sm text-ink-soft tabular-nums" datetime={item.updatedAt}>
 									{m.note_updated({ date: dates.format(new Date(item.updatedAt)) })}
 								</time>
