@@ -12,14 +12,18 @@
 
 	let { params }: PageProps = $props();
 
-	const detail = useResource(async (signal) => {
-		const [task, { areas }, { date }] = await Promise.all([
-			getTask(params.id, { signal }),
-			listAreas({}, { signal }),
-			getTodayLog({ signal })
-		]);
-		return { task, areas, today: date };
-	});
+	const detail = useResource(
+		async (signal) => {
+			const [task, { areas }, archived, { date }] = await Promise.all([
+				getTask(params.id, { signal }),
+				listAreas({}, { signal }),
+				listAreas({ archived: true }, { signal }),
+				getTodayLog({ signal })
+			]);
+			return { task, areas, archivedAreas: archived.areas, today: date };
+		},
+		() => params.id
+	);
 </script>
 
 <div class="max-w-2xl">
@@ -31,9 +35,9 @@
 	</a>
 	<PageTitle title={detail.data?.task.title ?? m.task_detail_title()} />
 	<Loadable resource={detail}>
-		{#snippet children({ task, areas, today }: Loaded<typeof detail>)}
+		{#snippet children({ task, areas, archivedAreas, today }: Loaded<typeof detail>)}
 			{#key task.id}
-				<TaskEditor {task} {areas} {today} />
+				<TaskEditor {task} {areas} {archivedAreas} {today} />
 			{/key}
 		{/snippet}
 	</Loadable>

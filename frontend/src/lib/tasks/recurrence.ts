@@ -1,3 +1,5 @@
+import { LAST_DAY, addDays, weekdayOf } from '#lib/dates.js';
+
 export const frequencies = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const;
 export const weekdays = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const;
 
@@ -50,4 +52,44 @@ export function parseRule(rule: string): Repeat | null {
 		}
 	}
 	return repeat;
+}
+
+/**
+ * The first date from `from` on that belongs to the rule, counted from the start as the backend
+ * does. Ignores the last day. Returns undefined when that date is too far away to be stored.
+ */
+export function nextDate(repeat: Repeat, start: string, from: string): string | undefined {
+	for (let date = from > start ? from : start; date <= LAST_DAY; date = addDays(date, 1)) {
+		if (fits(repeat, start, date)) return date;
+	}
+	return undefined;
+}
+
+function fits({ frequency, interval, weekdays: chosen }: Repeat, start: string, date: string) {
+	const [first, day] = [read(start), read(date)];
+	switch (frequency) {
+		case 'DAILY':
+			return (day.number - first.number) % interval === 0;
+		case 'WEEKLY': {
+			const weeks = Math.floor((day.number - first.number + first.weekday) / 7);
+			const wanted = chosen.length > 0 ? chosen : [weekdays[first.weekday]];
+			return weeks % interval === 0 && wanted.includes(weekdays[day.weekday]);
+		}
+		case 'MONTHLY': {
+			const months = (day.year - first.year) * 12 + day.month - first.month;
+			return months % interval === 0 && day.day === first.day;
+		}
+		case 'YEARLY':
+			return (
+				(day.year - first.year) % interval === 0 &&
+				day.month === first.month &&
+				day.day === first.day
+			);
+	}
+}
+
+function read(text: string) {
+	const [year, month, day] = text.split('-').map(Number);
+	const number = Date.UTC(year, month - 1, day) / 86_400_000;
+	return { year, month, day, number, weekday: weekdayOf(text) };
 }
