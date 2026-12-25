@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -55,29 +54,10 @@ func ruleDates(stored pgtype.Text, storedStart pgtype.Date, from, to time.Time) 
 	if !stored.Valid {
 		return nil, nil
 	}
-	rule, err := recurrence.Parse(stored.String)
-	if err != nil {
-		return nil, fmt.Errorf("parse stored recurrence: %w", err)
-	}
-	start, err := recurrence.NewDate(storedStart.Time.Date())
-	if !storedStart.Valid || storedStart.InfinityModifier != pgtype.Finite || err != nil {
+	if !storedStart.Valid || storedStart.InfinityModifier != pgtype.Finite {
 		return nil, errors.New("invalid stored recurrence start")
 	}
-	first, err := recurrence.NewDate(from.Date())
-	if err != nil {
-		return nil, err
-	}
-	last, err := recurrence.NewDate(to.Date())
-	if err != nil {
-		return nil, err
-	}
-	found, err := rule.Between(start, first, last)
-	dates := make([]time.Time, 0, len(found))
-	for _, date := range found {
-		year, month, day := date.Parts()
-		dates = append(dates, time.Date(year, month, day, 0, 0, 0, 0, time.UTC))
-	}
-	return dates, err
+	return recurrence.Dates(stored.String, storedStart.Time, from, to)
 }
 
 // An occurrence is known by the date its rule gave it, which never changes. It can be
