@@ -42,3 +42,10 @@ RETURNING *;
 UPDATE milestones
 SET position = array_position(sqlc.arg(ids)::uuid[], id), updated_at = statement_timestamp()
 WHERE user_id = sqlc.arg(user_id) AND goal_id = sqlc.arg(goal_id) AND archived_at IS NULL;
+
+-- name: ListAreaMilestoneIDs :many
+-- Archived milestones and goals count too: their tasks still belong to the area.
+SELECT m.id
+FROM milestones m
+JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
+WHERE m.user_id = sqlc.arg(user_id) AND g.area_id = sqlc.arg(area_id);

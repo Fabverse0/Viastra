@@ -29,6 +29,11 @@ export type Goal = Omit<Required<GoalFields>, 'targetValue'> & {
 	progress: number | null;
 	targetValue: number | null;
 	currentValue: number | null;
+	/**
+	 * The last time a milestone or one of its tasks was done, or an entry added. A change of the
+	 * manual percentage does not count. Null when nothing did.
+	 */
+	lastProgressAt: string | null;
 	completedAt: string | null;
 	archivedAt: string | null;
 };
@@ -63,6 +68,8 @@ export type Milestone = Required<CreateMilestoneInput> & {
 	id: string;
 	goalId: string;
 	position: number;
+	/** 0 to 100, the share this milestone adds to an automatic goal. */
+	progress: number;
 	completedAt: string | null;
 	archivedAt: string | null;
 };

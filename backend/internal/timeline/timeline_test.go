@@ -60,7 +60,8 @@ func newApp(t *testing.T) *app {
 	taskService := tasks.NewService(db, areaService, time.Now)
 	noteService := notes.NewService(db)
 	areas.NewHandler(areaService, logger).Register(router, requireUser)
-	goals.NewHandler(goals.NewService(db, areaService, tasks.CountMilestoneTasks, achievements.Sync), logger).Register(router, requireUser)
+	goalService := goals.NewService(db, areaService, tasks.CountMilestoneTasks, achievements.Sync)
+	goals.NewHandler(goalService, logger).Register(router, requireUser)
 	achievementService := achievements.NewService(db, areaService, time.Now)
 	achievements.NewHandler(achievementService, logger).Register(router, requireUser)
 	tasks.NewHandler(taskService, logger).Register(router, requireUser)
@@ -78,7 +79,7 @@ func newApp(t *testing.T) *app {
 			errors.Is(err, achievements.ErrInvalidInput) || errors.Is(err, manifesting.ErrInvalidInput)
 	})
 	inbox.NewHandler(inboxService, logger).Register(router, requireUser)
-	timeline.NewHandler(timeline.NewService(db), logger).Register(router, requireUser, func(ctx context.Context) (pgtype.UUID, string) {
+	timeline.NewHandler(timeline.NewService(db, goalService.MilestoneGoals), logger).Register(router, requireUser, func(ctx context.Context) (pgtype.UUID, string) {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
 	})
@@ -162,6 +163,7 @@ type item struct {
 	EntityDate *string
 	Title      string
 	Mood       *int
+	GoalID     *string
 }
 
 type page struct {

@@ -42,3 +42,9 @@ func References(ctx context.Context, db goalsdb.DBTX, userID pgtype.UUID, ids []
 	}
 	return references, nil
 }
+
+// AreaMilestoneIDs returns the milestones of every goal in an area, archived ones
+// included.
+func AreaMilestoneIDs(ctx context.Context, db goalsdb.DBTX, userID, areaID pgtype.UUID) ([]pgtype.UUID, error) {
+	return goalsdb.New(db).ListAreaMilestoneIDs(ctx, goalsdb.ListAreaMilestoneIDsParams{UserID: userID, AreaID: areaID})
+}

@@ -74,6 +74,43 @@ func (q *Queries) GetEntry(ctx context.Context, arg GetEntryParams) (GoalProgres
 	return i, err
 }
 
+const lastEntryTimes = `-- name: LastEntryTimes :many
+SELECT goal_id, max(created_at)::timestamptz AS last_added_at
+FROM goal_progress_entries
+WHERE user_id = $1 AND goal_id = ANY($2::uuid[]) AND archived_at IS NULL
+GROUP BY goal_id
+`
+
+type LastEntryTimesParams struct {
+	UserID  pgtype.UUID
+	GoalIds []pgtype.UUID
+}
+
+type LastEntryTimesRow struct {
+	GoalID      pgtype.UUID
+	LastAddedAt pgtype.Timestamptz
+}
+
+func (q *Queries) LastEntryTimes(ctx context.Context, arg LastEntryTimesParams) ([]LastEntryTimesRow, error) {
+	rows, err := q.db.Query(ctx, lastEntryTimes, arg.UserID, arg.GoalIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastEntryTimesRow
+	for rows.Next() {
+		var i LastEntryTimesRow
+		if err := rows.Scan(&i.GoalID, &i.LastAddedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntries = `-- name: ListEntries :many
 SELECT id, user_id, goal_id, value, note, entry_date, created_at, updated_at, archived_at FROM goal_progress_entries
 WHERE user_id = $1 AND goal_id = $2

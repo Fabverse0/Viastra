@@ -4,7 +4,9 @@ SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
 FROM tasks
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
-  AND (sqlc.narg(area_id)::uuid IS NULL OR area_id = sqlc.narg(area_id))
+  -- A milestone task has no area of its own: its goal's area decides.
+  AND (sqlc.narg(area_id)::uuid IS NULL OR area_id = sqlc.narg(area_id)
+       OR milestone_id = ANY(sqlc.arg(area_milestone_ids)::uuid[]))
   AND (sqlc.narg(milestone_id)::uuid IS NULL OR milestone_id = sqlc.narg(milestone_id))
   AND (sqlc.narg(completed)::boolean IS NULL OR (completed_at IS NOT NULL) = sqlc.narg(completed))
   AND (updated_at, id) < (sqlc.arg(after_updated_at)::timestamptz, sqlc.arg(after_id)::uuid)
@@ -56,14 +58,19 @@ WHERE t.user_id = sqlc.arg(user_id)
 ORDER BY t.due_date, t.created_at, t.id;
 
 -- name: CountMilestoneTasks :many
-SELECT milestone_id,
-       count(*) FILTER (WHERE completed_at IS NOT NULL) AS done,
-       count(*) AS total
-FROM tasks
-WHERE user_id = sqlc.arg(user_id)
-  AND milestone_id = ANY(sqlc.arg(milestone_ids)::uuid[])
-  AND archived_at IS NULL AND recurrence_rule IS NULL
-GROUP BY milestone_id;
+-- done and total count one-off tasks. last_done_at also sees done occurrences.
+SELECT t.milestone_id,
+       count(*) FILTER (WHERE t.recurrence_rule IS NULL AND t.completed_at IS NOT NULL) AS done,
+       count(*) FILTER (WHERE t.recurrence_rule IS NULL) AS total,
+       max(GREATEST(t.completed_at, (
+           SELECT max(o.completed_at) FROM task_occurrences o
+           WHERE o.user_id = t.user_id AND o.task_id = t.id AND o.status = 'done'
+       )))::timestamptz AS last_done_at
+FROM tasks t
+WHERE t.user_id = sqlc.arg(user_id)
+  AND t.milestone_id = ANY(sqlc.arg(milestone_ids)::uuid[])
+  AND t.archived_at IS NULL
+GROUP BY t.milestone_id;
 
 -- name: ListConsistencyTasks :many
 -- A task whose rule was removed still counts through its done occurrences.

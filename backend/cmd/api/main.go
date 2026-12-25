@@ -128,7 +128,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	inbox.NewHandler(inboxService, logger).Register(router, authHandler.RequireUser)
 	dailyLogService := dailylog.NewService(pool, time.Now)
 	dailylog.NewHandler(dailyLogService, logger).Register(router, authHandler.RequireUser)
-	timelineService := timeline.NewService(pool)
+	timelineService := timeline.NewService(pool, goalService.MilestoneGoals)
 	timeline.NewHandler(timelineService, logger).Register(router, authHandler.RequireUser, func(ctx context.Context) (pgtype.UUID, string) {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone

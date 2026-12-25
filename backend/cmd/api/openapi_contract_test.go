@@ -494,6 +494,8 @@ func docsTasks(t *testing.T, p docsPerson, days docsDays, area, oldArea, goal st
 	p.refused(t, 422, "invalid_focus", "PUT", focus, `{"taskIds":["x"]}`)
 	p.refused(t, 422, "invalid_focus_task", "PUT", focus, `{"taskIds":["`+finished+`"]}`)
 	p.refused(t, 422, "invalid_focus_date", "PUT", "/api/focus/"+days.at(5), `{"taskIds":[]}`)
+	p.ok(t, "GET", "/api/focus?from="+days.at(-7)+"&to="+days.at(1), "")
+	p.refused(t, 422, "invalid_range", "GET", "/api/focus", "")
 	p.ok(t, "GET", "/api/tasks/day/"+days.at(0), "")
 
 	p.ok(t, "GET", tasks+"/"+task, "")
