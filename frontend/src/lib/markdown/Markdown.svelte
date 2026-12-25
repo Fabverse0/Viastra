@@ -83,6 +83,8 @@
 			{@render render(node.tokens, depth + 1, insideLink)}
 		{:else if node.type === 'escape' || node.type === 'text'}
 			{node.text}
+		{:else if node.type === 'html' && node.block}
+			<p class="as-written">{node.raw.trimEnd()}</p>
 		{:else if node.type !== 'space' && node.type !== 'def'}
 			{node.raw}
 		{/if}
@@ -113,6 +115,9 @@
 	}
 	.markdown :global(h4) {
 		font-size: 1.2rem;
+	}
+	.as-written {
+		white-space: pre-wrap;
 	}
 	.markdown :global(a) {
 		text-decoration: underline;

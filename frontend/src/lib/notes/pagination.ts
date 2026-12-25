@@ -17,12 +17,14 @@ export function usePages<P extends { nextCursor: string | null }, T extends { id
 	async function more(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		if (resource.loading || !resource.data) return;
 		const button = event.currentTarget;
+		// focusAfterRetry may move there first, when this load also removes an error and the button.
+		const box = button.closest('[tabindex]');
 		const last = resource.data.items.at(-1)?.id;
 		// Counted from what is shown, so that pressing again after a failure asks for one page.
 		wanted = resource.data.pages + 1;
 		await resource.reload();
 		await tick();
-		if (document.activeElement !== button && document.activeElement !== document.body) return;
+		if (![button, box, document.body].includes(document.activeElement as HTMLElement)) return;
 		const { items } = resource.data;
 		const at = items.findIndex((item) => item.id === last);
 		const first = at < 0 ? undefined : items[at + 1];
