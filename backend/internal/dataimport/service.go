@@ -15,6 +15,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/calendar"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
@@ -43,6 +44,7 @@ func Targets() []Target {
 		achievements.Import,
 		manifesting.Import,
 		tasks.Import,
+		calendar.Import,
 		notes.Import,
 		inbox.Import,
 		dailylog.Import,
