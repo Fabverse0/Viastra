@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ImageBrokenIcon from 'phosphor-svelte/lib/ImageBrokenIcon';
+	import { rememberFocus } from '#lib/data/focus.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -8,12 +9,21 @@
 	}: {
 		/** On another server, which only learns that someone loads it. */
 		src: string;
-		/** Shows all of the picture instead of filling the space with it. */
+		/** Shows all of the picture, and a button when it fails. On the board the tile is a link. */
 		whole?: boolean;
 	} = $props();
 
 	let failed = $state<string>();
+
+	async function retry() {
+		// This button disappears.
+		const restoreFocus = rememberFocus();
+		failed = undefined;
+		await restoreFocus();
+	}
 </script>
+
+<svelte:window ononline={() => (failed = undefined)} />
 
 <!-- The title always stands beside it, so the picture itself has nothing to add for a screen reader. -->
 <span class="block size-full overflow-hidden bg-wash">
@@ -23,6 +33,9 @@
 		>
 			<ImageBrokenIcon weight="bold" size="1.5rem" aria-hidden="true" />
 			{m.vision_picture_failed()}
+			{#if whole}
+				<button type="button" class="button mt-1" onclick={retry}>{m.try_again()}</button>
+			{/if}
 		</span>
 	{:else}
 		<img

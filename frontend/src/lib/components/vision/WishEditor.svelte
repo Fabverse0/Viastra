@@ -5,13 +5,14 @@
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import { useDraft } from '#lib/data/draft.svelte.js';
+	import { rememberFocus } from '#lib/data/focus.js';
 	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
 	import { goalName } from '#lib/vision/describe.js';
 	import { wishChanges, wishForm, type WishForm } from '#lib/vision/form.js';
-	import { archiveWish } from '#lib/vision/fulfil.js';
+	import { archiveWish } from '#lib/vision/change.js';
 	import { rewardChoices } from '#lib/vision/wish.js';
 	import VisionError from './VisionError.svelte';
 	import WishFields from './WishFields.svelte';
@@ -38,6 +39,7 @@
 	};
 
 	const action = new Action();
+	let editButton = $state<HTMLButtonElement>();
 	// Outside the dialog, so that closing it does not lose what was typed.
 	const draft = useDraft(() => wish, wishForm, wishChanges);
 	guardUnsaved(() => draft.changed);
@@ -62,24 +64,34 @@
 			{ fresh: () => getWish(id) }
 		);
 		if (!saved) return;
+		// The button that opened this may be gone, now that the wish has details.
+		const restoreFocus = rememberFocus(() => editButton);
 		open = false;
+		await restoreFocus();
 		toast.show({ text: m.saved() });
 	}
 
 	async function archive() {
 		if (draft.changed && !confirm(m.goal_archive_unsaved())) return;
-		if (await archiveWish(action, wish, accept)) open = false;
+		if (!(await archiveWish(action, wish, accept))) return;
+		draft.discard();
+		open = false;
 	}
 </script>
 
-<button type="button" class="button" onclick={() => (open = true)}>
+<button bind:this={editButton} type="button" class="button" onclick={() => (open = true)}>
 	<PencilSimpleIcon weight="bold" size="1.25rem" aria-hidden="true" />
 	{m.wish_edit()}
 </button>
 <Dialog bind:open title={m.wish_edit()}>
 	<form onsubmit={save}>
 		<fieldset disabled={action.pending} class="min-w-0">
-			<WishFields bind:form={draft.form} {goals} linked={draft.stored.rewardGoal} />
+			<!-- A wish that came true cannot wait for another goal. -->
+			<WishFields
+				bind:form={draft.form}
+				goals={wish.fulfilledAt === null ? goals : []}
+				linked={draft.stored.rewardGoal}
+			/>
 		</fieldset>
 		<DraftNotice {draft} {labels} {describe} />
 		<div class="mt-5 flex flex-wrap gap-2">

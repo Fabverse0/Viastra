@@ -16,7 +16,7 @@
 	let { data }: PageProps = $props();
 
 	const views = {
-		wishlist: { label: m.inbox_wish, add: m.wish_add },
+		wishlist: { label: m.nav_wishlist, add: m.wish_add },
 		board: { label: m.nav_vision_board, add: m.vision_add },
 		affirmations: { label: m.nav_affirmations, add: m.affirmation_add }
 	};

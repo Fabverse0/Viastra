@@ -20,6 +20,7 @@
 	} = $props();
 
 	const id = $props.id();
+	const choices = $derived(rewardChoices(goals, linked));
 	const price = $derived(parsePrice(form.price));
 	const readAs = $derived(price ? formatNumber(price) : '');
 </script>
@@ -64,21 +65,23 @@
 			{@attach validity(webAddress(form.url) === undefined ? m.vision_error_address() : '')}
 		/>
 	</div>
-	<div>
-		<label for="{id}-reward" class="mb-1.5 block text-sm font-semibold">{m.wish_reward()}</label>
-		<select
-			id="{id}-reward"
-			class="field"
-			bind:value={form.rewardGoalId}
-			aria-describedby="{id}-reward-hint"
-		>
-			<option value="">{m.wish_reward_none()}</option>
-			{#each rewardChoices(goals, linked) as goal (goal.id)}
-				<option value={goal.id}>{goalName(goal)}</option>
-			{/each}
-		</select>
-		<p id="{id}-reward-hint" class="mt-1 text-caption text-ink-soft">{m.wish_reward_hint()}</p>
-	</div>
+	{#if choices.length > 0}
+		<div>
+			<label for="{id}-reward" class="mb-1.5 block text-sm font-semibold">{m.wish_reward()}</label>
+			<select
+				id="{id}-reward"
+				class="field"
+				bind:value={form.rewardGoalId}
+				aria-describedby="{id}-reward-hint"
+			>
+				<option value="">{m.wish_reward_none()}</option>
+				{#each choices as goal (goal.id)}
+					<option value={goal.id}>{goalName(goal)}</option>
+				{/each}
+			</select>
+			<p id="{id}-reward-hint" class="mt-1 text-caption text-ink-soft">{m.wish_reward_hint()}</p>
+		</div>
+	{/if}
 	<div>
 		<label for="{id}-description" class="mb-1.5 block text-sm font-semibold">
 			{m.vision_description()}
