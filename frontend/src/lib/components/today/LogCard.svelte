@@ -24,10 +24,10 @@
 
 	function save(mood: Mood | null) {
 		const day = shown;
-		void action.run(async () => {
-			const saved = await patchDailyLog(day, { mood });
-			logs.data = [...(logs.data ?? []).filter((one) => one.date !== day), saved];
-		});
+		void action.run(
+			() => patchDailyLog(day, { mood }),
+			(saved) => (logs.data = [...(logs.data ?? []).filter((one) => one.date !== day), saved])
+		);
 	}
 </script>
 

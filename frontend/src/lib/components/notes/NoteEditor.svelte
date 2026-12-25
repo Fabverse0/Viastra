@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { createNote, patchNote, type Note } from '#lib/api/notes.js';
+	import { createNote, getNote, patchNote, type Note } from '#lib/api/notes.js';
 	import type { LinkedItem } from '#lib/api/links.js';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
@@ -12,7 +12,6 @@
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import Markdown from '#lib/markdown/Markdown.svelte';
 	import { changes, insertLink, type Fields } from '#lib/notes/form.js';
-	import { trackTyping } from '#lib/notes/typed.svelte.js';
 	import type { Found } from '#lib/notes/targets.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import LinkResults from './LinkResults.svelte';
@@ -22,7 +21,7 @@
 		accept,
 		targets = []
 	}: { note?: Note; accept?: (note: Note) => void; targets?: LinkedItem[] } = $props();
-	const blank: Fields = { title: '', body: '' };
+	const blank: Fields & { updatedAt?: string } = { title: '', body: '' };
 	const draft = useDraft(
 		() => note ?? blank,
 		({ title, body }) => ({ title, body }),
@@ -40,8 +39,7 @@
 	const tooLong = $derived(new TextEncoder().encode(draft.form.body).length > 200 * 1024);
 	const blocked = $derived(action.pending || tooLong || !draft.changed || !draft.form.title.trim());
 	guardUnsaved(() => draft.changed);
-	const typing = trackTyping(draft);
-	const overwrites = $derived(!action.pending && !!note && typing.overwrites(note));
+	const overwrites = $derived(!action.pending && !!note && draft.conflicts.length > 0);
 
 	function bodyField() {
 		return document.getElementById('note-body') as HTMLTextAreaElement | null;
@@ -57,7 +55,7 @@
 			item
 		);
 		inserted = [...inserted, item];
-		typing.type('body', body);
+		draft.form.body = body;
 		picking = false;
 		query = '';
 		await tick();
@@ -72,15 +70,22 @@
 		const form = event.currentTarget as HTMLFormElement;
 		const current = note;
 		let created: Note | undefined;
-		saved = await draft.save(action, async (patch) => {
-			if (current) {
-				const result = await patchNote(current.id, patch);
-				accept?.(result);
-				return result;
-			}
-			created = await createNote({ ...draft.form });
-			return created;
-		});
+		saved = await draft.save(
+			action,
+			async (patch) => {
+				if (current) {
+					const result = await patchNote(current.id, {
+						...patch,
+						expectedUpdatedAt: draft.stored.updatedAt
+					});
+					accept?.(result);
+					return result;
+				}
+				created = await createNote({ ...draft.form });
+				return created;
+			},
+			current && { fresh: () => getNote(current.id) }
+		);
 		if (saved && created && form.isConnected) {
 			await goto(resolve('/(app)/notes/[id]', { id: created.id }), { replace: true });
 		}
@@ -91,7 +96,10 @@
 		const id = note.id;
 		saved = false;
 		await action.run(async () => {
-			const result = await patchNote(id, { archived: !archived });
+			const result = await patchNote(id, {
+				archived: !archived,
+				expectedUpdatedAt: draft.stored.updatedAt
+			});
 			accept?.(result);
 		});
 	}
@@ -117,7 +125,7 @@
 					placeholder={m.note_title()}
 					readonly={action.pending}
 					bind:value={
-						() => draft.form.title, (value) => typing.type('title', value.replace(/[\r\n]+/g, ' '))
+						() => draft.form.title, (value) => (draft.form.title = value.replace(/[\r\n]+/g, ' '))
 					}
 					onkeydown={(event) => {
 						if (event.key !== 'Enter') return;
@@ -202,7 +210,7 @@
 						class="field mt-1 min-h-64 resize-y leading-relaxed"
 						rows="12"
 						readonly={action.pending}
-						bind:value={() => draft.form.body, (value) => typing.type('body', value)}></textarea>
+						bind:value={draft.form.body}></textarea>
 				</div>
 				{#if wide.current || preview}
 					<section class="min-w-0">
@@ -222,8 +230,8 @@
 			{#if overwrites && note}
 				<details class="mt-1">
 					<summary class="min-h-11 py-2">{m.note_other_version()}</summary>
-					<p class="font-semibold wrap-anywhere">{note.title}</p>
-					<p class="wrap-anywhere whitespace-pre-wrap">{note.body}</p>
+					<p class="font-semibold wrap-anywhere">{draft.other('title')}</p>
+					<p class="wrap-anywhere whitespace-pre-wrap">{draft.other('body')}</p>
 				</details>
 			{/if}
 			<div class="mt-4 flex flex-wrap items-center gap-3">

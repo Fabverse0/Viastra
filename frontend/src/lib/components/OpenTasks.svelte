@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { Area } from '#lib/api/areas.js';
 	import { getTodayLog } from '#lib/api/dailylog.js';
 	import { getTaskDay, listTasks, type Task } from '#lib/api/tasks.js';
@@ -6,8 +7,8 @@
 	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DayItem } from '#lib/tasks/day.js';
-	import { GoalLookup } from '#lib/tasks/goal-lookup.svelte.js';
-	import { groupByDate } from '#lib/tasks/groups.js';
+	import { goalLookupOf } from '#lib/tasks/goal-lookup.svelte.js';
+	import { groupByDate, withDay } from '#lib/tasks/groups.js';
 	import { Places, settling, withHeld } from '#lib/tasks/settling.svelte.js';
 	import Loadable from './Loadable.svelte';
 	import LoadMore from './LoadMore.svelte';
@@ -19,15 +20,17 @@
 	let {
 		areaId,
 		areas,
+		userId,
 		onnew
 	}: {
 		/** Empty for all of them. */
 		areaId: string;
 		areas: Area[];
+		userId: string;
 		onnew: () => void;
 	} = $props();
 
-	const lookup = new GoalLookup();
+	const lookup = goalLookupOf(untrack(() => userId));
 	const { slide } = settling;
 	const places = new Places();
 	let pages = $state(1);
@@ -45,17 +48,19 @@
 			getTodayLog({ signal }).then(({ date }) => getTaskDay(date, { signal })),
 			loading
 		]);
-		await lookup.load(open.items, signal);
+		void lookup.load(
+			withDay(open.items, day, () => true),
+			signal
+		);
 		return { ...open, day };
 	});
 
 	const areaOf = (task: Task) => areas.find(({ id }) => id === lookup.areaIdOf(task));
 
 	function columnsOf({ items, day }: Loaded<typeof tasks>) {
-		const held = withHeld(
-			items,
-			settling.items,
-			({ task }) => !areaId || lookup.areaIdOf(task) === areaId
+		const belongs = (task: Task) => !areaId || lookup.areaIdOf(task) === areaId;
+		const held = withHeld(withDay(items, day, belongs), settling.items, ({ task }) =>
+			belongs(task)
 		);
 		// An occurrence that was just ticked stays under today for a moment too.
 		const occurrences = day.occurrences.map((one) =>
@@ -69,6 +74,8 @@
 
 	function detailsOf(task: Task, focus: Task[]): string[] {
 		const goal = lookup.goalOf(task);
+		// Holds the place of the line until the name of the goal is there.
+		if (lookup.isLoading(task)) return ['\u00a0'];
 		return [
 			...(focus.some(({ id }) => id === task.id) ? [m.today_focus()] : []),
 			...(goal ? [m.task_of_goal({ title: goal.title })] : [])
@@ -93,7 +100,9 @@
 										{#each shown as item (item.task.id)}
 											{const area = $derived(areaOf(item.task))}
 											<li animate:slide class="task">
-												<div class="text-caption"><AreaLabel {area} /></div>
+												<div class="min-h-5 text-caption">
+													{#if !lookup.isLoading(item.task)}<AreaLabel {area} />{/if}
+												</div>
 												<TaskLine
 													{item}
 													color={area?.color}

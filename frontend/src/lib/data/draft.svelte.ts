@@ -1,4 +1,5 @@
 import { onDestroy, untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import type { Action } from './resource.svelte';
 import { session } from './session.svelte';
 
@@ -7,7 +8,7 @@ const KEEP_MS = 400;
 /** Values as text, to see whether two of them are the same. */
 const textOf = (value: unknown): string => JSON.stringify(value) ?? '';
 const textsOf = (form: unknown) =>
-	new Map(Object.entries(form as object).map(([field, value]) => [field, textOf(value)]));
+	new SvelteMap(Object.entries(form as object).map(([field, value]) => [field, textOf(value)]));
 
 /** What was typed, and the stored text that it was typed over. */
 export type Kept = { fields: Record<string, unknown>; over: Record<string, string> };
@@ -32,7 +33,7 @@ export class Draft<Stored, Form, Changes extends object> {
 	/** What changes are measured against, so that a field changed elsewhere is not set back. */
 	stored = $state.raw() as Stored;
 	/** The stored text of each field when typing in it began, and the newest for the others. */
-	#over = $state.raw(new Map<string, string>());
+	#over = $state.raw(new SvelteMap<string, string>());
 	readonly #read: (stored: Stored) => Form;
 	readonly changes: Changes;
 	readonly changed: boolean;
@@ -115,7 +116,7 @@ export class Draft<Stored, Form, Changes extends object> {
 	/** Gives up what was typed in a field for the version that is stored now. */
 	takeOther(field: keyof Form & string) {
 		this.form[field] = this.other(field);
-		this.#over = new Map(this.#over).set(field, textOf(this.form[field]));
+		this.#over = new SvelteMap(this.#over).set(field, textOf(this.form[field]));
 	}
 
 	/** Gives up everything that was typed. Returns a function that brings it back. */
@@ -159,7 +160,7 @@ export class Draft<Stored, Form, Changes extends object> {
 
 	#restore({ fields, over }: Kept): boolean {
 		const form = { ...(this.form as Record<string, unknown>) };
-		const next = new Map(this.#over);
+		const next = new SvelteMap(this.#over);
 		let restored = false;
 		for (const [field, value] of Object.entries(fields)) {
 			// An older version of the app may have written it.

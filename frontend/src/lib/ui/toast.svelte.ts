@@ -1,3 +1,4 @@
+import { session } from '#lib/data/session.svelte.js';
 import { errorText } from '#lib/errors.js';
 
 const VISIBLE_MS = 7000;
@@ -17,6 +18,7 @@ export class Toasts {
 	#paused = false;
 
 	show = (message: ToastMessage): void => {
+		if (session.accountChanged) return;
 		this.current = message;
 		this.#left = VISIBLE_MS;
 		if (this.#paused) clearTimeout(this.#timer);

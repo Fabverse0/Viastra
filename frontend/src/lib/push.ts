@@ -86,8 +86,10 @@ export async function disablePush(options?: ApiOptions): Promise<void> {
  * Leaves nothing of the user who just signed out: no subscription and no notification on the
  * screen. It never fails and never takes long, because signing out must not depend on it.
  */
-export async function clearPush(): Promise<void> {
+export async function clearPush(userId?: string): Promise<void> {
 	const clear = async () => {
+		const registered = recall();
+		if (registered && userId !== undefined && registered.userId !== userId) return;
 		localStorage.removeItem(STORAGE_KEY);
 		const registration = await navigator.serviceWorker.getRegistration();
 		await Promise.allSettled([

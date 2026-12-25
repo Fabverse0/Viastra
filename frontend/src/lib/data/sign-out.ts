@@ -1,8 +1,11 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { getPageOwner, setPageOwner } from '#lib/api/client.js';
 import { signOut } from '#lib/api/auth.js';
 import { m } from '#lib/paraglide/messages.js';
 import { clearPush } from '#lib/push.js';
+import { forgetDrafts } from './kept-drafts';
+import { noteSignedOut, session } from './session.svelte';
 import { clearPersonal } from './personal';
 import { leaveUnsaved } from './unsaved';
 
@@ -13,9 +16,18 @@ import { leaveUnsaved } from './unsaved';
  */
 export function leaveAccount(options: { everywhere?: boolean } = {}): Promise<boolean> {
 	return leaveUnsaved(m.shell_sign_out_confirm(), async () => {
-		await signOut(options);
+		const owner = getPageOwner();
+		try {
+			await signOut(options);
+		} catch (error) {
+			noteSignedOut(error);
+			throw error;
+		}
+		session.ended = true;
+		if (owner) forgetDrafts(owner);
 		clearPersonal();
-		await clearPush();
+		await clearPush(owner);
 		await goto(resolve('/login'), { invalidateAll: true });
+		setPageOwner(undefined);
 	});
 }

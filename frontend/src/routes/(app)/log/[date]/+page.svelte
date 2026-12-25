@@ -12,7 +12,7 @@
 
 {#if isDay(params.date)}
 	{#key params.date}
-		<DayLog date={params.date} timeZone={data.user.timeZone} />
+		<DayLog date={params.date} timeZone={data.user.timeZone} userId={data.user.id} />
 	{/key}
 {:else}
 	<PageHeader title={m.not_found_heading()} />

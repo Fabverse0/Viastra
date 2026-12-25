@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { getCurrentUser, signOut, type User } from '#lib/api/auth.js';
+	import { invalidateAll } from '$app/navigation';
+	import { getCurrentUser, type User } from '#lib/api/auth.js';
 	import { request } from '#lib/api/client.js';
 	import { getNotificationSettings } from '#lib/api/notifications.js';
 	import Loadable from '#lib/components/Loadable.svelte';
@@ -12,10 +11,10 @@
 	import Schedule from '#lib/components/settings/Schedule.svelte';
 	import PushDevices from '#lib/components/settings/PushDevices.svelte';
 	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
+	import { leaveAccount } from '#lib/data/sign-out.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { setLocale } from '#lib/paraglide/runtime.js';
-	import { clearPush } from '#lib/push.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -54,17 +53,13 @@
 	}
 
 	async function logout(everywhere: boolean) {
-		if (signingOut || (unsaved() && !confirm(m.settings_discard()))) return;
+		if (signingOut) return;
 		if (everywhere && !confirm(m.settings_signout_confirm())) return;
 		signingOut = true;
 		failed = false;
 		try {
-			await signOut({ everywhere });
-			leaving = true;
-			await clearPush();
-			await goto(resolve('/login'), { invalidateAll: true });
+			await leaveAccount({ everywhere });
 		} catch {
-			leaving = false;
 			failed = true;
 		} finally {
 			signingOut = false;

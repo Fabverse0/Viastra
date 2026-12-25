@@ -3,6 +3,7 @@ import { ApiError, blockWrites, request } from '#lib/api/client.js';
 
 class Session {
 	#ended = $state(false);
+	accountChanged = $state(false);
 
 	/**
 	 * True when the server no longer knows the session, or knows it as somebody else's. The page
@@ -21,7 +22,10 @@ class Session {
 export const session = new Session();
 
 export function noteSignedOut(error: unknown) {
-	if (error instanceof ApiError && error.isUnauthenticated) session.ended = true;
+	if (error instanceof ApiError && error.isUnauthenticated) {
+		if (error.code === 'session_changed') session.accountChanged = true;
+		session.ended = true;
+	}
 }
 
 /**
@@ -46,7 +50,8 @@ export function watchUser(
 		checking = true;
 		try {
 			const user = await request<User>('/me', { fetchFn, signal: stopped.signal });
-			session.ended = user.id !== userId;
+			if (stopped.signal.aborted) return;
+			session.accountChanged = session.ended = user.id !== userId;
 		} catch (error) {
 			// Without a connection nothing is known, so nothing changes until the next visit.
 			noteSignedOut(error);

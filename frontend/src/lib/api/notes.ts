@@ -4,7 +4,10 @@ type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 type JsonObject = { [key: string]: JsonValue };
 
 export type CreateNoteInput = { title: string; body?: string; frontmatter?: JsonObject };
-export type PatchNoteInput = Partial<CreateNoteInput> & { archived?: boolean };
+export type PatchNoteInput = Partial<CreateNoteInput> & {
+	archived?: boolean;
+	expectedUpdatedAt?: string;
+};
 
 export type Note = Required<CreateNoteInput> & {
 	id: string;

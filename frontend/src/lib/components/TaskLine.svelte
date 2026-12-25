@@ -2,11 +2,12 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { AreaColor } from '#lib/api/areas.js';
-	import { patchTask, setOccurrenceStatus, type OccurrenceStatus } from '#lib/api/tasks.js';
+	import { setOccurrenceStatus, type OccurrenceStatus } from '#lib/api/tasks.js';
 	import { rememberFocus } from '#lib/data/focus.js';
 	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
 	import { daysBetween, formatShortDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { completion } from '#lib/tasks/completion.js';
 	import type { DayItem } from '#lib/tasks/day.js';
 	import { describeRule } from '#lib/tasks/describe.js';
 	import { HOLD_MS, settling } from '#lib/tasks/settling.svelte.js';
@@ -47,7 +48,12 @@
 
 	const action = new Action();
 	/** The state that was just chosen, until the data on screen agrees. */
-	let chosen = $state<boolean>();
+	let choice = $state.raw<{ task: DayItem['task']; completed: boolean }>();
+	const chosen = $derived(
+		choice && (choice.task === item.task || settling.has(item.task.id))
+			? choice.completed
+			: undefined
+	);
 	let animated = $state(false);
 
 	const task = $derived(item.task);
@@ -72,54 +78,51 @@
 		].filter((word) => typeof word === 'string')
 	);
 
-	// Bound to what was ticked, because the row can show another task by the time of an undo.
-	function saver() {
-		const [{ id }, date] = [task, item.occurrenceDate];
-		return (completed: boolean): Promise<unknown> =>
-			date === null
-				? patchTask(id, { completed })
-				: setOccurrenceStatus(id, date, completed ? 'done' : 'open');
-	}
+	/** Counts the ticks, because the page can still be loading the last one when the next comes. */
+	let turn = 0;
 
 	async function toggle(completed: boolean) {
 		if (action.pending) return;
-		const save = saver();
+		const mine = ++turn;
+		const { save, undo } = completion(item);
 		const { id, title } = task;
 		const started = performance.now();
 		// What someone does with the keyboard, or without wanting motion, is there at once.
 		animated =
 			!document.activeElement?.matches(':focus-visible') &&
 			!matchMedia('(prefers-reduced-motion: reduce)').matches;
-		chosen = completed;
+		const previous = choice;
+		choice = { task, completed };
 		if (completed && animated) settling.hold(item);
 		else settling.drop(id);
-		const saved = await action.run(() => save(completed));
-		if (!saved) {
-			settling.drop(id);
-			chosen = undefined;
+		const saved = await action.run(
+			() => save(completed),
+			() => {
+				if (!completed) return;
+				ondone?.(animated);
+				toast.show({
+					text: m.task_done({ title }),
+					undo: async () => {
+						turn++;
+						settling.drop(id);
+						choice = undefined;
+						await undo();
+						await refreshAll();
+					}
+				});
+			}
+		);
+		if (mine !== turn) return;
+		if (saved && settling.has(id)) {
+			await new Promise((wait) => setTimeout(wait, HOLD_MS - (performance.now() - started)));
+			if (mine !== turn) return;
+			const restoreFocus = rememberFocus();
+			settling.letGo(id);
+			await restoreFocus();
 			return;
 		}
-		if (completed) {
-			ondone?.(animated);
-			toast.show({
-				text: m.task_done({ title }),
-				undo: async () => {
-					settling.drop(id);
-					chosen = undefined;
-					await save(false);
-					await refreshAll();
-				}
-			});
-		}
-		if (!settling.has(id)) {
-			chosen = undefined;
-			return;
-		}
-		await new Promise((wait) => setTimeout(wait, HOLD_MS - (performance.now() - started)));
-		const restoreFocus = rememberFocus();
-		settling.letGo(id);
-		chosen = undefined;
-		await restoreFocus();
+		settling.drop(id);
+		if (!saved) choice = previous;
 	}
 
 	function setStatus(status: OccurrenceStatus) {

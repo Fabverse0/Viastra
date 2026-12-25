@@ -9,6 +9,15 @@ export const clientId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (
 ).join('');
 
 let writesBlocked = false;
+let pageOwner: string | undefined;
+
+export function setPageOwner(userId: string | undefined) {
+	pageOwner = userId;
+}
+
+export function getPageOwner(): string | undefined {
+	return pageOwner;
+}
 
 /**
  * Refuses every write before it is sent, with the same error as a session that has ended. This
@@ -90,8 +99,12 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 	}
 	const fetchFn = options.fetchFn ?? fetch;
 	const method = options.method ?? 'GET';
-	if (writesBlocked && method !== 'GET') throw new ApiError('http', 401, 'session_ended');
+	const signingOut = path === '/auth/logout' || path === '/auth/logout-all';
+	if (writesBlocked && method !== 'GET' && !signingOut) {
+		throw new ApiError('http', 401, 'session_ended');
+	}
 	const headers: Record<string, string> = {};
+	if (pageOwner) headers['X-Viastra-User'] = pageOwner;
 	if (body !== undefined && !raw) headers['Content-Type'] = 'application/json';
 	if (method !== 'GET') headers['X-Client-Id'] = clientId;
 	let status: number | undefined;
@@ -115,6 +128,9 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 						}
 						return undefined;
 					});
+			if (status === 401 && response.headers.get('X-Viastra-Session-Changed') === 'true') {
+				throw new ApiError('http', status, 'session_changed');
+			}
 			if (data && typeof data === 'object' && !Array.isArray(data)) {
 				const { error, ...details } = data as Record<string, unknown>;
 				throw new ApiError('http', status, typeof error === 'string' ? error : undefined, details);

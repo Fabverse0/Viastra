@@ -21,6 +21,7 @@
 
 	const id = $props.id();
 	const action = new Action();
+	const taskAction = new Action();
 	// Both stay when the dialog closes, so that a wrong tap does not lose anything.
 	let title = $state('');
 	let thought = $state('');
@@ -28,7 +29,7 @@
 
 	function added(task: Task) {
 		// Something was typed meanwhile.
-		if (title === '') open = false;
+		if (kind === 'task' && title === '') open = false;
 		toast.show({
 			text: m.shell_task_added({ title: task.title }),
 			undo: async () => {
@@ -41,24 +42,22 @@
 	async function capture(event: SubmitEvent) {
 		event.preventDefault();
 		const sent = thought;
-		let created: string | undefined;
-		const saved = await action.run(async () => {
-			created = (await createInboxItem({ content: sent })).id;
-		});
-		if (!saved || !created) return;
-		const item = created;
-		// Keeps what was typed meanwhile.
-		if (thought === sent) {
-			thought = '';
-			open = false;
-		}
-		toast.show({
-			text: m.shell_captured(),
-			undo: async () => {
-				await patchInboxItem(item, { archived: true });
-				await refreshAll();
+		await action.run(
+			() => createInboxItem({ content: sent }),
+			({ id: item }) => {
+				if (thought === sent) {
+					thought = '';
+					if (kind === 'inbox') open = false;
+				}
+				toast.show({
+					text: m.shell_captured(),
+					undo: async () => {
+						await patchInboxItem(item, { archived: true });
+						await refreshAll();
+					}
+				});
 			}
-		});
+		);
 	}
 </script>
 
@@ -81,6 +80,7 @@
 					<QuickTask
 						dueDate={attention.data.date}
 						label={m.shell_task_today()}
+						action={taskAction}
 						bind:title
 						keptInApp
 						onadded={added}

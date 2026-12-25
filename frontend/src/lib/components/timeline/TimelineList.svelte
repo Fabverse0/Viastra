@@ -66,7 +66,7 @@
 					</h2>
 					<ol>
 						{#each withTimes(events, timeZone) as { item, time, repeated } (item.id)}
-							{@const Icon = kinds[item.type].icon}
+							{const Icon = $derived(kinds[item.type].icon)}
 							<li>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 								<a class="event" href={href(item)} id={'entry-' + item.id}>

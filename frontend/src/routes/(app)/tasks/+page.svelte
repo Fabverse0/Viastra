@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -16,10 +17,12 @@
 	import { useResource } from '#lib/data/resource.svelte.js';
 	import { currentDay, formatNearDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { goalLookupOf } from '#lib/tasks/goal-lookup.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
+	const lookup = goalLookupOf(untrack(() => data.user.id));
 	const views = ['open', 'completed', 'archived'] as const;
 	const labels = {
 		open: m.tasks_open,
@@ -46,6 +49,7 @@
 		const status: TaskFilters = view === 'archived' ? { archived: true } : { status: 'completed' };
 		const query = { ...status, areaId: areaId || undefined, limit: 50, cursor };
 		const { tasks, nextCursor } = await listTasks(query, { signal });
+		void lookup.load(tasks, signal);
 		return { items: tasks, nextCursor };
 	}
 
@@ -106,7 +110,12 @@
 
 {#key `${view} ${areaId}`}
 	{#if view === 'open'}
-		<OpenTasks {areaId} {areas} onnew={() => (adding = options.data !== undefined)} />
+		<OpenTasks
+			{areaId}
+			{areas}
+			userId={data.user.id}
+			onnew={() => (adding = options.data !== undefined)}
+		/>
 	{:else}
 		<section class="card max-w-184 bg-paper-strong!">
 			<h2 class="sr-only">{labels[view]()}</h2>
@@ -114,7 +123,7 @@
 				{#snippet row(task: Task)}
 					<TaskRow
 						item={{ task, occurrenceDate: null, status: task.completedAt ? 'done' : 'open' }}
-						color={areas.find(({ id }) => id === task.areaId)?.color}
+						color={areas.find(({ id }) => id === lookup.areaIdOf(task))?.color}
 						showDue={false}
 						details={doneOn(task)}
 					/>

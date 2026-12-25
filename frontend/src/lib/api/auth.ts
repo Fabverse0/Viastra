@@ -42,6 +42,7 @@ export async function signOut(
 		await request<void>(path, { method: 'POST', fetchFn, ignoreBody: true });
 	} catch (err) {
 		if (err instanceof ApiError) {
+			if (err.code === 'session_changed') throw err;
 			if (err.isUnauthenticated) return;
 			if (err.kind === 'http') {
 				throw new Error(`sign out failed with status ${err.status}`, { cause: err });

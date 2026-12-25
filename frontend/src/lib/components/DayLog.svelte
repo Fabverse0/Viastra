@@ -25,7 +25,7 @@
 	import Stamp from './ui/Stamp.svelte';
 	import Tabs from './ui/Tabs.svelte';
 
-	let { date, timeZone }: { date: string; timeZone: string } = $props();
+	let { date, timeZone, userId }: { date: string; timeZone: string; userId: string } = $props();
 
 	const wide = new MediaQuery('min-width: 48rem');
 	const day = useResource(async (signal) => {
@@ -97,7 +97,7 @@
 <Loadable resource={day}>
 	{#snippet children({ log, done, times, stamped, history, today }: Loaded<typeof day>)}
 		<div class="grid gap-2.5 md:gap-3.5 lg:grid-cols-3 lg:items-start">
-			<div class="min-w-0 lg:col-span-2"><LogForm {log} /></div>
+			<div class="min-w-0 lg:col-span-2"><LogForm {log} {userId} /></div>
 			<div class="grid min-w-0 gap-2.5 md:gap-3.5">
 				<section class="card">
 					<div class="flex items-start justify-between gap-3">

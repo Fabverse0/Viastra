@@ -82,8 +82,11 @@
 		const language = locale !== user.locale ? { locale } : {};
 		const changed = draft.changed || locale !== user.locale;
 		saved = false;
-		saved =
-			!changed || (await draft.save(action, (zone) => patchCurrentUser({ ...zone, ...language })));
+		if (draft.changed) {
+			saved = await draft.save(action, (zone) => patchCurrentUser({ ...zone, ...language }));
+		} else {
+			saved = !changed || (await action.run(() => patchCurrentUser(language)));
+		}
 		if (!saved) return;
 		if (switching) switchTo(locale);
 		else if (changed) onsaved();

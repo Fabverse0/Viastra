@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import TargetIcon from 'phosphor-svelte/lib/TargetIcon';
+	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -27,18 +28,18 @@
 	import { addDays, currentDay, formatDate, formatWeekday } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { planDay, withFocus } from '#lib/tasks/day.js';
-	import { GoalLookup } from '#lib/tasks/goal-lookup.svelte.js';
+	import { goalLookupOf } from '#lib/tasks/goal-lookup.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const lookup = new GoalLookup();
+	const lookup = goalLookupOf(untrack(() => data.user.id));
 
 	// The backend decides which day it is, because the user's day starts at 03:00.
 	const today = useResource(async (signal) => {
 		const { date } = await getTodayLog({ signal });
 		const day = await getTaskDay(date, { signal });
-		await lookup.load(
+		void lookup.load(
 			[...day.focus, ...day.dueTasks, ...day.overdueTasks, ...day.completedTasks].concat(
 				day.occurrences.map(({ task }) => task)
 			),
@@ -78,13 +79,13 @@
 	}
 
 	function saveFocus(date: string, tasks: Task[]) {
-		void focusAction.run(async () => {
-			const saved = await setFocus(
-				date,
-				tasks.map(({ id }) => id)
-			);
-			if (today.data) today.data = withFocus(today.data, saved);
-		});
+		const ids = tasks.map(({ id }) => id);
+		void focusAction.run(
+			() => setFocus(date, ids),
+			(saved) => {
+				if (today.data) today.data = withFocus(today.data, saved);
+			}
+		);
 	}
 </script>
 
@@ -130,7 +131,13 @@
 		</div>
 		<section class="tasks">
 			<h2 class="sr-only">{m.today_tasks()}</h2>
-			{#if items.length > 0}<AreaCards {items} date={day.date} {areas} {areaOf} />{/if}
+			{#if items.length > 0}<AreaCards
+					{items}
+					date={day.date}
+					{areas}
+					{areaOf}
+					isWaiting={lookup.isLoading}
+				/>{/if}
 			<!-- On an empty day this is what the page asks for, so it gets the card. -->
 			<div class={items.length > 0 ? 'px-1' : 'card bg-paper-strong!'}>
 				{#if items.length === 0}

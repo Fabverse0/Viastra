@@ -5,12 +5,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorNote from './ErrorNote.svelte';
 
+	const localAction = new Action();
 	let {
 		dueDate = null,
 		milestoneId = null,
 		label,
 		title = $bindable(''),
 		keptInApp = false,
+		action = localAction,
 		onadded
 	}: {
 		dueDate?: string | null;
@@ -20,24 +22,23 @@
 		title?: string;
 		/** The parent keeps the title on every page, and asks about it when the app is left. */
 		keptInApp?: boolean;
+		action?: Action;
 		onadded?: (task: Task) => void;
 	} = $props();
 
 	const id = $props.id();
-	const action = new Action();
 	guardUnsaved(() => !keptInApp && title.trim() !== '');
 
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
 		const sent = title;
-		let task: Task | undefined;
-		const added = await action.run(async () => {
-			task = await createTask({ title: sent.trim(), dueDate, milestoneId });
-		});
-		if (!added || !task) return;
-		// Keeps what was typed meanwhile.
-		if (title === sent) title = '';
-		onadded?.(task);
+		await action.run(
+			() => createTask({ title: sent.trim(), dueDate, milestoneId }),
+			(task) => {
+				if (title === sent) title = '';
+				onadded?.(task);
+			}
+		);
 	}
 </script>
 

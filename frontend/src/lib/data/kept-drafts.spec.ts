@@ -37,9 +37,23 @@ it('forgets all drafts of the user who signs out, and stores nothing after that'
 	draftStore('you', 'log.a').write(kept);
 	forgetDrafts('me');
 	open.write(kept);
-	expect([...storage.items.keys()]).toEqual(['theme', 'viastra.draft.you.log.a']);
+	expect(storage.items.get('theme')).toBe('x');
+	expect(draftStore('you', 'log.a').read()).toEqual(kept);
+	expect(draftStore('me', 'log.a').read()).toBeUndefined();
+	expect(draftStore('me', 'log.b').read()).toBeUndefined();
 	draftStore('me', 'log.a').write(kept);
 	expect(draftStore('me', 'log.a').read()).toEqual(kept);
+});
+
+it('stops a draft in a different tab from writing after sign-out', async () => {
+	const oldTab = draftStore('me', 'log.a');
+	oldTab.write(kept);
+	vi.resetModules();
+	const otherTab = await import('./kept-drafts');
+	otherTab.forgetDrafts('me');
+
+	oldTab.write(kept);
+	expect(otherTab.draftStore('me', 'log.a').read()).toBeUndefined();
 });
 
 it.each(['{', '5', 'null', '{"fields":1}', '{"fields":{}}'])(

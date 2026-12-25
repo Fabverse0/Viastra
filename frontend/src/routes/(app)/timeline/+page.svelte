@@ -7,6 +7,7 @@
 	import TimelineList from '#lib/components/timeline/TimelineList.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
+	import { watchDay } from '#lib/data/watch-day.js';
 	import { currentDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -22,10 +23,18 @@
 
 	let { data }: PageProps = $props();
 	const range = $derived(readRange(page.url.searchParams));
+	let dayChange = $state(0);
 	const today = $derived.by(() => {
-		void page.url;
+		void dayChange;
 		return currentDay(data.user.timeZone);
 	});
+	$effect(() =>
+		watchDay(
+			data.user.timeZone,
+			() => today,
+			() => dayChange++
+		)
+	);
 	// Dates that are being typed may match a week, and the fields must not vanish then.
 	let picking = $state(untrack(() => periodOf(range, today) === 'custom'));
 	const period = $derived<Period>(picking ? 'custom' : periodOf(range, today));
@@ -37,6 +46,7 @@
 	}
 
 	function choose(next: Period) {
+		const today = currentDay(data.user.timeZone);
 		picking = next === 'custom';
 		if (next === 'week') show(weekOf(today));
 		else if (next === 'month') show(monthOf(today.slice(0, 7)));

@@ -32,6 +32,7 @@ const byCode: Record<string, () => string> = {
 	invalid_content: m.error_inbox_content,
 	already_processed: m.error_processed,
 	item_archived: m.error_inbox_archived,
+	stale_edit: m.error_stale_edit,
 	document_too_large: m.error_document_size
 };
 

@@ -1,4 +1,4 @@
-import { ApiError, clientId, request } from './client';
+import { ApiError, clientId, getPageOwner, request } from './client';
 
 /** Waits between attempts when the browser has given up on a connection. */
 const RETRY_MS = 5_000;
@@ -11,7 +11,7 @@ export type LiveOptions = {
 	 */
 	onChange: () => void;
 	/** The session has ended. Nothing is called after this. */
-	onSignedOut?: () => void;
+	onSignedOut?: (error: ApiError) => void;
 	fetchFn?: typeof fetch;
 	createSource?: (url: string) => EventSource;
 	page?: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
@@ -30,7 +30,10 @@ export function connectLive(options: LiveOptions): () => void {
 
 	function connect() {
 		const { signal } = (connection = new AbortController());
-		const source = createSource(`/api/events?client=${clientId}`);
+		const query = new URLSearchParams({ client: clientId });
+		const owner = getPageOwner();
+		if (owner) query.set('user', owner);
+		const source = createSource(`/api/events?${query}`);
 		signal.addEventListener('abort', () => source.close());
 		source.addEventListener('changed', () => {
 			failures = 0;
@@ -48,7 +51,7 @@ export function connectLive(options: LiveOptions): () => void {
 		if (signal.aborted) return;
 		if (signedOut) {
 			stop();
-			onSignedOut?.();
+			onSignedOut?.(signedOut);
 			return;
 		}
 		const timer = setTimeout(connect, Math.min(RETRY_MS * 2 ** failures++, MAX_RETRY_MS));
@@ -73,8 +76,8 @@ export function connectLive(options: LiveOptions): () => void {
 async function hasSignedOut(signal: AbortSignal, fetchFn?: typeof fetch) {
 	try {
 		await request('/me', { signal, fetchFn });
-		return false;
+		return undefined;
 	} catch (error) {
-		return error instanceof ApiError && error.isUnauthenticated;
+		return error instanceof ApiError && error.isUnauthenticated ? error : undefined;
 	}
 }

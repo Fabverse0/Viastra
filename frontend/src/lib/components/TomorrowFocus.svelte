@@ -13,13 +13,13 @@
 	const action = new Action();
 
 	function save(focus: Task[]) {
-		void action.run(async () => {
-			const saved = await setFocus(
-				date,
-				focus.map(({ id }) => id)
-			);
-			if (day.data) day.data = withFocus(day.data, saved);
-		});
+		const ids = focus.map(({ id }) => id);
+		void action.run(
+			() => setFocus(date, ids),
+			(saved) => {
+				if (day.data) day.data = withFocus(day.data, saved);
+			}
+		);
 	}
 </script>
 

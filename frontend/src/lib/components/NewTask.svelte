@@ -37,12 +37,16 @@
 		event.preventDefault();
 		if (action.pending) return;
 		const sent = $state.snapshot(form);
-		if (!(await action.run(() => createTask(newTask(sent))))) return;
-		toast.show({ text: m.task_created({ title: sent.title.trim() }) });
-		// Keeps what was typed meanwhile.
-		if (JSON.stringify(form) !== JSON.stringify(sent)) return;
-		form = empty();
-		open = false;
+		await action.run(
+			() => createTask(newTask(sent)),
+			() => {
+				toast.show({ text: m.task_created({ title: sent.title.trim() }) });
+				// Keeps what was typed meanwhile.
+				if (JSON.stringify(form) !== JSON.stringify(sent)) return;
+				form = empty();
+				open = false;
+			}
+		);
 	}
 </script>
 
