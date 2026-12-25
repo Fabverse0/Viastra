@@ -126,7 +126,8 @@ func newTestApp(t *testing.T) *testApp {
 	notifications.NewHandler(notifications.NewService(db), logger).Register(router, guard)
 	goalimport.NewHandler(goalimport.NewService(areaService), logger).Register(router, guard)
 	export.NewHandler(export.NewService(db, export.Sources(goalService)), now, logger).Register(router, guard)
-	service := NewService(areaService, Targets(), now)
+	// The database gives rows the real time, and a file with rows from the future is refused.
+	service := NewService(areaService, Targets(), time.Now)
 	NewHandler(service, logger).Register(router, guard)
 	return &testApp{db: db, auth: authService, areas: areaService, guard: guard, router: router, service: service, logs: logs}
 }
@@ -140,7 +141,7 @@ var notRestored = map[string]bool{
 // importing replaces the import by one with other targets or limits.
 func (a account) importing(targets []Target, change func(h *Handler)) account {
 	app := *a.testApp
-	handler := NewHandler(NewService(a.areas, targets, func() time.Time { return testNow }), slog.New(slog.NewTextHandler(a.logs, nil)))
+	handler := NewHandler(NewService(a.areas, targets, time.Now), slog.New(slog.NewTextHandler(a.logs, nil)))
 	if change != nil {
 		change(handler)
 	}

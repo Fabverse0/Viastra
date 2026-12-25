@@ -858,8 +858,11 @@ func TestWeeklyNamesACompletedGoalOnce(t *testing.T) {
 		t.Fatalf("PATCH = %d, body = %s", rec.Code, rec.Body)
 	}
 
-	// The goal is completed at the real time, so its week is over a week later.
-	nextWeek := time.Now().AddDate(0, 0, 7)
+	var completed goals.Goal
+	if err := json.Unmarshal(rec.Body.Bytes(), &completed); err != nil || completed.CompletedAt == nil {
+		t.Fatalf("missing completion time: %s (%v)", rec.Body, err)
+	}
+	nextWeek := completed.CompletedAt.AddDate(0, 0, 7)
 	got := a.weekly(t, user, nextWeek)
 	if got.Data.Summary.Achievements.Count != 1 {
 		t.Fatalf("achievements = %+v, want the automatic one", got.Data.Summary.Achievements)
