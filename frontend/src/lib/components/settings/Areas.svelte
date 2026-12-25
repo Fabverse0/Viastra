@@ -254,7 +254,7 @@
 		bind:open={editing}
 		title={original ? m.area_edit({ name: original.name }) : m.area_add()}
 	>
-		{#snippet children(close)}
+		{#snippet children(close: () => void)}
 			<form onsubmit={save} class="grid gap-3 wrap-anywhere">
 				<fieldset disabled={action.pending} class="grid min-w-0 gap-3">
 					<label class="grid gap-1 text-caption">
