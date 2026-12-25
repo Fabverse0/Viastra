@@ -1,4 +1,4 @@
-import { tick } from 'svelte';
+import { rememberFocus } from './focus';
 import { noteSignedOut } from './session.svelte';
 
 type Refresh = () => Promise<void>;
@@ -25,29 +25,47 @@ export class Resource<T> {
 	loading = $state(false);
 	readonly #load: (signal: AbortSignal) => Promise<T>;
 	#request?: AbortController;
+	#newest?: Promise<void>;
 
 	constructor(load: (signal: AbortSignal) => Promise<T>) {
 		this.#load = load;
 	}
 
-	reload = async (): Promise<void> => {
+	/** Resolves once the newest data is there, also when another reload took over meanwhile. */
+	reload = (): Promise<void> => {
 		this.#request?.abort();
-		const request = (this.#request = new AbortController());
+		this.#request = new AbortController();
+		return (this.#newest = this.#run(this.#request.signal));
+	};
+
+	async #run(signal: AbortSignal): Promise<void> {
 		this.loading = true;
 		try {
-			const data = await this.#load(request.signal);
-			if (request.signal.aborted) return;
+			const data = await this.#load(signal);
+			if (signal.aborted) return this.#newest;
 			this.data = data;
 			this.error = undefined;
 		} catch (error) {
-			if (request.signal.aborted) return;
+			if (signal.aborted) return this.#newest;
 			this.error = error;
 			noteSignedOut(error);
 		}
 		this.loading = false;
+	}
+
+	/** Resolves when nothing is loading any more. */
+	settled = (): Promise<void> => this.#newest ?? Promise.resolve();
+
+	/** Forgets what is on screen, for example because the next data is about something else. */
+	clear = (): void => {
+		this.data = undefined;
+		this.error = undefined;
 	};
 
-	stop = (): void => this.#request?.abort();
+	stop = (): void => {
+		this.#request?.abort();
+		this.#newest = undefined;
+	};
 }
 
 /** The data of a resource, for a snippet, whose parameters need a type of their own. */
@@ -55,12 +73,20 @@ export type Loaded<R extends { data?: unknown }> = NonNullable<R['data']>;
 
 /**
  * Loads data for as long as the component exists. It loads again after a change, and when state
- * changes that `load` reads before its first await.
+ * changes that `load` reads before its first await. Data of another `key`, such as the id in the
+ * address, does not stay on screen meanwhile.
  */
-export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resource<T> {
+export function useResource<T>(
+	load: (signal: AbortSignal) => Promise<T>,
+	key?: () => string
+): Resource<T> {
 	const resource = new Resource(load);
+	let shown: string | undefined;
 	$effect(() => watch(resource.reload));
 	$effect(() => {
+		const wanted = key?.();
+		if (wanted !== shown) resource.clear();
+		shown = wanted;
 		void resource.reload();
 		return resource.stop;
 	});
@@ -90,23 +116,4 @@ export class Action {
 		await restoreFocus();
 		return this.error === undefined;
 	}
-}
-
-/**
- * A control loses focus when it is disabled, and when its row moves to another list. Keyboard
- * and screen reader users would then start at the top of the page again.
- */
-function rememberFocus(): () => Promise<void> {
-	if (typeof document === 'undefined') return () => Promise.resolve();
-	const control = document.activeElement;
-	const heading = control?.closest('section')?.querySelector<HTMLElement>('h2');
-	return async () => {
-		await tick();
-		if (!(control instanceof HTMLElement) || document.activeElement !== document.body) return;
-		if (control !== document.body) control.focus({ preventScroll: true });
-		if (document.activeElement !== document.body) return;
-		const target = heading?.isConnected ? heading : document.getElementById('content');
-		target?.setAttribute('tabindex', '-1');
-		target?.focus({ preventScroll: true });
-	};
 }
