@@ -113,17 +113,19 @@
 <PageHeader title={note?.title ?? m.note_new()}>
 	{#snippet actions()}
 		{#if note}
-			<button
-				class="button"
-				aria-disabled={action.pending || draft.changed}
-				aria-describedby={draft.changed ? 'note-archive-hint' : undefined}
-				onclick={toggleArchive}
-			>
-				{archived ? m.note_restore() : m.note_archive()}
-			</button>
-			{#if draft.changed}
-				<p id="note-archive-hint" class="w-full text-sm text-ink-soft">{m.note_save_first()}</p>
-			{/if}
+			<div class="flex flex-col items-start gap-1 md:items-end">
+				<button
+					class="button"
+					aria-disabled={action.pending || draft.changed}
+					aria-describedby={draft.changed ? 'note-archive-hint' : undefined}
+					onclick={toggleArchive}
+				>
+					{archived ? m.note_restore() : m.note_archive()}
+				</button>
+				{#if draft.changed}
+					<p id="note-archive-hint" class="w-full text-sm text-ink-soft">{m.note_save_first()}</p>
+				{/if}
+			</div>
 		{/if}
 	{/snippet}
 </PageHeader>
