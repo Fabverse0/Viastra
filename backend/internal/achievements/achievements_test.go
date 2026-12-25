@@ -191,10 +191,14 @@ func (p *person) wantTitles(t *testing.T, query string, want ...string) {
 	}
 }
 
-func (p *person) today(t *testing.T) string {
+func completionDay(t *testing.T, rec *httptest.ResponseRecorder) string {
 	t.Helper()
+	at := decode[struct{ CompletedAt time.Time }](t, rec).CompletedAt
+	if at.IsZero() {
+		t.Fatal("missing completion time")
+	}
 	// Jakarta is seven hours ahead of UTC, and its day starts at 03.00.
-	return time.Now().UTC().Add(4 * time.Hour).Format(time.DateOnly)
+	return at.UTC().Add(4 * time.Hour).Format(time.DateOnly)
 }
 
 func lastPart(path string) string { return path[strings.LastIndex(path, "/")+1:] }
