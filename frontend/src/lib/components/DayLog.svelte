@@ -6,7 +6,7 @@
 	import { addDays, formatDay } from '#lib/dates.js';
 	import { moods } from '#lib/moods.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { planDay } from '#lib/tasks/day.js';
+	import { doneTasks } from '#lib/tasks/day.js';
 	import Loadable from './Loadable.svelte';
 	import LogForm from './LogForm.svelte';
 
@@ -19,10 +19,9 @@
 			listDailyLogs({ from: addDays(date, -30), to: addDays(date, -1) }, { signal }),
 			getTodayLog({ signal })
 		]);
-		const { focus, closed } = planDay(tasks);
 		return {
 			log,
-			done: [...focus, ...closed].filter(({ status }) => status === 'done'),
+			done: doneTasks(tasks),
 			history: history.dailyLogs.toReversed(),
 			today: today.date
 		};
@@ -49,7 +48,7 @@
 		<section class="mt-8">
 			<h2 class="text-lg font-semibold">{m.log_done()}</h2>
 			<ul class="mt-2 list-disc pl-5">
-				{#each done as { task } (task.id)}
+				{#each done as task (task.id)}
 					<li class="py-1">
 						<a
 							class="wrap-anywhere underline-offset-4 hover:underline"
