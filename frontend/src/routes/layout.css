@@ -303,7 +303,10 @@
 		background: #fcfcfb;
 		color: var(--color-ink);
 	}
-	:is(.button, .button-solid, .button-quiet, .icon-button):active:not(:disabled, [aria-disabled='true']) {
+	:is(.button, .button-solid, .button-quiet, .icon-button):active:not(
+			:disabled,
+			[aria-disabled='true']
+		) {
 		transform: scale(0.97);
 	}
 	:is(.button, .button-solid, .button-quiet, .icon-button):is(:disabled, [aria-disabled='true']) {
