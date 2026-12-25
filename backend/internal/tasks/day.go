@@ -1,7 +1,9 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,7 +26,7 @@ func (s *Service) day(ctx context.Context, user auth.User, date time.Time) (dayR
 func (s *Service) readDay(ctx context.Context, userID pgtype.UUID, date time.Time, today bool, loc *time.Location) (dayResponse, error) {
 	from, to := day.Range(date, loc)
 	response := dayResponse{
-		Date: date.Format(time.DateOnly), DueTasks: []taskResponse{}, Occurrences: []occurrenceResponse{},
+		Date: date.Format(time.DateOnly), DueTasks: []taskResponse{}, PlannedTasks: []taskResponse{}, Occurrences: []occurrenceResponse{},
 		CompletedTasks: []taskResponse{}, OverdueTasks: []taskResponse{},
 	}
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
@@ -36,53 +38,51 @@ func (s *Service) readDay(ctx context.Context, userID pgtype.UUID, date time.Tim
 		if err != nil {
 			return err
 		}
-		occurrences, err := q.ListDayOccurrences(ctx, tasksdb.ListDayOccurrencesParams{UserID: userID, OccurrenceDate: pgDate(date)})
+		occurrences, err := q.ListOccurrences(ctx, tasksdb.ListOccurrencesParams{UserID: userID, FromDate: pgDate(date), ToDate: pgDate(date)})
 		if err != nil {
 			return err
 		}
-		byTask := make(map[pgtype.UUID]tasksdb.TaskOccurrence, len(occurrences))
-		for _, occurrence := range occurrences {
-			byTask[occurrence.TaskID] = occurrence
-		}
+		touched := byTask(occurrences)
 		focus, err := q.ListFocusTasks(ctx, tasksdb.ListFocusTasksParams{UserID: userID, FocusDate: pgDate(date)})
 		if err != nil {
 			return err
 		}
 		response.Focus = taskList(taskRows(focus))
+		starts := make(map[pgtype.UUID]pgtype.Time, len(rows))
 		for _, row := range rows {
-			if err := response.addTask(taskRow(row), byTask[row.ID], date, from, to, today); err != nil {
+			starts[row.ID] = row.PlannedStart
+			if err := response.addTask(taskRow(row), touched[row.ID], date, from, to, today); err != nil {
 				return err
 			}
 		}
+		slices.SortStableFunc(response.PlannedTasks, func(a, b taskResponse) int {
+			return cmp.Compare(day.Position(clockOf(starts[a.ID])), day.Position(clockOf(starts[b.ID])))
+		})
 		return nil
 	})
 	return response, err
 }
 
-func (response *dayResponse) addTask(row taskRow, occurrence tasksdb.TaskOccurrence, date, from, to time.Time, today bool) error {
+func (response *dayResponse) addTask(row taskRow, touched []tasksdb.TaskOccurrence, date, from, to time.Time, today bool) error {
 	task := taskFromRow(row)
-	var matches bool
-	if row.RecurrenceRule.Valid && !row.ArchivedAt.Valid {
-		var err error
-		matches, err = occursOn(row, date)
-		if err != nil {
-			return err
-		}
+	occurrences, err := scheduleOf(row, touched).between(date, date)
+	if err != nil {
+		return err
 	}
-	if matches || occurrence.Status == "done" {
-		response.Occurrences = append(response.Occurrences, occurrenceFromRow(task, response.Date, occurrence))
+	for _, one := range occurrences {
+		response.Occurrences = append(response.Occurrences, occurrenceFrom(task, one))
 	}
 	if row.CompletedAt.Valid && !row.CompletedAt.Time.Before(from) && row.CompletedAt.Time.Before(to) {
 		response.CompletedTasks = append(response.CompletedTasks, task)
 	}
-	if row.ArchivedAt.Valid || !row.DueDate.Valid {
-		return nil
-	}
 	switch {
-	case row.DueDate.Time.Equal(date):
+	case row.ArchivedAt.Valid:
+	case row.DueDate.Valid && row.DueDate.Time.Equal(date):
 		response.DueTasks = append(response.DueTasks, task)
-	case today && !row.CompletedAt.Valid && row.DueDate.Time.Before(date):
+	case row.DueDate.Valid && today && !row.CompletedAt.Valid && row.DueDate.Time.Before(date):
 		response.OverdueTasks = append(response.OverdueTasks, task)
+	case row.PlannedDate.Valid && row.PlannedDate.Time.Equal(date):
+		response.PlannedTasks = append(response.PlannedTasks, task)
 	}
 	return nil
 }
@@ -128,7 +128,7 @@ func (s *Service) replaceFocus(ctx context.Context, user auth.User, date time.Ti
 			if err != nil {
 				return err
 			}
-			if err := validateFocusTask(task, date, previous[id]); err != nil {
+			if err := validateFocusTask(ctx, q, task, date, previous[id]); err != nil {
 				return err
 			}
 			response.Focus = append(response.Focus, taskFromRow(task))
@@ -141,7 +141,7 @@ func (s *Service) replaceFocus(ctx context.Context, user auth.User, date time.Ti
 	return response, err
 }
 
-func validateFocusTask(task taskRow, date time.Time, alreadyFocused bool) error {
+func validateFocusTask(ctx context.Context, q *tasksdb.Queries, task taskRow, date time.Time, alreadyFocused bool) error {
 	if task.ArchivedAt.Valid {
 		return errInvalidFocusTask
 	}
@@ -155,12 +155,9 @@ func validateFocusTask(task taskRow, date time.Time, alreadyFocused bool) error 
 		}
 		return nil
 	}
-	matches, err := occursOn(task, date)
-	if err != nil {
-		return err
+	occurrences, err := occurrencesOn(ctx, q, task, date)
+	if err == nil && len(occurrences) == 0 {
+		err = errInvalidFocusTask
 	}
-	if !matches {
-		return errInvalidFocusTask
-	}
-	return nil
+	return err
 }
