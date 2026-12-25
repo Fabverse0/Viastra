@@ -31,6 +31,8 @@
 	const period = $derived<Period>(picking ? 'custom' : periodOf(range, today));
 
 	function show(next: Range) {
+		// The path is resolved; the rule does not look inside a template.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		void goto(`${resolve('/(app)/timeline')}${rangeSearch(next)}`, { replace: true, reset: false });
 	}
 
@@ -42,22 +44,24 @@
 	}
 </script>
 
-<PageHeader title={m.nav_timeline()}>
-	{#snippet tabs()}
-		<Tabs
-			items={[
-				{ value: 'week', label: m.timeline_week() },
-				{ value: 'month', label: m.timeline_month() },
-				{ value: 'all', label: m.timeline_all() },
-				{ value: 'custom', label: m.timeline_custom() }
-			]}
-			value={period}
-			label={m.timeline_period()}
-			size="small"
-			onchange={choose}
-		/>
-	{/snippet}
-</PageHeader>
+<div class="periods">
+	<PageHeader title={m.nav_timeline()}>
+		{#snippet tabs()}
+			<Tabs
+				items={[
+					{ value: 'week', label: m.timeline_week() },
+					{ value: 'month', label: m.timeline_month() },
+					{ value: 'all', label: m.timeline_all() },
+					{ value: 'custom', label: m.timeline_custom() }
+				]}
+				value={period}
+				label={m.timeline_period()}
+				size="small"
+				onchange={choose}
+			/>
+		{/snippet}
+	</PageHeader>
+</div>
 {#if period === 'custom'}
 	<div class="card mb-3.5 flex flex-wrap items-end gap-3">
 		<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:max-w-60">
@@ -102,3 +106,14 @@
 		{/if}
 	</div>
 </div>
+
+<style>
+	/* Four periods do not fit side by side on a phone, and a scrolling strip hides the last. */
+	@media (width < 26rem) {
+		.periods :global(.tabs) {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			width: 100%;
+		}
+	}
+</style>

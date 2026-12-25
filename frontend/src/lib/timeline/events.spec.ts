@@ -9,6 +9,7 @@ const event: TimelineItem = {
 	entityId: 'a',
 	entityType: 'task',
 	entityDate: null,
+	goalId: null,
 	occurredAt: '2026-12-25T19:59:59Z',
 	day: '2026-12-25'
 };
