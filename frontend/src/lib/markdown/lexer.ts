@@ -2,6 +2,8 @@ import { Marked, type MarkedToken, type Token } from 'marked';
 
 type Wiki = { type: 'wiki'; raw: string; kind: string; id: string; text: string };
 const markdown = new Marked({
+	// A line ends where Enter was pressed, as people writing on a phone expect.
+	breaks: true,
 	extensions: [
 		{
 			name: 'wiki',

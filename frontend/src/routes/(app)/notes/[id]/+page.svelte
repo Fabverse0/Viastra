@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
 	import NoteDetail from '#lib/components/notes/NoteDetail.svelte';
 	import NoteEditor from '#lib/components/notes/NoteEditor.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -8,18 +9,14 @@
 	let { params }: PageProps = $props();
 </script>
 
-<div class="mx-auto max-w-6xl">
-	<a
-		class="inline-flex min-h-12 items-center underline underline-offset-4"
-		href={resolve('/(app)/notes')}
-	>
-		{m.note_back()}
-	</a>
-	{#key params.id}
-		{#if params.id === 'new'}
-			<NoteEditor />
-		{:else}
-			<NoteDetail id={params.id} />
-		{/if}
-	{/key}
-</div>
+<a class="button-quiet mb-1 -ml-3" href={resolve('/(app)/notes')}>
+	<CaretLeftIcon weight="bold" size="1.125rem" aria-hidden="true" />
+	{m.note_back()}
+</a>
+{#key params.id}
+	{#if params.id === 'new'}
+		<div class="xl:w-2/3"><NoteEditor /></div>
+	{:else}
+		<NoteDetail id={params.id} />
+	{/if}
+{/key}

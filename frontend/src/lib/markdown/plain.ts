@@ -1,0 +1,42 @@
+import type { Token } from 'marked';
+import { lex, nodes } from './lexer';
+
+/** The words that Markdown shows, on one line, for a short preview of a text. */
+export function plainText(source: string): string {
+	return words(lex(source)).replace(/\s+/g, ' ').trim();
+}
+
+function words(tokens: Token[]): string {
+	return nodes(tokens)
+		.map((node) => {
+			switch (node.type) {
+				case 'wiki':
+					return node.text;
+				case 'html':
+					return node.raw;
+				case 'code':
+					return ` ${node.text} `;
+				case 'list':
+					return node.items.map((item) => ` ${words(item.tokens)} `).join('');
+				case 'table':
+					return [node.header, ...node.rows]
+						.flat()
+						.map((cell) => ` ${words(cell.tokens)} `)
+						.join('');
+				case 'paragraph':
+				case 'heading':
+				case 'blockquote':
+					return ` ${words(node.tokens ?? [])} `;
+				case 'br':
+				case 'hr':
+				case 'space':
+				case 'def':
+				case 'checkbox':
+					return ' ';
+				default:
+					if ('tokens' in node && node.tokens?.length) return words(node.tokens);
+					return 'text' in node ? node.text : node.raw;
+			}
+		})
+		.join('');
+}

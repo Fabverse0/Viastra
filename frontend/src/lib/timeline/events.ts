@@ -22,3 +22,9 @@ export function clock(moment: string, timeZone: string, locale = getLocale()) {
 		timeZone
 	}).format(new Date(moment));
 }
+
+/** Events newest first, each with its time, and whether the event above already says it. */
+export function withTimes(events: TimelineItem[], timeZone: string) {
+	const rows = events.map((item) => ({ item, time: clock(item.occurredAt, timeZone) }));
+	return rows.map((row, index) => ({ ...row, repeated: rows[index - 1]?.time === row.time }));
+}

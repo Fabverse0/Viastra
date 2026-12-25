@@ -16,41 +16,39 @@
 	}
 </script>
 
-<div class="mx-auto max-w-5xl">
-	<PageHeader title={m.nav_notes()}>
-		{#snippet actions()}
-			<a class="button-solid" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
-				<PlusIcon weight="bold" aria-hidden="true" />
-				{m.note_new()}
-			</a>
-		{/snippet}
-		{#snippet tabs()}
-			<Tabs
-				items={[
-					{ value: 'active', label: m.note_active() },
-					{ value: 'archived', label: m.tasks_archived() }
-				]}
-				value={archived ? 'archived' : 'active'}
-				label={m.note_filter()}
-				onchange={(value) => (archived = value === 'archived')}
-			/>
-		{/snippet}
-	</PageHeader>
-	<input
-		type="search"
-		class="field mb-3.5"
-		id="notes-query"
-		aria-label={m.note_search()}
-		placeholder={m.note_search()}
-		bind:value={query}
-	/>
-	{#key JSON.stringify([q, archived])}
-		<NoteList
-			timeZone={data.user.timeZone}
-			{archived}
-			{q}
-			{clear}
-			showActive={() => (archived = false)}
+<PageHeader title={m.nav_notes()}>
+	{#snippet actions()}
+		<a class="button-solid" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
+			<PlusIcon weight="bold" aria-hidden="true" />
+			{m.note_new()}
+		</a>
+	{/snippet}
+	{#snippet tabs()}
+		<Tabs
+			items={[
+				{ value: 'active', label: m.note_active() },
+				{ value: 'archived', label: m.tasks_archived() }
+			]}
+			value={archived ? 'archived' : 'active'}
+			label={m.note_filter()}
+			onchange={(value) => (archived = value === 'archived')}
 		/>
-	{/key}
-</div>
+	{/snippet}
+</PageHeader>
+<input
+	type="search"
+	class="field mb-3.5 max-w-xl"
+	id="notes-query"
+	aria-label={m.note_search()}
+	placeholder={m.note_search()}
+	bind:value={query}
+/>
+{#key JSON.stringify([q, archived])}
+	<NoteList
+		timeZone={data.user.timeZone}
+		{archived}
+		{q}
+		{clear}
+		showActive={() => (archived = false)}
+	/>
+{/key}

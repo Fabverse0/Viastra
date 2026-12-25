@@ -1,4 +1,4 @@
-import { tick } from 'svelte';
+import { rememberFocus } from '#lib/data/focus.js';
 import { collectPages } from '#lib/data/pages.js';
 import { useResource } from '#lib/data/resource.svelte.js';
 
@@ -14,22 +14,20 @@ export function usePages<P extends { nextCursor: string | null }, T extends { id
 		return { items, hasMore: page.hasMore, pages };
 	});
 
-	async function more(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+	async function more() {
 		if (resource.loading || !resource.data) return;
-		const button = event.currentTarget;
-		// focusAfterRetry may move there first, when this load also removes an error and the button.
-		const box = button.closest('[tabindex]');
 		const last = resource.data.items.at(-1)?.id;
+		// The button disappears with the last page. The first new entry comes next then.
+		const restoreFocus = rememberFocus(() => {
+			const items = resource.data?.items ?? [];
+			const next = items[items.findIndex((item) => item.id === last) + 1];
+			return next && document.getElementById('entry-' + next.id);
+		});
 		// Counted from what is shown, so that pressing again after a failure asks for one page.
 		wanted = resource.data.pages + 1;
 		await resource.reload();
-		await tick();
-		if (![button, box, document.body].includes(document.activeElement)) return;
-		const { items } = resource.data;
-		const at = items.findIndex((item) => item.id === last);
-		const first = at < 0 ? undefined : items[at + 1];
-		if (first) document.getElementById('entry-' + first.id)?.focus();
-		else if (!button.isConnected) document.getElementById('content')?.focus();
+		await resource.settled();
+		await restoreFocus();
 	}
 	return { resource, more };
 }

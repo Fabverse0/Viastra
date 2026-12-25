@@ -29,7 +29,9 @@
 		{#if list.hasMore}<p>{m.note_limited()}</p>{/if}
 	</section>
 {/snippet}
-<div class={['card grid gap-5', { 'md:grid-cols-2': outgoing }]}>
-	{#if outgoing}{@render column(m.note_links(), data.links)}{/if}
-	{@render column(m.note_backlinks(), data.backlinks)}
+<div class="card @container">
+	<div class={['grid gap-5', { '@xl:grid-cols-2': outgoing }]}>
+		{#if outgoing}{@render column(m.note_links(), data.links)}{/if}
+		{@render column(m.note_backlinks(), data.backlinks)}
+	</div>
 </div>

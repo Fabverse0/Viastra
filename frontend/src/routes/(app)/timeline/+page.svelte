@@ -1,39 +1,107 @@
 <script lang="ts">
-	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import CapCard from '#lib/components/timeline/CapCard.svelte';
 	import TimelineList from '#lib/components/timeline/TimelineList.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import Tabs from '#lib/components/ui/Tabs.svelte';
+	import { currentDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import {
+		monthOf,
+		periodOf,
+		rangeSearch,
+		readRange,
+		weekOf,
+		type Period,
+		type Range
+	} from '#lib/timeline/period.js';
 	import type { PageProps } from './$types';
+
 	let { data }: PageProps = $props();
-	let from = $state('');
-	let to = $state('');
-	function reset() {
-		from = '';
-		to = '';
-		document.getElementById('timeline-from')?.focus();
+	const range = $derived(readRange(page.url.searchParams));
+	const today = $derived.by(() => {
+		void page.url;
+		return currentDay(data.user.timeZone);
+	});
+	// Dates that are being typed may match a week, and the fields must not vanish then.
+	let picking = $state(untrack(() => periodOf(range, today) === 'custom'));
+	const period = $derived<Period>(picking ? 'custom' : periodOf(range, today));
+
+	function show(next: Range) {
+		void goto(resolve('/(app)/timeline') + rangeSearch(next), {
+			replaceState: true,
+			keepFocus: true,
+			noScroll: true
+		});
+	}
+
+	function choose(next: Period) {
+		picking = next === 'custom';
+		if (next === 'week') show(weekOf(today));
+		else if (next === 'month') show(monthOf(today.slice(0, 7)));
+		else if (next === 'all') show({ from: '', to: '' });
 	}
 </script>
 
-<div class="mx-auto max-w-5xl">
-	<PageHeader title={m.nav_timeline()} />
-	<div
-		class="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 md:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)]"
-	>
-		<div class="card flex min-w-0 flex-wrap items-end gap-3 md:flex-col md:items-stretch">
-			<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:flex-none">
-				{m.timeline_from()}
-				<input id="timeline-from" type="date" class="field mt-1" bind:value={from} />
-			</label>
-			<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:flex-none">
-				{m.timeline_to()}
-				<input type="date" class="field mt-1" bind:value={to} />
-			</label>
-			{#if from || to}<button class="button" onclick={reset}>{m.timeline_reset()}</button>{/if}
-		</div>
-		{#if from && to && to < from}
+<PageHeader title={m.nav_timeline()}>
+	{#snippet tabs()}
+		<Tabs
+			items={[
+				{ value: 'week', label: m.timeline_week() },
+				{ value: 'month', label: m.timeline_month() },
+				{ value: 'all', label: m.timeline_all() },
+				{ value: 'custom', label: m.timeline_custom() }
+			]}
+			value={period}
+			label={m.timeline_period()}
+			size="small"
+			onchange={choose}
+		/>
+	{/snippet}
+</PageHeader>
+{#if period === 'custom'}
+	<div class="card mb-3.5 flex flex-wrap items-end gap-3">
+		<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:max-w-60">
+			{m.timeline_from()}
+			<input
+				type="date"
+				class="field mt-1"
+				value={range.from}
+				onchange={(event) => show({ ...range, from: event.currentTarget.value })}
+			/>
+		</label>
+		<label class="min-w-0 flex-[1_1_9rem] text-sm font-semibold md:max-w-60">
+			{m.timeline_to()}
+			<input
+				type="date"
+				class="field mt-1"
+				value={range.to}
+				onchange={(event) => show({ ...range, to: event.currentTarget.value })}
+			/>
+		</label>
+	</div>
+{/if}
+<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-12">
+	<div class="min-w-0 lg:col-span-4">
+		<CapCard {today} selected={range.from === range.to ? range.from : ''} />
+	</div>
+	<div id="timeline-days" class="min-w-0 lg:col-span-8" tabindex="-1">
+		{#if range.from && range.to && range.to < range.from}
 			<p role="alert">{m.error_date_range()}</p>
 		{:else}
-			{#key from + '/' + to}
-				<TimelineList {from} {to} {reset} timeZone={data.user.timeZone} />
+			{#key range.from + '/' + range.to}
+				<TimelineList
+					from={range.from}
+					to={range.to}
+					timeZone={data.user.timeZone}
+					reset={() => {
+						choose('all');
+						document.getElementById('timeline-days')?.focus();
+					}}
+				/>
 			{/key}
 		{/if}
 	</div>
