@@ -141,3 +141,23 @@ sql:
         out: internal/integrations/integrationsdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: github
+    engine: postgresql
+    schema: migrations
+    queries: queries/github
+    gen:
+      go:
+        package: githubdb
+        out: internal/integrations/github/githubdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - name: wakatime
+    engine: postgresql
+    schema: migrations
+    queries: queries/wakatime
+    gen:
+      go:
+        package: wakatimedb
+        out: internal/integrations/wakatime/wakatimedb
+        sql_package: pgx/v5
+        omit_unused_structs: true
