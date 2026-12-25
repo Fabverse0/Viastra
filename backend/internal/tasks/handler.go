@@ -33,6 +33,7 @@ func (h *Handler) Register(r chi.Router, requireUser func(http.Handler) http.Han
 		r.Get("/api/tasks/{id}", h.get)
 		r.Patch("/api/tasks/{id}", h.patch)
 		r.Put("/api/tasks/{id}/occurrences/{date}", h.occurrence)
+		r.Get("/api/focus", h.focusDays)
 		r.Put("/api/focus/{date}", h.focus)
 	})
 }
@@ -99,6 +100,16 @@ func (h *Handler) consistency(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response, err := h.service.consistency(r.Context(), auth.CurrentUser(r.Context()), days)
+	h.respond(w, r, http.StatusOK, response, err)
+}
+
+func (h *Handler) focusDays(w http.ResponseWriter, r *http.Request) {
+	from, to, err := focusRange(r.URL.Query())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	response, err := h.service.focusDays(r.Context(), auth.CurrentUser(r.Context()).ID, from, to)
 	h.respond(w, r, http.StatusOK, response, err)
 }
 

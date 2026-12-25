@@ -30,6 +30,7 @@ import { createNote, getNote, listNotes, patchNote, type Note } from './notes';
 import {
 	createTask,
 	getConsistency,
+	getFocusDays,
 	getTask,
 	getTaskDay,
 	listTasks,
@@ -306,6 +307,12 @@ const cases: EndpointCase[] = [
 		(fetchFn) => setOccurrenceStatus(pathId, pathDate, 'skipped', { fetchFn }),
 		occurrence,
 		{ status: 'skipped' }
+	],
+	[
+		'GET',
+		'/focus?from=2027-01-01&to=2027-01-31',
+		(fetchFn) => getFocusDays({ from: '2027-01-01', to: '2027-01-31' }, { fetchFn }),
+		{ from: '2027-01-01', to: '2027-01-31', days: [{ date: '2027-01-04', total: 3, done: 2 }] }
 	],
 	[
 		'PUT',

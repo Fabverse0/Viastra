@@ -87,6 +87,21 @@ func (response *dayResponse) addTask(row taskRow, occurrence tasksdb.TaskOccurre
 	return nil
 }
 
+// focusDays counts the focuses of each day that has one. Nothing is stored, so
+// reopening a task changes its days.
+func (s *Service) focusDays(ctx context.Context, userID pgtype.UUID, from, to time.Time) (focusRangeResponse, error) {
+	response := focusRangeResponse{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Days: []focusDay{}}
+	rows, err := tasksdb.New(s.pool).CountFocusDays(ctx, tasksdb.CountFocusDaysParams{
+		UserID: userID, FromDate: pgDate(from), ToDate: pgDate(to),
+	})
+	for _, row := range rows {
+		response.Days = append(response.Days, focusDay{
+			Date: row.FocusDate.Time.Format(time.DateOnly), Total: row.Total, Done: row.Done,
+		})
+	}
+	return response, err
+}
+
 func (s *Service) replaceFocus(ctx context.Context, user auth.User, date time.Time, ids []pgtype.UUID) (focusResponse, error) {
 	loc, err := userLocation(user)
 	if err != nil {
