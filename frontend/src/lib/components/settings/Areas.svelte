@@ -57,26 +57,21 @@
 			editing = false;
 			return;
 		}
-		const ok = await action.run(async () => {
-			const saved = previous
-				? await patchArea(previous.id, areaPatch(previous, input))
-				: await createArea(input);
-			notice = m.area_saved({ name: saved.name });
-		});
-		if (ok) editing = false;
+		const ok = await action.run(() =>
+			previous ? patchArea(previous.id, areaPatch(previous, input)) : createArea(input)
+		);
+		if (!ok) return;
+		editing = false;
+		// Said after closing: screen readers skip the page behind an open dialog.
+		notice = m.area_saved({ name: input.name });
 	}
 
 	async function setArchived(area: Area, archived: boolean) {
 		if (action.pending) return;
 		notice = '';
-		const ok = await action.run(async () => {
-			const saved = await patchArea(area.id, { archived });
-			notice = saved.archivedAt
-				? m.area_removed({ name: saved.name })
-				: m.area_restored({ name: saved.name });
-		});
-		if (!ok) return;
+		if (!(await action.run(() => patchArea(area.id, { archived })))) return;
 		editing = false;
+		notice = archived ? m.area_removed({ name: area.name }) : m.area_restored({ name: area.name });
 		// The row that had the focus moved to the other list.
 		await tick();
 		document.getElementById(archived ? 'add-area' : 'area-' + area.id)?.focus();
@@ -150,7 +145,7 @@
 						<button
 							id={'area-' + area.id}
 							type="button"
-							class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-field text-left"
+							class="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-field text-left sm:gap-3"
 							aria-label={m.area_edit({ name: area.name })}
 							aria-describedby={'colour-' + area.id}
 							title={m.area_drag({ name: area.name })}
@@ -168,7 +163,11 @@
 							<AreaIcon {area} size="1.5rem" />
 							<span class="min-w-0 wrap-anywhere">
 								<span class="font-semibold">{area.name}</span>
-								<PencilSimpleIcon weight="bold" class="inline text-ink-soft" aria-hidden="true" />
+								<PencilSimpleIcon
+									weight="bold"
+									class="inline text-ink-soft max-[22rem]:hidden"
+									aria-hidden="true"
+								/>
 								<span id={'colour-' + area.id} class="block text-caption text-ink-soft">
 									{colours[area.color]()}
 								</span>
