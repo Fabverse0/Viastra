@@ -152,6 +152,24 @@ func (q *Queries) ListReviews(ctx context.Context, arg ListReviewsParams) ([]Lis
 	return items, nil
 }
 
+const lockReview = `-- name: LockReview :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'reviews:write:' || $1::uuid::text || ':' || $2::text || ':' ||
+    ($3::date - DATE '2000-01-01')::text, 0
+))
+`
+
+type LockReviewParams struct {
+	UserID      pgtype.UUID
+	Kind        string
+	PeriodStart pgtype.Date
+}
+
+func (q *Queries) LockReview(ctx context.Context, arg LockReviewParams) error {
+	_, err := q.db.Exec(ctx, lockReview, arg.UserID, arg.Kind, arg.PeriodStart)
+	return err
+}
+
 const upsertReview = `-- name: UpsertReview :one
 INSERT INTO reviews (user_id, kind, period_start, content, next_focus, completed_at)
 VALUES (
@@ -165,7 +183,7 @@ ON CONFLICT (user_id, kind, period_start) DO UPDATE SET
                     THEN CASE WHEN $6::boolean
                               THEN COALESCE(reviews.completed_at, EXCLUDED.completed_at) END
                     ELSE reviews.completed_at END,
-    updated_at = GREATEST(reviews.updated_at, EXCLUDED.updated_at)
+    updated_at = GREATEST(reviews.updated_at + interval '1 microsecond', EXCLUDED.updated_at)
 RETURNING id, kind, period_start, content, next_focus, completed_at, updated_at
 `
 
@@ -191,6 +209,7 @@ type UpsertReviewRow struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+// Clients recognise a version by updated_at, so it always moves on, also when the clock is behind.
 func (q *Queries) UpsertReview(ctx context.Context, arg UpsertReviewParams) (UpsertReviewRow, error) {
 	row := q.db.QueryRow(ctx, upsertReview,
 		arg.UserID,
