@@ -16,7 +16,7 @@
 	} = $props();
 </script>
 
-<div role="group" aria-label={label} class="grid grid-cols-5 gap-1.5">
+<div role="group" aria-label={label} class="grid grid-cols-5 gap-1 min-[22rem]:gap-1.5">
 	{#each moods as mood (mood.value)}
 		<button
 			type="button"
@@ -46,7 +46,7 @@
 		background: var(--color-wash);
 		font-size: 0.8125rem;
 		font-weight: 600;
-		letter-spacing: -0.02em;
+		letter-spacing: -0.03em;
 		transition: transform 120ms var(--ease-enter);
 	}
 	button:active:not([aria-disabled='true']) {

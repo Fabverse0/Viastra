@@ -39,8 +39,10 @@
 				listTasks({ status: 'open', areaId: areaId || undefined, limit: 100, cursor }, { signal }),
 			(page) => page.tasks
 		);
-		const { date } = await getTodayLog({ signal });
-		const [day, open] = await Promise.all([getTaskDay(date, { signal }), loading]);
+		const [day, open] = await Promise.all([
+			getTodayLog({ signal }).then(({ date }) => getTaskDay(date, { signal })),
+			loading
+		]);
 		await lookup.load(open.items, signal);
 		return { ...open, day };
 	});
@@ -60,9 +62,12 @@
 		return groupByDate(held, { ...day, occurrences });
 	}
 
-	function detailsOf(task: Task): string[] {
+	function detailsOf(task: Task, focus: Task[]): string[] {
 		const goal = lookup.goalOf(task);
-		return goal ? [m.task_of_goal({ title: goal.title })] : [];
+		return [
+			...(focus.some(({ id }) => id === task.id) ? [m.today_focus()] : []),
+			...(goal ? [m.task_of_goal({ title: goal.title })] : [])
+		];
 	}
 </script>
 
@@ -90,7 +95,7 @@
 													today={data.day.date}
 													showDue={false}
 													skippable
-													details={detailsOf(item.task)}
+													details={detailsOf(item.task, data.day.focus)}
 												/>
 											</li>
 										{/each}

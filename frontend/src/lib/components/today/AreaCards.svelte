@@ -23,14 +23,21 @@
 	const isOpen = ({ task, status }: DayItem) => status === 'open' || settling.has(task.id);
 	const groups = $derived(groupByArea(items, areas, areaOf, isOpen));
 	const half = $derived(pairShort(groups));
+	/** On a very full day every area shows less, so that the rest of the page stays in reach. */
+	const limit = $derived(items.length > 12 ? 3 : 6);
 </script>
 
 <div class="@container">
 	<div class="grid gap-2.5 md:gap-3.5 @min-[21rem]:grid-cols-2">
 		{#each groups as { area, items }, index (area?.id ?? '')}
-			<div class={['card bg-paper-strong!', !half[index] && '@min-[21rem]:col-span-2']}>
+			<div
+				class={[
+					'card bg-paper-strong!',
+					half[index] ? '@min-[21rem]:px-4.5!' : '@min-[21rem]:col-span-2'
+				]}
+			>
 				<h3 class="mb-1"><AreaLabel {area} /></h3>
-				<ShowMore {items} limit={6}>
+				<ShowMore {items} {limit}>
 					{#snippet children(shown: DayItem[])}
 						<ul>
 							{#each shown as item (item.task.id)}

@@ -44,7 +44,7 @@
 <Sky {period}>
 	<div class="flex h-full flex-col">
 		<h2 class="text-greeting wrap-anywhere">{greetings[period]({ name })}</h2>
-		<p class="mt-2 text-task text-ink-soft">
+		<p class="mt-2 line-clamp-3 text-task text-ink-soft">
 			<b class="font-bold text-ink">{summary}</b>
 			{#if next && done < items.length}
 				{m.today_next()}
@@ -60,7 +60,7 @@
 			<DayLine {finished} {time} timeZone={user.timeZone} {colorOf} />
 		</div>
 		<!-- Always there, so that the card keeps its height when the first task is done. -->
-		<p class="mt-2 min-h-5 text-caption text-ink-soft">
+		<p class="mt-2 line-clamp-2 min-h-5 text-caption text-ink-soft">
 			{#if last}
 				<b class="font-bold wrap-anywhere text-ink">{last.task.title}</b>,
 				{m.today_finished_at({ time: formatClock(last.at, user.timeZone) })}

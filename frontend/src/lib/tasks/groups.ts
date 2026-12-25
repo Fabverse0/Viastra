@@ -31,9 +31,9 @@ export function groupByArea(
 	return groups.filter((group) => group.items.length > 0);
 }
 
-/** Two short cards that follow each other share a row. The others take a whole one. */
+/** Two cards with one task that follow each other share a row. The others take a whole one. */
 export function pairShort(groups: AreaGroup[]): boolean[] {
-	const short = groups.map(({ items }) => items.length <= 2);
+	const short = groups.map(({ items }) => items.length === 1);
 	const half = groups.map(() => false);
 	for (let index = 0; index + 1 < groups.length; index++) {
 		if (short[index] && short[index + 1]) {

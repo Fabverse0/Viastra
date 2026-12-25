@@ -21,7 +21,6 @@
 	import WeekChart from '#lib/components/today/WeekChart.svelte';
 	import TomorrowFocus from '#lib/components/TomorrowFocus.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
-	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { Action, refreshAll, useResource } from '#lib/data/resource.svelte.js';
@@ -139,14 +138,16 @@
 		</div>
 		<section class="tasks">
 			<h2 class="sr-only">{m.today_tasks()}</h2>
-			{#if items.length > 0}
-				<AreaCards {items} date={day.date} {areas} {areaOf} />
-			{:else}
-				<div class="card bg-paper-strong!">
-					<EmptyState text={plan.focus.length > 0 ? m.today_tasks_empty() : m.today_no_tasks()} />
-				</div>
-			{/if}
-			<div class="px-1"><QuickTask dueDate={day.date} label={m.today_quick_add()} /></div>
+			{#if items.length > 0}<AreaCards {items} date={day.date} {areas} {areaOf} />{/if}
+			<!-- On an empty day this is what the page asks for, so it gets the card. -->
+			<div class={items.length > 0 ? 'px-1' : 'card bg-paper-strong!'}>
+				{#if items.length === 0}
+					<p class="text-muted-foreground">
+						{plan.focus.length > 0 ? m.today_tasks_empty() : m.today_no_tasks()}
+					</p>
+				{/if}
+				<QuickTask dueDate={day.date} label={m.today_quick_add()} />
+			</div>
 		</section>
 		<div class="log">
 			{#key day.date}<LogCard date={day.date} />{/key}
@@ -243,20 +244,23 @@
 	.rest {
 		grid-area: rest;
 	}
+	/* The order of a phone is the order in the page. */
 	.board {
-		grid-template: 'sky' 'focus' 'tasks' 'log' 'goal' 'rest' / minmax(0, 1fr);
+		grid-template-areas: 'sky' 'focus' 'tasks' 'log' 'goal' 'rest';
+		grid-template-columns: minmax(0, 1fr);
 	}
 	@media (width >= 48rem) {
 		.board {
 			gap: 0.875rem;
-			grid-template: 'sky sky' 'focus tasks' 'log rest' 'goal goal' / repeat(2, minmax(0, 1fr));
+			grid-template-areas: 'sky sky' 'focus tasks' 'log rest' 'goal goal';
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 	@media (width >= 68rem) {
 		.board {
-			grid-template:
-				'sky sky log' 'focus tasks rest' auto 'goal goal rest' 1fr /
-				repeat(3, minmax(0, 1fr));
+			grid-template-areas: 'sky sky log' 'focus tasks rest' 'goal goal rest';
+			grid-template-rows: auto auto 1fr;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

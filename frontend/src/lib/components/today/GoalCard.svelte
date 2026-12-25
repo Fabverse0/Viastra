@@ -46,12 +46,14 @@
 <section class="card">
 	<div class="flex flex-wrap items-center justify-between gap-x-4">
 		<h2 class="text-heading">{m.today_goal()}</h2>
-		<a class="button-quiet -mr-3" href={resolve('/(app)/goals')}>{m.today_goals_all()}</a>
+		{#if ordered.length > 0}
+			<a class="button-quiet -mr-3" href={resolve('/(app)/goals')}>{m.today_goals_all()}</a>
+		{/if}
 	</div>
 	<ErrorNote error={goals.error} stale={goals.data !== undefined} onretry={goals.reload} />
 	{#if goals.data?.length === 0}
 		<EmptyState text={m.today_goal_none()}>
-			<a class="button" href={resolve('/(app)/goals')}>{m.today_goals_all()}</a>
+			<a class="button" href={resolve('/(app)/goals')}>{m.today_goal_open()}</a>
 		</EmptyState>
 	{:else}
 		{#if ordered.length > 1 && id}
@@ -175,17 +177,16 @@
 					</div>
 				</div>
 			{:else if detail.error === undefined && goals.error === undefined}
-				<p role="status" class="text-muted-foreground">{m.loading()}</p>
+				<!-- About as high as a goal, so that the page keeps its place while another one loads. -->
+				<p role="status" class="min-h-100 text-muted-foreground">{m.loading()}</p>
 			{/if}
 		</div>
 	{/if}
 </section>
 
 <style>
-	/* Keeps its place while another goal is loading. */
 	.body {
 		container-type: inline-size;
-		min-height: 26rem;
 		padding-top: 1rem;
 	}
 	.split {

@@ -103,6 +103,7 @@
 		.focus {
 			position: sticky;
 			top: 6.5rem;
+			height: min(100%, 32rem);
 			min-height: 22.625rem;
 		}
 	}

@@ -64,7 +64,7 @@ describe('groupByArea', () => {
 });
 
 it('lets two short cards share a row', () => {
-	const groups = [1, 2, 1, 5, 1].map((count) => ({
+	const groups = [1, 1, 1, 5, 1].map((count) => ({
 		area: undefined,
 		items: Array.from({ length: count }, (_, index) => item(task(String(index))))
 	}));
