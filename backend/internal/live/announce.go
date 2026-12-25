@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // clientHeader names the page that sends a change, so that it is not told about
@@ -48,3 +49,6 @@ func (h *Handler) Announce(next http.Handler) http.Handler {
 		returned = true
 	})
 }
+
+// Changed announces a change that did not come from a signed-in page.
+func (h *Handler) Changed(userID pgtype.UUID) { h.hub.Publish(userID, "") }
