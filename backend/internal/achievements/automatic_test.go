@@ -24,10 +24,10 @@ func TestCompletedGoal(t *testing.T) {
 	p := newApp(t).signIn(t, "owner")
 	goal := p.addGoal(t, "Goal")
 	p.wantTitles(t, "")
-	p.patch(t, goal, completeGoal)
+	date := completionDay(t, p.patch(t, goal, completeGoal))
 	got := p.only(t)
 	if got.Title != "Goal" || got.Source != "auto" || got.GoalID.String() != lastPart(goal) || got.MilestoneID.Valid ||
-		got.AreaID.String() != p.area || got.Date != p.today(t) || string(got.Evidence) != "[]" || got.ArchivedAt != nil {
+		got.AreaID.String() != p.area || got.Date != date || string(got.Evidence) != "[]" || got.ArchivedAt != nil {
 		t.Fatalf("achievement = %+v", got)
 	}
 	// Changes that do not concern the achievement leave it alone.
@@ -64,10 +64,10 @@ func TestCelebratedMilestone(t *testing.T) {
 
 	milestone := p.addMilestone(t, goal, withCelebration)
 	p.wantTitles(t, "")
-	p.patch(t, milestone, complete)
+	date := completionDay(t, p.patch(t, milestone, complete))
 	got := p.only(t)
 	if got.Title != "Milestone" || got.Source != "auto" || got.GoalID.String() != lastPart(goal) ||
-		got.MilestoneID.String() != lastPart(milestone) || got.AreaID.String() != p.area || got.Date != p.today(t) {
+		got.MilestoneID.String() != lastPart(milestone) || got.AreaID.String() != p.area || got.Date != date {
 		t.Fatalf("achievement = %+v", got)
 	}
 	for _, step := range []struct {
@@ -141,14 +141,14 @@ func TestEditsSurviveReopening(t *testing.T) {
 	// Unedited fields follow the goal, and the date is that of the last completion.
 	p.exec(t, "UPDATE achievements SET achieved_on = '2026-02-01'")
 	p.patch(t, goal, `{"status":"active","title":"Better goal"}`)
-	p.patch(t, goal, completeGoal)
+	want.Date = completionDay(t, p.patch(t, goal, completeGoal))
 	got := p.only(t)
 	want.Title, want.UpdatedAt = "Better goal", got.UpdatedAt
 	if string(got.Evidence) != string(want.Evidence) || string(got.Evidence) != evidence {
 		t.Fatalf("evidence = %s", got.Evidence)
 	}
 	got.Evidence, want.Evidence = nil, nil
-	if got.ID != want.ID || got.Title != want.Title || got.Description != want.Description || got.Date != p.today(t) ||
+	if got.ID != want.ID || got.Title != want.Title || got.Description != want.Description || got.Date != want.Date ||
 		!got.InCV || !got.InPortfolio || got.LinkedInPostedOn != want.LinkedInPostedOn || !got.CreatedAt.Equal(want.CreatedAt) {
 		t.Fatalf("after completing again = %+v, want %+v", got, want)
 	}
