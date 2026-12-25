@@ -24,7 +24,7 @@ export function usePages<P extends { nextCursor: string | null }, T extends { id
 		wanted = resource.data.pages + 1;
 		await resource.reload();
 		await tick();
-		if (![button, box, document.body].includes(document.activeElement as HTMLElement)) return;
+		if (![button, box, document.body].includes(document.activeElement)) return;
 		const { items } = resource.data;
 		const at = items.findIndex((item) => item.id === last);
 		const first = at < 0 ? undefined : items[at + 1];
