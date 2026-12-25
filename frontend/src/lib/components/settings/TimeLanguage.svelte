@@ -14,11 +14,14 @@
 		user,
 		canSwitch,
 		switchTo,
+		onsaved,
 		justSaved
 	}: {
 		user: User;
 		canSwitch: () => boolean;
 		switchTo: (locale: string) => void;
+		/** The account changed, and the page does not load anew by itself. */
+		onsaved: () => void;
 		justSaved: boolean;
 	} = $props();
 	const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -26,12 +29,12 @@
 	const action = new Action();
 	const draft = useDraft(
 		() => user,
-		profile,
-		(stored, form): PatchProfileInput => ({
-			...(stored.timeZone !== form.timeZone && { timeZone: form.timeZone }),
-			...(stored.locale !== form.locale && { locale: form.locale })
-		})
+		(stored) => ({ timeZone: stored.timeZone }),
+		(stored, form): PatchProfileInput =>
+			stored.timeZone === form.timeZone ? {} : { timeZone: form.timeZone }
 	);
+	// The select shows the app's language, so saving only switches it when another one was picked.
+	let locale = $state(getLocale());
 	let query = $state('');
 	let now = $state(Date.now());
 	let saved = $derived(justSaved);
@@ -48,13 +51,6 @@
 		const timer = setInterval(() => (now = Date.now()), 10000);
 		return () => clearInterval(timer);
 	});
-
-	function profile(user: User) {
-		return {
-			timeZone: user.timeZone,
-			locale: user.locale === 'en' ? ('en' as const) : ('id' as const)
-		};
-	}
 
 	/** Nothing for a saved zone that this browser does not know. */
 	function clock(zone: string, at: number) {
@@ -74,18 +70,23 @@
 	const zoneName = (zone: string) => zone.replaceAll('_', ' ');
 
 	export function dirty() {
-		return draft.changed;
+		return draft.changed || locale !== getLocale();
 	}
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (action.pending) return;
-		// The account may already have another language than this device.
-		const switching = draft.form.locale !== getLocale();
+		const switching = locale !== getLocale();
 		if (switching && !canSwitch()) return;
+		// The account takes the app's language too, for its notifications.
+		const language = locale !== user.locale ? { locale } : {};
+		const changed = draft.changed || locale !== user.locale;
 		saved = false;
-		saved = !draft.changed || (await draft.save(action, patchCurrentUser));
-		if (saved && switching) switchTo(draft.form.locale);
+		saved =
+			!changed || (await draft.save(action, (zone) => patchCurrentUser({ ...zone, ...language })));
+		if (!saved) return;
+		if (switching) switchTo(locale);
+		else if (changed) onsaved();
 	}
 </script>
 
@@ -135,7 +136,7 @@
 	</fieldset>
 	<label class="grid gap-1 text-caption">
 		{m.settings_language()}
-		<select class="field" disabled={action.pending} bind:value={draft.form.locale}>
+		<select class="field" disabled={action.pending} bind:value={locale}>
 			<option value="id" lang="id">{m.settings_id()}</option>
 			<option value="en" lang="en">{m.settings_en()}</option>
 		</select>
@@ -143,6 +144,6 @@
 	<button type="submit" class="button justify-self-start" aria-disabled={action.pending}>
 		{action.pending ? m.saving() : m.settings_save()}
 	</button>
-	<p role="status">{saved && !draft.changed ? m.settings_saved() : ''}</p>
+	<p role="status">{saved && !dirty() ? m.settings_saved() : ''}</p>
 	<p role="alert" class="text-destructive">{action.error ? settingsError(action.error) : ''}</p>
 </form>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 	import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon';
 	import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
@@ -9,10 +10,11 @@
 		patchArea,
 		reorderAreas,
 		type Area,
-		type CreateAreaInput
+		type CreateAreaInput,
+		type PatchAreaInput
 	} from '#lib/api/areas.js';
+	import { Draft } from '#lib/data/draft.svelte.js';
 	import { Action, useResource, type Loaded } from '#lib/data/resource.svelte.js';
-	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { areaPatch, moveArea } from '#lib/settings/preferences.js';
 	import { colours, icons, settingsError } from '#lib/settings/labels.js';
 	import Loadable from '#lib/components/Loadable.svelte';
@@ -30,19 +32,34 @@
 	});
 	const action = new Action();
 	const empty: CreateAreaInput = { name: '', icon: 'circle', color: 'gray' };
+	const draftOf = (stored: CreateAreaInput) =>
+		new Draft<CreateAreaInput, CreateAreaInput, PatchAreaInput>(
+			stored,
+			({ name, color, icon }) => ({ name, color, icon }),
+			areaPatch
+		);
+	// Kept while the page is open, so that closing the dialog by accident loses nothing.
+	const drafts = new SvelteMap<string, ReturnType<typeof draftOf>>();
+	let draft = $state.raw(draftOf(empty));
 	let original = $state.raw<Area>();
-	let form = $state<CreateAreaInput>({ ...empty });
 	let editing = $state(false);
 	let notice = $state('');
 	let dragging = $state('');
 	let target = $state('');
-	guardUnsaved(() => editing && Object.keys(areaPatch(original ?? empty, form)).length > 0);
+
+	export function dirty() {
+		return [...drafts.values()].some((kept) => kept.changed);
+	}
+
+	const discard = () => drafts.delete(original?.id ?? '');
 
 	function edit(area?: Area) {
 		if (action.pending) return;
 		original = area;
-		const { name, color, icon } = area ?? empty;
-		form = { name, color, icon };
+		let kept = drafts.get(area?.id ?? '');
+		if (kept) kept.follow(area ?? empty);
+		else drafts.set(area?.id ?? '', (kept = draftOf(area ?? empty)));
+		draft = kept;
 		notice = '';
 		action.error = undefined;
 		editing = true;
@@ -52,15 +69,17 @@
 		event.preventDefault();
 		if (action.pending) return;
 		const previous = original;
-		const input = { ...form, name: form.name.trim() };
-		if (previous && Object.keys(areaPatch(previous, input)).length === 0) {
+		const input = { ...draft.form, name: draft.form.name.trim() };
+		if (previous && !draft.changed) {
+			discard();
 			editing = false;
 			return;
 		}
 		const ok = await action.run(() =>
-			previous ? patchArea(previous.id, areaPatch(previous, input)) : createArea(input)
+			previous ? patchArea(previous.id, areaPatch(draft.stored, input)) : createArea(input)
 		);
 		if (!ok) return;
+		discard();
 		editing = false;
 		// Said after closing: screen readers skip the page behind an open dialog.
 		notice = m.area_saved({ name: input.name });
@@ -69,7 +88,9 @@
 	async function setArchived(area: Area, archived: boolean) {
 		if (action.pending) return;
 		notice = '';
+		if (archived && draft.changed && !confirm(m.area_archive_unsaved())) return;
 		if (!(await action.run(() => patchArea(area.id, { archived })))) return;
+		drafts.delete(area.id);
 		editing = false;
 		notice = archived ? m.area_removed({ name: area.name }) : m.area_restored({ name: area.name });
 		// The row that had the focus moved to the other list.
@@ -233,16 +254,16 @@
 		bind:open={editing}
 		title={original ? m.area_edit({ name: original.name }) : m.area_add()}
 	>
-		{#snippet children(close)}
+		{#snippet children(close: () => void)}
 			<form onsubmit={save} class="grid gap-3 wrap-anywhere">
 				<fieldset disabled={action.pending} class="grid min-w-0 gap-3">
 					<label class="grid gap-1 text-caption">
 						{m.area_name()}
-						<input type="text" required class="field" data-autofocus bind:value={form.name} />
+						<input type="text" required class="field" data-autofocus bind:value={draft.form.name} />
 					</label>
 					<label class="grid gap-1 text-caption">
 						{m.area_color()}
-						<select class="field" bind:value={form.color}>
+						<select class="field" bind:value={draft.form.color}>
 							{#each Object.entries(colours) as [value, label] (value)}
 								<option {value}>{label()}</option>
 							{/each}
@@ -250,14 +271,14 @@
 					</label>
 					<label class="grid gap-1 text-caption">
 						{m.area_icon()}
-						<select class="field" bind:value={form.icon}>
+						<select class="field" bind:value={draft.form.icon}>
 							{#each Object.entries(icons) as [value, label] (value)}
 								<option {value}>{label()}</option>
 							{/each}
 						</select>
 					</label>
 				</fieldset>
-				<AreaLabel area={{ ...form, name: form.name.trim() || m.area_name() }} />
+				<AreaLabel area={{ ...draft.form, name: draft.form.name.trim() || m.area_name() }} />
 				<p role="alert" class="text-destructive">
 					{action.error ? settingsError(action.error) : ''}
 				</p>
@@ -265,7 +286,16 @@
 					<button type="submit" class="button button-solid" aria-disabled={action.pending}>
 						{action.pending ? m.saving() : m.area_save()}
 					</button>
-					<button type="button" class="button" onclick={close}>{m.area_cancel()}</button>
+					<button
+						type="button"
+						class="button"
+						onclick={() => {
+							discard();
+							close();
+						}}
+					>
+						{m.area_cancel()}
+					</button>
 					{#if original}
 						{const area = $derived(original)}
 						<button

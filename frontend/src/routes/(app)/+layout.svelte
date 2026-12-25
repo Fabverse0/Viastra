@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { connectLive } from '#lib/api/live.js';
@@ -6,6 +7,7 @@
 	import { refreshAll } from '#lib/data/resource.svelte.js';
 	import { session, watchSignIn } from '#lib/data/session.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { refreshPush } from '#lib/push.js';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -13,6 +15,9 @@
 	// The navigation sits beside the content on a wide screen and below it on a phone. It moves in
 	// the DOM too, so keyboard focus follows what is on screen. Same width as Tailwind's md.
 	const wide = new MediaQuery('min-width: 48rem');
+
+	// A browser may replace its push subscription. This never asks for permission.
+	onMount(() => void refreshPush(data.user.id).catch(() => undefined));
 
 	// This page only opens with a session, and may still know that an earlier one ended.
 	$effect(() => {
