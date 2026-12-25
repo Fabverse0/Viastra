@@ -1,6 +1,6 @@
 # Referensi Desain
 
-Hasil mempelajari 27 situs UI pada 25 Desember 2026. Satu situs tidak ditemukan dan satu lagi sudah pindah alamat, lihat bagian terakhir. File ini bahan untuk memilih arah desain, bukan keputusan. Kalau arahnya sudah dipilih, aturannya ditulis di `DESIGN.md`.
+Hasil mempelajari 27 situs UI pada 25 Desember 2026. Satu situs tidak ditemukan dan satu lagi sudah pindah alamat, lihat bagian terakhir. File ini catatan riset, bukan keputusan. Arahnya sudah dipilih dan ditulis di `DESIGN.md`. Dari sini diambil cap tanggal, centang yang ditahan sebentar, dan ikon per area. Tiga arah di bawah disimpan sebagai catatan saja.
 
 Tiga prototipe pertama halaman Hari ini (Tenang, Jurnal, Panel) sudah ditolak karena terasa generik. Hampir semua situs di sini punya gaya yang sama dengan prototipe itu: latar hampir hitam atau putih, kartu abu-abu membulat, garis tipis, satu warna aksen. Jadi yang diambil adalah ide per bagian, bukan gaya situsnya.
 
