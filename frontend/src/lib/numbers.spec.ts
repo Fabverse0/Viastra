@@ -13,7 +13,7 @@ describe('formatNumber', () => {
 	});
 
 	it('reads exact amounts from the API and sends the same amounts back', () => {
-		const [large, trailingZero] = JSON.parse('[999999999999.99, 12.50]');
+		const [large, trailingZero] = JSON.parse('[999999999999.99, 12.50]') as number[];
 		expect(JSON.stringify([large, trailingZero])).toBe('[999999999999.99,12.5]');
 		expect(formatNumber(trailingZero, 'id')).toBe('12,5');
 		expect(formatNumber(trailingZero, 'en')).toBe('12.5');

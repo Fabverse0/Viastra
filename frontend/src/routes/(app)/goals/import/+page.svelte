@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
 		hasGoalImportProblems,
@@ -6,7 +7,6 @@
 		type GoalImportIssue,
 		type GoalImportResult
 	} from '#lib/api/goal-import.js';
-	import { tick } from 'svelte';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { Action } from '#lib/data/resource.svelte.js';
