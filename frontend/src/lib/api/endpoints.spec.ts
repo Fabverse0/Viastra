@@ -141,6 +141,7 @@ const event: TimelineItem = {
 	entityType: 'daily_log',
 	entityId: id,
 	entityDate: date,
+	goalId: null,
 	mood: 4
 };
 const importResult: GoalImportResult = {

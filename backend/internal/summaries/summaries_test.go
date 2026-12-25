@@ -72,7 +72,7 @@ func newApp(t *testing.T) *testApp {
 	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	taskService := tasks.NewService(pool, areaService, now)
 	manifestingService := manifesting.NewService(pool, areaService, now)
-	reviewService := reviews.NewService(pool, now, areaService, goalService, timeline.NewService(pool), dailylog.NewService(pool, now),
+	reviewService := reviews.NewService(pool, now, areaService, goalService, timeline.NewService(pool, goalService.MilestoneGoals), dailylog.NewService(pool, now),
 		taskService, achievements.NewService(pool, areaService, now), manifestingService)
 	a.service = summaries.NewService(taskService, goalService, inbox.NewService(pool, nil, nil), manifestingService, reviewService)
 	summaries.NewHandler(a.service, now, logger).Register(router, authHandler.RequireUser)

@@ -92,7 +92,7 @@ func newTestApp(t *testing.T) *testApp {
 	inbox.NewHandler(inboxService, logger).Register(router, guard)
 	logService := dailylog.NewService(db, now)
 	dailylog.NewHandler(logService, logger).Register(router, guard)
-	timelineService := timeline.NewService(db)
+	timelineService := timeline.NewService(db, goalService.MilestoneGoals)
 	timeline.NewHandler(timelineService, logger).Register(router, guard, func(ctx context.Context) (pgtype.UUID, string) {
 		user := auth.CurrentUser(ctx)
 		return user.ID, user.TimeZone
