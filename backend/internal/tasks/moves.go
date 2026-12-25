@@ -116,6 +116,14 @@ func (s *Service) planOccurrence(ctx context.Context, user auth.User, id pgtype.
 		if err != nil {
 			return err
 		}
+		// A row can be left of a date that the rule lost. No view shows it any more.
+		if current.status() != "done" && !current.row.PlannedDate.Valid {
+			if matches, err := occursOn(task, date); err != nil {
+				return err
+			} else if !matches {
+				return errInvalidOccurrence
+			}
+		}
 		if in.Plan.Set && occurrencePlan(current.row) != target {
 			if current, err = s.storePlan(ctx, q, user, task, current, target); err != nil {
 				return err

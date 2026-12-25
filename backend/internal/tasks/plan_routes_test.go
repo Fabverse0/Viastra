@@ -471,3 +471,17 @@ func TestArchivingKeepsPlans(t *testing.T) {
 	a.onDay(t, token, "2027-01-06", "2027-01-07 open")
 	a.onDay(t, token, "2027-01-07")
 }
+
+// A row that is left of an occurrence does not bring back a date that the rule lost.
+func TestLostDatesCannotBeMoved(t *testing.T) {
+	a := newApp(t, "2027-01-04T20:00:00Z")
+	token := a.signIn(t, "owner")
+	id := a.create(t, token, tasksPath, `{"title":"Run","recurrenceRule":"FREQ=WEEKLY;BYDAY=TH","recurrenceStart":"2027-01-01"}`)
+	a.setStatus(t, token, id, "2027-01-07", "skipped")
+	a.setStatus(t, token, id, "2027-01-07", "open")
+	for _, change := range []string{`{"recurrenceRule":"FREQ=WEEKLY;BYDAY=MO"}`, `{"recurrenceRule":null}`} {
+		a.patchTask(t, token, id, change)
+		want(t, a.request(t, token, http.MethodPatch, occurrencePath(id, "2027-01-07"), `{"plan":{"date":"2027-01-08"}}`), 422, "invalid_occurrence")
+		a.onDay(t, token, "2027-01-08")
+	}
+}
