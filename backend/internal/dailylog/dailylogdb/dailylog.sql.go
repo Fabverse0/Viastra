@@ -97,20 +97,20 @@ func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]ListLogsR
 	return items, nil
 }
 
-const lockMood = `-- name: LockMood :exec
+const lockLog = `-- name: LockLog :exec
 SELECT pg_advisory_xact_lock(hashtextextended(
-    'dailylog:mood:' || $1::uuid::text || ':' ||
+    'dailylog:write:' || $1::uuid::text || ':' ||
     ($2::date - DATE '2000-01-01')::text, 0
 ))
 `
 
-type LockMoodParams struct {
+type LockLogParams struct {
 	UserID  pgtype.UUID
 	LogDate pgtype.Date
 }
 
-func (q *Queries) LockMood(ctx context.Context, arg LockMoodParams) error {
-	_, err := q.db.Exec(ctx, lockMood, arg.UserID, arg.LogDate)
+func (q *Queries) LockLog(ctx context.Context, arg LockLogParams) error {
+	_, err := q.db.Exec(ctx, lockLog, arg.UserID, arg.LogDate)
 	return err
 }
 
@@ -218,8 +218,7 @@ type UpsertLogRow struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
-// One statement, so that concurrent edits of different fields both survive:
-// a conflicting insert waits for the other and then updates its committed row.
+// Updates only the fields sent by the caller.
 func (q *Queries) UpsertLog(ctx context.Context, arg UpsertLogParams) (UpsertLogRow, error) {
 	row := q.db.QueryRow(ctx, upsertLog,
 		arg.UserID,

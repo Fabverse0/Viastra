@@ -96,8 +96,11 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, action stri
 	var expected noteError
 	if errors.As(err, &expected) {
 		status := http.StatusUnprocessableEntity
-		if expected == errNotFound {
+		switch expected {
+		case errNotFound:
 			status = http.StatusNotFound
+		case errStaleEdit:
+			status = http.StatusConflict
 		}
 		httpserver.WriteError(w, r, status, string(expected))
 		return

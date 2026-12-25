@@ -441,3 +441,15 @@ func TestUnexpectedErrorDoesNotExposeContent(t *testing.T) {
 		t.Fatalf("expected only safe database diagnostics, got: %s", logs)
 	}
 }
+
+func TestDailyLogRejectsStaleFirstEdit(t *testing.T) {
+	a := newTestApp(t)
+	token := a.signIn(t, "owner")
+	date := a.today(t, token)
+	a.patch(t, token, date, `{"note":"Other device","expectedUpdatedAt":null}`)
+	stale := a.request(t, token, http.MethodPatch, logsPath+"/"+date, `{"note":"Stale edit","expectedUpdatedAt":null}`)
+	wantResponse(t, stale, http.StatusConflict, "stale_edit")
+	if got := a.get(t, token, date).Note; got != "Other device" {
+		t.Fatalf("stored note = %q", got)
+	}
+}

@@ -3,6 +3,7 @@ package dailylog
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -30,13 +31,15 @@ const (
 	errInvalidGratitude logError = "invalid_gratitude"
 	errDateInFuture     logError = "date_in_future"
 	errInvalidRange     logError = "invalid_range"
+	errStaleEdit        logError = "stale_edit"
 )
 
 type patchInput struct {
-	Mood      request.Nullable[int16] `json:"mood"`
-	MoodTags  request.Field[[]string] `json:"moodTags"`
-	Note      request.Field[string]   `json:"note"`
-	Gratitude request.Field[string]   `json:"gratitude"`
+	Mood              request.Nullable[int16]     `json:"mood"`
+	MoodTags          request.Field[[]string]     `json:"moodTags"`
+	Note              request.Field[string]       `json:"note"`
+	Gratitude         request.Field[string]       `json:"gratitude"`
+	ExpectedUpdatedAt request.Nullable[time.Time] `json:"expectedUpdatedAt"`
 }
 
 func (in patchInput) empty() bool {

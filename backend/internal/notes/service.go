@@ -197,8 +197,18 @@ func (s *Service) patch(ctx context.Context, userID, id pgtype.UUID, input patch
 	var row notesdb.UpdateNoteRow
 	// Under read committed, a save that waited for another one sees its links.
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		q := s.queries.WithTx(tx)
+		if input.ExpectedUpdatedAt.Set {
+			version, err := q.GetNoteVersionForUpdate(ctx, notesdb.GetNoteVersionForUpdateParams{UserID: userID, ID: id})
+			if err != nil {
+				return err
+			}
+			if !version.Time.Equal(input.ExpectedUpdatedAt.Value) {
+				return errStaleEdit
+			}
+		}
 		var err error
-		row, err = s.queries.WithTx(tx).UpdateNote(ctx, params)
+		row, err = q.UpdateNote(ctx, params)
 		if err != nil || !input.Body.Set {
 			return err
 		}

@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	sessionCookie = "viastra_session"
-	flowCookie    = "viastra_login"
+	sessionCookie   = "viastra_session"
+	pageOwnerHeader = "X-Viastra-User"
+	flowCookie      = "viastra_login"
 )
 
 // Codes passed to the login page, which translates them.
@@ -94,6 +95,11 @@ func (h *Handler) RequireUser(next http.Handler) http.Handler {
 		}
 		if err != nil {
 			h.internalError(w, r, "authenticate", err)
+			return
+		}
+		if expected := r.Header.Get(pageOwnerHeader); expected != "" && expected != user.ID.String() {
+			w.Header().Set("X-Viastra-Session-Changed", "true")
+			httpserver.WriteError(w, r, http.StatusUnauthorized, "unauthenticated")
 			return
 		}
 		if extended {
@@ -178,6 +184,20 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	if token := h.cookies.get(r, sessionCookie); token != "" {
+		if expected := r.Header.Get(pageOwnerHeader); expected != "" {
+			user, _, err := h.service.Authenticate(r.Context(), token)
+			switch {
+			case errors.Is(err, ErrNoSession):
+				// A session that already ended can still clear its cookie.
+			case err != nil:
+				h.internalError(w, r, "authenticate before sign out", err)
+				return
+			case expected != user.ID.String():
+				w.Header().Set("X-Viastra-Session-Changed", "true")
+				httpserver.WriteError(w, r, http.StatusUnauthorized, "unauthenticated")
+				return
+			}
+		}
 		if err := h.service.SignOut(r.Context(), token); err != nil {
 			h.internalError(w, r, "sign out", err)
 			return

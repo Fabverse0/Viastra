@@ -29,6 +29,9 @@ SELECT id, title, body, frontmatter, created_at, updated_at, archived_at
 FROM notes
 WHERE user_id = $1 AND id = $2;
 
+-- name: GetNoteVersionForUpdate :one
+SELECT updated_at FROM notes WHERE user_id = $1 AND id = $2 FOR UPDATE;
+
 -- name: CreateNote :one
 INSERT INTO notes (user_id, title, body, frontmatter)
 VALUES ($1, $2, $3, $4)

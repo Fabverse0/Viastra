@@ -612,7 +612,7 @@ func docsWriting(t *testing.T, p docsPerson, days docsDays) {
 
 	const notes = "/api/notes"
 	note := p.add(t, notes, `{"title":"Shoes","body":"Compare two pairs.","frontmatter":{"tags":["running"]}}`)
-	p.ok(t, "GET", notes+"/"+note, "")
+	noteVersion := p.ok(t, "GET", notes+"/"+note, "")["updatedAt"].(string)
 	p.pages(t, notes+"?")
 	p.ok(t, "GET", notes+"?q=pairs", "")
 	for _, target := range [][2]string{{"POST", notes}, {"PATCH", notes + "/" + note}} {
@@ -623,14 +623,17 @@ func docsWriting(t *testing.T, p docsPerson, days docsDays) {
 	p.refused(t, 422, "invalid_query", "GET", notes+"?q="+strings.Repeat("a", 201), "")
 	p.refused(t, 422, "invalid_limit", "GET", notes+"?limit=x", "")
 	p.refused(t, 422, "invalid_cursor", "GET", notes+"?cursor=x", "")
-	p.ok(t, "PATCH", notes+"/"+note, `{"title":"Old shoes","body":"","frontmatter":{},"archived":true}`)
+	p.ok(t, "PATCH", notes+"/"+note, fmt.Sprintf(`{"title":"Old shoes","body":"","frontmatter":{},"archived":true,"expectedUpdatedAt":%q}`, noteVersion))
+	p.refused(t, 409, "stale_edit", "PATCH", notes+"/"+note, fmt.Sprintf(`{"title":"Stale","expectedUpdatedAt":%q}`, noteVersion))
 	p.ok(t, "PATCH", notes+"/"+note, `{}`)
 	p.ok(t, "GET", notes+"?archived=true", "")
 
 	const logs = "/api/daily-logs"
 	today := logs + "/" + days.at(0)
 	p.ok(t, "GET", logs+"/today", "")
-	p.ok(t, "PATCH", today, `{"mood":4,"moodTags":["calm"],"note":"A quiet day.","gratitude":"Sunshine"}`)
+	logVersion := p.ok(t, "PATCH", today, `{"mood":4,"moodTags":["calm"],"note":"A quiet day.","gratitude":"Sunshine","expectedUpdatedAt":null}`)["updatedAt"].(string)
+	p.ok(t, "PATCH", today, fmt.Sprintf(`{"note":"A quiet day.","expectedUpdatedAt":%q}`, logVersion))
+	p.refused(t, 409, "stale_edit", "PATCH", today, `{"note":"Stale","expectedUpdatedAt":null}`)
 	p.ok(t, "PATCH", logs+"/"+days.at(-1), `{"mood":null,"note":"Forgot the mood."}`)
 	p.ok(t, "PATCH", today, `{}`)
 	p.ok(t, "GET", today, "")
@@ -734,7 +737,9 @@ func docsLookingBack(t *testing.T, p docsPerson, days docsDays) {
 // docsListening covers the event stream.
 func docsListening(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	const events = "/api/events"
-	listen := docsCall{method: "GET", path: events + "?client=a-page_with-an-ID", session: p.session, stream: true}
+	userID := p.ok(t, "GET", "/api/me", "")["id"].(string)
+	p.refused(t, 401, "unauthenticated", "GET", events+"?user="+docsNoSuchID, "")
+	listen := docsCall{method: "GET", path: events + "?client=a-page_with-an-ID&user=" + userID, session: p.session, stream: true}
 	if got := p.send(t, listen); got.Code != 200 || got.Body.String() != "event: changed\ndata: {}\n\n" {
 		t.Errorf("GET %s = %d %q, want one event", events, got.Code, got.Body)
 	}
@@ -931,6 +936,8 @@ func docsCommonErrors(t *testing.T, p docsPerson, days docsDays) {
 }
 
 func docsLeave(t *testing.T, p docsPerson) {
+	otherOwner := docsCall{method: "POST", path: "/api/auth/logout", session: p.session, header: http.Header{"X-Viastra-User": {docsNoSuchID}}}
+	docsWantError(t, "sign out from a different account", p.send(t, otherOwner), 401, "unauthenticated")
 	p.ok(t, "POST", "/api/auth/logout-all", "")
 	p.ok(t, "POST", "/api/auth/logout", "")
 }
