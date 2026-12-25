@@ -687,7 +687,6 @@
 	"wish_locked_until": "Locked until {goal} is done",
 	"wish_locked_text": "This is the reward for {goal}. Once that goal is done, you can mark it as come true.",
 	"wish_locked_cancelled": "The goal {goal} was cancelled, so its reward stays locked. Choose another goal or remove the link with Edit wish.",
-	"wish_fulfilled": "Came true",
 	"wish_fulfilled_on": "Came true on {date}",
 	"wish_fulfil": "Mark as come true",
 	"wish_fulfil_name": "Came true: {title}",

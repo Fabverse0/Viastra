@@ -687,7 +687,6 @@
 	"wish_locked_until": "Terkunci sampai {goal} tercapai",
 	"wish_locked_text": "Ini hadiah untuk {goal}. Setelah goal itu tercapai, kamu bisa menandainya terwujud.",
 	"wish_locked_cancelled": "Goal {goal} dibatalkan, jadi hadiahnya tetap terkunci. Pilih goal lain atau lepas tautannya lewat Ubah keinginan.",
-	"wish_fulfilled": "Terwujud",
 	"wish_fulfilled_on": "Terwujud {date}",
 	"wish_fulfil": "Tandai terwujud",
 	"wish_fulfil_name": "Terwujud: {title}",
