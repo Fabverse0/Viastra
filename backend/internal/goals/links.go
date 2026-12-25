@@ -21,6 +21,17 @@ func (s *Service) LookUp(ctx context.Context, userID pgtype.UUID, ids []pgtype.U
 	return items, err
 }
 
+// MilestoneGoals returns the goal of each of these milestones. One that does not
+// exist or belongs to someone else is missing from the result.
+func (s *Service) MilestoneGoals(ctx context.Context, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]pgtype.UUID, error) {
+	rows, err := goalsdb.New(s.pool).LookUpMilestones(ctx, goalsdb.LookUpMilestonesParams{UserID: userID, Ids: ids})
+	goals := make(map[pgtype.UUID]pgtype.UUID, len(rows))
+	for _, row := range rows {
+		goals[row.ID] = row.GoalID
+	}
+	return goals, err
+}
+
 // LookUpMilestones describes milestones that a link leads to. It is a links.Lookup.
 func (s *Service) LookUpMilestones(ctx context.Context, userID pgtype.UUID, ids []pgtype.UUID) ([]links.Item, error) {
 	rows, err := goalsdb.New(s.pool).LookUpMilestones(ctx, goalsdb.LookUpMilestonesParams{UserID: userID, Ids: ids})

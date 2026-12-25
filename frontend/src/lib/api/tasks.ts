@@ -22,6 +22,7 @@ export type Task = Omit<Required<CreateTaskInput>, 'completed'> & {
 };
 
 export type TaskFilters = {
+	/** Includes the tasks of milestones whose goal is in this area. */
 	areaId?: string;
 	milestoneId?: string;
 	archived?: boolean;
@@ -40,6 +41,11 @@ export type TaskOccurrence = {
 };
 
 export type Focus = { date: string; focus: Task[] };
+/** How many focuses a day had, and how many of them are done. */
+export type FocusDay = { date: string; total: number; done: number };
+/** Only days with a focus, oldest first. */
+export type FocusDays = { from: string; to: string; days: FocusDay[] };
+
 export type TaskDay = Focus & {
 	dueTasks: Task[];
 	occurrences: TaskOccurrence[];
@@ -93,6 +99,11 @@ export async function setOccurrenceStatus(
 		method: 'PUT',
 		body: { status }
 	});
+}
+
+/** At most 366 days, both ends included. */
+export function getFocusDays(range: { from: string; to: string }, options?: ApiOptions) {
+	return request<FocusDays>('/focus', { ...options, query: range });
 }
 
 export async function setFocus(date: string, taskIds: readonly string[], options?: ApiOptions) {

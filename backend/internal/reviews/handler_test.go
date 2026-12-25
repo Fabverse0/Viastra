@@ -58,7 +58,7 @@ func newTestApp(t *testing.T) *testApp {
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	goalService := goals.NewService(pool, areaService, tasks.CountMilestoneTasks, achievements.Sync)
 	now := func() time.Time { return a.now }
-	service := NewService(pool, now, areaService, goalService, timeline.NewService(pool), dailylog.NewService(pool, now),
+	service := NewService(pool, now, areaService, goalService, timeline.NewService(pool, goalService.MilestoneGoals), dailylog.NewService(pool, now),
 		tasks.NewService(pool, areaService, now), achievements.NewService(pool, areaService, now),
 		manifesting.NewService(pool, areaService, now))
 	NewHandler(service, logger).Register(router, authHandler.RequireUser)

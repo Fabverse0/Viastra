@@ -18,6 +18,8 @@ export type TimelineItem = {
 		'task' | 'milestone' | 'goal' | 'note' | 'achievement' | 'wishlist_item' | 'daily_log';
 	entityId: string;
 	entityDate: string | null;
+	/** The goal of a milestone event, null for every other one. */
+	goalId: string | null;
 	title?: string;
 	mood?: Mood;
 };

@@ -900,7 +900,9 @@ paths:
       tags: [Tasks]
       operationId: listTasks
       summary: List tasks
-      description: The last changed first.
+      description: >-
+        The last changed first. `areaId` also lists the tasks of milestones whose goal is in that
+        area, because such a task has no `areaId` of its own. Archived milestones and goals count.
       parameters:
         - {name: areaId, in: query, schema: {type: string, format: uuid}}
         - {name: milestoneId, in: query, schema: {type: string, format: uuid}}
@@ -1149,6 +1151,55 @@ paths:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
                 properties: {error: {enum: [invalid_status, invalid_occurrence, date_in_future]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/focus:
+    get:
+      tags: [Tasks]
+      operationId: listFocusDays
+      summary: Count the focuses of a period
+      description: |
+        Only days with at least one focus, the oldest first. A focus is done as in the day view: the
+        task is completed, whenever that happened, or its occurrence of that day is done. A skipped
+        occurrence is not done, and an archived task is not counted. Computed when read, so reopening
+        a task changes its days. `date` is the day the focus was chosen for, which changes at 03.00.
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - name: to
+          in: query
+          required: true
+          description: The last day, included. At most 366 days from `from`, counting both.
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: The counts per day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, days]
+                additionalProperties: false
+                properties:
+                  from: {type: string, format: date}
+                  to: {type: string, format: date}
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, total, done]
+                      additionalProperties: false
+                      properties:
+                        date: {type: string, format: date}
+                        total: {type: integer, minimum: 1, maximum: 3}
+                        done: {type: integer, minimum: 0, maximum: 3}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_range]}}
         "500": {$ref: "#/components/responses/Internal"}
   /api/focus/{date}:
     parameters:
@@ -3160,7 +3211,7 @@ components:
       type: object
       required:
         [id, areaId, title, description, startDate, endDate, status, progressType, manualProgress,
-         targetValue, unit, currentValue, progress, completedAt, archivedAt]
+         targetValue, unit, currentValue, progress, lastProgressAt, completedAt, archivedAt]
       properties:
         id: {type: string, format: uuid}
         areaId: {type: string, format: uuid}
@@ -3185,6 +3236,20 @@ components:
           minimum: 0
           maximum: 100
           description: Percent. Null for an `auto` goal without milestones.
+        lastProgressAt:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the goal last moved forward, or null if it never did. The newest of these, for every
+            `progressType`:
+
+            - a milestone was completed;
+            - a task of a milestone was done, a one-off task or one occurrence of a recurring one;
+            - an entry was added (the moment it was added, not its `date`).
+
+            Only what still stands counts: nothing reopened, skipped or archived, and nothing under an
+            archived milestone. A change of `manualProgress` does **not** count, because its moment is
+            not stored, so a `manual` goal that is only rated by hand stays null.
         completedAt: {type: [string, "null"], format: date-time}
         archivedAt: {type: [string, "null"], format: date-time}
     Goal:
@@ -3207,7 +3272,7 @@ components:
         celebrate: {type: boolean, description: Whether the app celebrates when it is completed.}
     Milestone:
       type: object
-      required: [id, goalId, title, dueDate, position, celebrate, completedAt, archivedAt]
+      required: [id, goalId, title, dueDate, position, celebrate, progress, completedAt, archivedAt]
       additionalProperties: false
       properties:
         id: {type: string, format: uuid}
@@ -3216,6 +3281,14 @@ components:
         dueDate: {type: [string, "null"], format: date}
         position: {type: integer}
         celebrate: {type: boolean}
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: |
+            Percent: 100 when completed, otherwise the done share of its one-off tasks that are not
+            archived, rounded down, and 0 without such tasks. An `auto` goal averages the milestones
+            that are not archived.
         completedAt: {type: [string, "null"], format: date-time}
         archivedAt: {type: [string, "null"], format: date-time}
     GoalEntryInputFields:
@@ -3544,7 +3617,7 @@ components:
 
     TimelineItem:
       type: object
-      required: [id, type, source, occurredAt, day, entityType, entityId, entityDate]
+      required: [id, type, source, occurredAt, day, entityType, entityId, entityDate, goalId]
       additionalProperties: false
       properties:
         id: {type: string, format: uuid}
@@ -3569,6 +3642,12 @@ components:
           type: [string, "null"]
           format: date
           description: The day of a daily log or of an occurrence of a recurring task.
+        goalId:
+          type: [string, "null"]
+          format: uuid
+          description: >-
+            The goal of the milestone, so that the event can be linked. Looked up when read, archived
+            goals included. Null for every other entity type.
         title: {type: string, description: The title at that moment. Absent for `mood.recorded`.}
         mood: {type: integer, minimum: 1, maximum: 5, description: Only for `mood.recorded`.}
 

@@ -37,6 +37,14 @@ Kemunculannya dihitung saat dibutuhkan, misalnya saat halaman Hari ini dibuka. T
 - Tanggal mulai yang tidak cocok dengan aturannya dilewati dan tidak mengurangi `COUNT`.
 - Saat aturan diubah tanpa tanggal mulai baru, hitungan dimulai dari tanggal yang lebih akhir antara hari ini dan tanggal mulai lama. `COUNT` dihitung ulang dari titik mulai itu. Semua kemunculan yang sudah disimpan tetap menjadi riwayat, dan yang berstatus selesai tetap tampil pada tanggal kemunculannya.
 
+## Fokus selesai per hari
+
+`GET /api/focus?from=&to=` menghitung jumlah fokus dan yang selesai untuk tiap hari, dipakai untuk cap tanggal. Tidak ada yang disimpan. Aturan "selesai" sama dengan tampilan hari:
+
+- tugas berulang: kemunculan **pada tanggal fokus itu** berstatus selesai. Yang dilewati tidak dihitung.
+- tugas sekali: punya `completed_at`, **kapan pun** diselesaikan. Fokus hari Senin yang baru dicentang hari Jumat membuat Senin mendapat cap belakangan.
+- tugas yang diarsipkan tidak dihitung, sama seperti di daftar fokus.
+
 ## Belum diputuskan
 
 - Aturan dari Google Calendar yang memakai `WKST` atau `BYSETPOS` masih ditolak. Ditinjau saat sinkronisasi di Fase 2.

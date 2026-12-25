@@ -52,6 +52,7 @@ const (
 	errInvalidFocusTask  ValidationError = "invalid_focus_task"
 	errInvalidFocusDate  ValidationError = "invalid_focus_date"
 	errInvalidDays       ValidationError = "invalid_days"
+	errInvalidRange      ValidationError = "invalid_range"
 )
 
 var (
@@ -116,6 +117,17 @@ func taskText(title, notes string) (string, error) {
 func parseDate(raw string) (time.Time, bool) {
 	date, err := time.Parse(time.DateOnly, raw)
 	return date, err == nil && date.Year() >= 2000 && date.Year() < 2100
+}
+
+const maxFocusRange = 366 // days, both ends included
+
+func focusRange(query url.Values) (from, to time.Time, err error) {
+	from, fromOK := parseDate(query.Get("from"))
+	to, toOK := parseDate(query.Get("to"))
+	if !fromOK || !toOK || to.Before(from) || !to.Before(from.AddDate(0, 0, maxFocusRange)) {
+		return from, to, errInvalidRange
+	}
+	return from, to, nil
 }
 
 func pgDate(date time.Time) pgtype.Date {

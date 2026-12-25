@@ -103,6 +103,18 @@ type focusResponse struct {
 	Focus []taskResponse `json:"focus"`
 }
 
+type focusRangeResponse struct {
+	From string     `json:"from"`
+	To   string     `json:"to"`
+	Days []focusDay `json:"days"`
+}
+
+type focusDay struct {
+	Date  string `json:"date"`
+	Total int64  `json:"total"`
+	Done  int64  `json:"done"`
+}
+
 type dayResponse struct {
 	Date           string               `json:"date"`
 	DueTasks       []taskResponse       `json:"dueTasks"`
