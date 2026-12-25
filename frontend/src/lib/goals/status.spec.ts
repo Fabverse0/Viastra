@@ -14,8 +14,7 @@ const goal = {
 	targetValue: null,
 	archivedAt: null
 } as Goal;
-const after = (days: number) =>
-	new Date(Date.UTC(2027, 0, 1 + days)).toISOString().slice(0, 10);
+const after = (days: number) => new Date(Date.UTC(2027, 0, 1 + days)).toISOString().slice(0, 10);
 
 describe('timePassed', () => {
 	it('counts the days that are over', () => {

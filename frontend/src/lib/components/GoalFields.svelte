@@ -18,7 +18,7 @@
 
 <div class="space-y-4">
 	<div>
-		<label for="{id}-title">{m.task_title()}</label>
+		<label for="{id}-title" class="mb-1.5 block text-sm font-semibold">{m.task_title()}</label>
 		<input
 			id="{id}-title"
 			class="field"
@@ -29,7 +29,7 @@
 		/>
 	</div>
 	<div>
-		<label for="{id}-area">{m.task_area()}</label>
+		<label for="{id}-area" class="mb-1.5 block text-sm font-semibold">{m.task_area()}</label>
 		<select id="{id}-area" class="field" bind:value={form.areaId} required>
 			<option value="" disabled>{m.goal_choose_area()}</option>
 			{#each areas as area (area.id)}
@@ -41,7 +41,7 @@
 	</div>
 	<div class="grid gap-4 sm:grid-cols-2">
 		<div>
-			<label for="{id}-start">{m.goal_start()}</label>
+			<label for="{id}-start" class="mb-1.5 block text-sm font-semibold">{m.goal_start()}</label>
 			<input
 				id="{id}-start"
 				type="date"
@@ -53,7 +53,7 @@
 			/>
 		</div>
 		<div>
-			<label for="{id}-end">{m.goal_end()}</label>
+			<label for="{id}-end" class="mb-1.5 block text-sm font-semibold">{m.goal_end()}</label>
 			<input
 				id="{id}-end"
 				type="date"
@@ -66,7 +66,7 @@
 		</div>
 	</div>
 	<fieldset>
-		<legend>{m.goal_progress_type()}</legend>
+		<legend class="mb-1 text-sm font-semibold">{m.goal_progress_type()}</legend>
 		{#each progressTypes as type (type.value)}
 			<label class="choice">
 				<input type="radio" bind:group={form.progressType} value={type.value} />
@@ -77,7 +77,9 @@
 	{#if form.progressType === 'target'}
 		<div class="grid gap-4 sm:grid-cols-2">
 			<div>
-				<label for="{id}-target">{m.goal_target()}</label>
+				<label for="{id}-target" class="mb-1.5 block text-sm font-semibold">
+					{m.goal_target()}
+				</label>
 				<input
 					id="{id}-target"
 					type="number"
@@ -91,7 +93,7 @@
 				/>
 			</div>
 			<div>
-				<label for="{id}-unit">{m.goal_unit()}</label>
+				<label for="{id}-unit" class="mb-1.5 block text-sm font-semibold">{m.goal_unit()}</label>
 				<input
 					id="{id}-unit"
 					class="field"
@@ -103,7 +105,9 @@
 		</div>
 	{/if}
 	<div>
-		<label for="{id}-description">{m.goal_description()}</label>
+		<label for="{id}-description" class="mb-1.5 block text-sm font-semibold">
+			{m.goal_description()}
+		</label>
 		<textarea
 			id="{id}-description"
 			class="field"

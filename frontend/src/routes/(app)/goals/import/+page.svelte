@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
 	import { resolve } from '$app/paths';
 	import {
 		hasGoalImportProblems,
@@ -8,7 +9,7 @@
 		type GoalImportResult
 	} from '#lib/api/goal-import.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { progressTypes } from '#lib/goals/describe.js';
@@ -86,71 +87,79 @@
 {#snippet issues(list: GoalImportIssue[])}
 	<ul class="mt-2 list-disc pl-5">
 		{#each list as issue, index (index)}
-			<li class="py-1 wrap-anywhere">
+			<li class="py-1 text-pretty wrap-anywhere">
 				{m.import_line({ line: issue.line, text: issueText(issue.code) })}
 			</li>
 		{/each}
 	</ul>
 {/snippet}
 
-<div class="max-w-2xl">
-	<a
-		class="inline-flex min-h-11 items-center underline underline-offset-4"
-		href={resolve('/(app)/goals')}
-	>
-		{m.goal_back()}
-	</a>
-	<PageTitle title={m.import_title()} />
-	<p class="mt-2">{m.import_intro()}</p>
+<a class="button-quiet mb-1 -ml-3" href={resolve('/(app)/goals')}>
+	<CaretLeftIcon weight="bold" size="1.125rem" aria-hidden="true" />
+	{m.goal_back()}
+</a>
+<PageHeader title={m.import_title()} />
 
-	<form onsubmit={check} class="mt-4">
-		<fieldset disabled={action.pending} class="min-w-0 space-y-4">
-			<div>
-				<label for="import-file">{m.import_file()}</label>
-				<input
-					id="import-file"
-					type="file"
-					accept=".md,.markdown,.txt,text/markdown,text/plain"
-					class="field"
-					onchange={open}
-				/>
-				<div role="alert">
-					{#if fileError}
-						<p class="mt-1 text-destructive">{fileError()}</p>
-					{/if}
+<div class="grid items-start gap-3.5 md:grid-cols-2">
+	<section class="card" aria-labelledby="import-document">
+		<h2 id="import-document" class="text-heading">{m.import_step_document()}</h2>
+		<p class="mt-1.5 text-pretty text-ink-soft">{m.import_intro()}</p>
+		<form onsubmit={check} class="mt-5">
+			<fieldset disabled={action.pending} class="min-w-0 space-y-4">
+				<div>
+					<label for="import-file" class="mb-1.5 block text-sm font-semibold">
+						{m.import_file()}
+					</label>
+					<input
+						id="import-file"
+						type="file"
+						accept=".md,.markdown,.txt,text/markdown,text/plain"
+						class="field file:mr-3 file:font-semibold"
+						onchange={open}
+					/>
+					<div role="alert">
+						{#if fileError}<p class="mt-1.5 text-late">{fileError()}</p>{/if}
+					</div>
 				</div>
-			</div>
-			<div>
-				<label for="import-text">{m.import_text()}</label>
-				<textarea
-					id="import-text"
-					class="field font-mono"
-					rows="12"
-					required
-					spellcheck="false"
-					bind:value={() => markdown, edit}></textarea>
-			</div>
-		</fieldset>
-		<button class="button mt-4 aria-disabled:opacity-60" aria-disabled={action.pending}>
-			{action.pending ? m.loading() : m.import_check()}
-		</button>
-	</form>
-
-	<div role="alert">
-		{#if problems}
-			<h2 class="mt-6 text-lg font-semibold">{m.import_problems()}</h2>
-			{@render issues(problems)}
-		{/if}
-	</div>
-	{#if !problems}<ErrorNote error={action.error} />{/if}
+				<div>
+					<label for="import-text" class="mb-1.5 block text-sm font-semibold">
+						{m.import_text()}
+					</label>
+					<textarea
+						id="import-text"
+						class="field"
+						rows="8"
+						required
+						spellcheck="false"
+						bind:value={() => markdown, edit}></textarea>
+				</div>
+			</fieldset>
+			<button
+				class={[
+					result?.dryRun && result.summary.goalsCreated > 0 ? 'button' : 'button-solid',
+					'mt-4 w-full aria-disabled:opacity-60'
+				]}
+				aria-disabled={action.pending}
+			>
+				{action.pending ? m.loading() : m.import_check()}
+			</button>
+		</form>
+		<div role="alert">
+			{#if problems}
+				<h2 class="mt-6 font-bold">{m.import_problems()}</h2>
+				{@render issues(problems)}
+			{/if}
+		</div>
+		{#if !problems}<ErrorNote error={action.error} />{/if}
+	</section>
 
 	{#if result}
 		{const { summary, areas, warnings, dryRun } = $derived(result)}
-		<section class="mt-8">
-			<h2 bind:this={heading} tabindex="-1" class="text-lg font-semibold">
-				{dryRun ? m.import_preview() : m.import_result()}
+		<section class="card">
+			<h2 bind:this={heading} tabindex="-1" class="text-heading">
+				{dryRun ? m.import_step_check() : m.import_step_done()}
 			</h2>
-			<p class="mt-2">
+			<p class="mt-1.5 text-pretty text-ink-soft">
 				{m.import_summary({
 					goals: summary.goalsCreated,
 					milestones: summary.milestonesCreated,
@@ -162,34 +171,37 @@
 				{#if summary.goalsCreated > 0}
 					<button
 						type="button"
-						class="button mt-4 aria-disabled:opacity-60"
+						class="button-solid mt-4 w-full aria-disabled:opacity-60"
 						aria-disabled={action.pending}
 						onclick={() => void send(false)}
 					>
 						{m.import_save()}
 					</button>
 				{:else}
-					<p class="mt-2">{m.import_nothing()}</p>
+					<p class="mt-3 font-semibold">{m.import_nothing()}</p>
 				{/if}
 			{/if}
 			{#if warnings.length > 0}
-				<h3 class="mt-6 font-semibold">{m.import_warnings()}</h3>
+				<h3 class="mt-6 font-bold">{m.import_warnings()}</h3>
 				{@render issues(warnings)}
 			{/if}
 			{#each areas as area, index (index)}
-				<h3 class="mt-6 font-semibold wrap-anywhere">
-					{area.status === 'created' ? m.import_new_area({ name: area.name }) : area.name}
+				<h3 class="mt-6 flex flex-wrap items-center gap-2 font-bold">
+					<span class="min-w-0 wrap-anywhere">{area.name}</span>
+					{#if area.status === 'created'}<span class="chip">{m.import_area_new()}</span>{/if}
 				</h3>
-				<ul>
+				<ul class="mt-1">
 					{#each area.goals as goal (goal.title)}
-						<li class="border-b py-2">
-							<p class="wrap-anywhere">{goal.title}</p>
-							<p class="text-sm text-muted-foreground">
+						<li class={['py-1.5', goal.status === 'skipped' && 'text-ink-soft']}>
+							<p class="text-task wrap-anywhere">{goal.title}</p>
+							<p class="text-caption text-ink-soft">
 								{#if goal.status === 'skipped'}
 									{m.import_skipped()}
 								{:else}
-									{progressTypes.find(({ value }) => value === goal.progressType)?.label()} ·
-									{m.import_milestone_count({ count: goal.milestones.length })}
+									{progressTypes.find(({ value }) => value === goal.progressType)?.label()}
+									{#if goal.milestones.length > 0}
+										· {m.import_milestone_count({ count: goal.milestones.length })}
+									{/if}
 								{/if}
 							</p>
 						</li>

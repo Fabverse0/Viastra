@@ -149,3 +149,14 @@ export function moved(ids: readonly string[], id: string, places: number): strin
 	const order = ids.toSpliced(from, 1);
 	return order.toSpliced(to, 0, id);
 }
+
+/** Moves one ID among some of the list. The others keep their place. */
+export function movedWithin(
+	ids: readonly string[],
+	among: readonly string[],
+	id: string,
+	places: number
+): string[] {
+	const order = moved(among, id, places);
+	return ids.map((one) => (among.includes(one) ? order.shift()! : one));
+}

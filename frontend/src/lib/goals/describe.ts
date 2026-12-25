@@ -10,6 +10,11 @@ export const statusLabels: Record<GoalStatus, () => string> = {
 	cancelled: m.goal_cancelled
 };
 
+/** Active or paused, so that it can still make progress. */
+export function isOpen({ status }: Goal): boolean {
+	return status === 'active' || status === 'paused';
+}
+
 export const progressTypes: { value: ProgressType; label: () => string }[] = [
 	{ value: 'auto', label: m.goal_auto },
 	{ value: 'target', label: m.goal_target_type },

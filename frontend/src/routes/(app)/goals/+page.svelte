@@ -1,22 +1,38 @@
 <script lang="ts">
+	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { getTodayLog } from '#lib/api/dailylog.js';
-	import { createGoal, listGoals, type GoalFilters } from '#lib/api/goals.js';
+	import {
+		createGoal,
+		getGoal,
+		listGoals,
+		type Goal,
+		type GoalDetail,
+		type GoalFilters
+	} from '#lib/api/goals.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import GoalFields from '#lib/components/GoalFields.svelte';
-	import GoalProgress from '#lib/components/GoalProgress.svelte';
+	import GoalFront from '#lib/components/GoalFront.svelte';
+	import GoalStatus from '#lib/components/GoalStatus.svelte';
 	import Loadable from '#lib/components/Loadable.svelte';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import Ring from '#lib/components/ui/Ring.svelte';
+	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { Action, useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatShortDay } from '#lib/dates.js';
 	import { errorText } from '#lib/errors.js';
 	import { choosableAreas, groupByArea, listAllAreas } from '#lib/goals/areas.js';
-	import { areaLabel, statusLabels } from '#lib/goals/describe.js';
+	import { areaLabel, describeProgress, statusLabels } from '#lib/goals/describe.js';
 	import { emptyGoalForm, newGoal, type GoalForm } from '#lib/goals/form.js';
+	import { byAttention, planStatus } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toast } from '#lib/ui/toast.svelte.js';
 
 	const views: Record<string, { label: () => string; query: GoalFilters }> = {
 		active: { label: statusLabels.active, query: { status: 'active' } },
@@ -33,19 +49,42 @@
 
 	const list = useResource(async (signal) => {
 		const shown = view;
-		const [{ goals }, areas, { date }] = await Promise.all([
+		const [{ goals }, areas, { date: today }] = await Promise.all([
 			listGoals(views[shown].query, { signal }),
 			listAllAreas({ signal }),
 			getTodayLog({ signal })
 		]);
-		return { shown, groups: groupByArea(goals, areas), areas, today: date };
+		const first = shown === 'active' ? byAttention(goals, today).at(0) : undefined;
+		// Only the ring needs the milestones, so the list does not fail without them.
+		const front: GoalDetail | undefined =
+			first && (await getGoal(first.id, { signal }).catch(() => ({ ...first, milestones: [] })));
+		const groups = groupByArea(
+			goals.filter(({ id }) => id !== first?.id),
+			areas
+		);
+		return { shown, goals, front, groups, areas, today };
+	});
+	const detail = $derived.by(() => {
+		if (list.data?.shown !== 'active' || view !== 'active') return undefined;
+		const { goals, today } = list.data;
+		const behind = goals.filter((goal) => planStatus(goal, today) === 'behind').length;
+		if (goals.length === 0) return undefined;
+		return behind > 0
+			? m.goals_running_behind({ count: goals.length, behind })
+			: m.goals_running({ count: goals.length });
 	});
 
 	const action = new Action();
+	/** Outside the dialog, so that closing it does not lose what was typed. */
 	let form = $state<GoalForm>();
-	let created = $state(false);
-	const typed = $derived(!!form && (form.title.trim() !== '' || form.description.trim() !== ''));
-	guardUnsaved(() => typed);
+	let adding = $state(false);
+	guardUnsaved(() => !!form && (form.title.trim() !== '' || form.description.trim() !== ''));
+
+	function openForm() {
+		if (!list.data) return;
+		form ??= emptyGoalForm(list.data.today);
+		adding = true;
+	}
 
 	function show(name: string) {
 		// The path is resolved; only the query string is added to it.
@@ -56,92 +95,127 @@
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
 		const sent = form;
-		if (!sent) return;
-		created = false;
-		created = await action.run(() => createGoal(newGoal(sent)));
-		if (created && list.data) form = emptyGoalForm(list.data.today);
+		if (!sent || !(await action.run(() => createGoal(newGoal(sent))))) return;
+		form = undefined;
+		adding = false;
+		toast.show({ text: m.goal_created({ title: sent.title.trim() }) });
 	}
 </script>
 
-<div class="max-w-2xl">
-	<PageTitle title={m.nav_goals()} />
-	<Loadable resource={list}>
-		{#snippet children({ shown, groups, areas, today }: Loaded<typeof list>)}
-			<details
-				class="mt-4"
-				ontoggle={(event) => {
-					if (event.currentTarget.open) form ??= emptyGoalForm(today);
-				}}
-			>
-				<summary class="min-h-11 py-2 font-semibold">{m.goal_new()}</summary>
-				{#if form}
-					<form onsubmit={create} class="border-b pb-6">
-						<fieldset disabled={action.pending} class="min-w-0">
-							<GoalFields bind:form areas={choosableAreas(areas, '')} />
-						</fieldset>
-						<button class="button mt-4 aria-disabled:opacity-60" aria-disabled={action.pending}>
-							{action.pending ? m.saving() : m.goal_create()}
-						</button>
-						<p role="status" class="mt-2">{created && !typed ? m.saved() : ''}</p>
-						<ErrorNote error={action.error} />
-					</form>
-				{/if}
-			</details>
-			<a
-				class="inline-flex min-h-11 items-center underline underline-offset-4"
-				href={resolve('/(app)/goals/import')}
-			>
-				{m.goals_import()}
-			</a>
-
-			<div class="mt-4 max-w-xs">
-				<label for="goals-view">{m.tasks_filter_status()}</label>
-				<select
-					id="goals-view"
-					class="field"
-					value={view}
-					onchange={(event) => show(event.currentTarget.value)}
+{#snippet row(goal: Goal, today: string)}
+	<li>
+		<a
+			class="group flex min-h-14 items-center gap-3.5 py-2"
+			href={resolve('/(app)/goals/[id]', { id: goal.id })}
+		>
+			<Ring progress={goal.progress} label="" compact />
+			<span class="min-w-0 flex-1">
+				<span
+					class="block text-task wrap-anywhere underline-offset-4 pointer-fine:group-hover:underline"
 				>
-					{#each Object.entries(views) as [name, { label }] (name)}
-						<option value={name}>{label()}</option>
-					{/each}
-				</select>
-			</div>
-
-			<div aria-busy={list.loading}>
-				{#if shown !== view}
-					<!-- Goals of the previous filter would look like the answer to this one. -->
-					<p class="mt-6 text-muted-foreground">
-						{list.error === undefined ? m.loading() : errorText(list.error)}
-					</p>
-				{:else}
-					{#each groups as { area, goals } (area?.id)}
-						<section class="mt-8">
-							<h2 class="text-lg font-semibold wrap-anywhere">
-								{area ? areaLabel(area) : m.goals_unknown_area()}
-							</h2>
-							<ul>
-								{#each goals as goal (goal.id)}
-									<li class="border-b py-3">
-										<a
-											class="font-semibold wrap-anywhere underline-offset-4 hover:underline"
-											href={resolve('/(app)/goals/[id]', { id: goal.id })}
-										>
-											{goal.title}
-										</a>
-										<span class="text-sm text-muted-foreground">
-											{m.goal_until({ date: formatShortDay(goal.endDate) })}
-										</span>
-										<GoalProgress {goal} />
-									</li>
-								{/each}
-							</ul>
-						</section>
-					{:else}
-						<p class="mt-6 text-muted-foreground">{m.goals_empty()}</p>
-					{/each}
+					{goal.title}
+				</span>
+				<span class="block text-caption wrap-anywhere text-ink-soft">
+					{describeProgress(goal)}, {m.goal_until({ date: formatShortDay(goal.endDate) })}
+				</span>
+				{#if view === 'archived' || planStatus(goal, today)}
+					<span class="mt-1.5 block"><GoalStatus {goal} {today} brief /></span>
 				{/if}
-			</div>
-		{/snippet}
-	</Loadable>
-</div>
+			</span>
+		</a>
+	</li>
+{/snippet}
+
+<PageHeader title={m.nav_goals()} {detail}>
+	{#snippet actions()}
+		<a class="button" href={resolve('/(app)/goals/import')}>{m.goals_import()}</a>
+		<button type="button" class="button-solid" onclick={openForm}>
+			<PlusIcon weight="bold" size="1.125rem" aria-hidden="true" />
+			{m.goal_new()}
+		</button>
+	{/snippet}
+	{#snippet tabs()}
+		<Tabs
+			items={Object.entries(views).map(([value, { label }]) => ({ value, label: label() }))}
+			value={view}
+			label={m.tasks_filter_status()}
+			size="small"
+			onchange={show}
+		/>
+	{/snippet}
+</PageHeader>
+
+<Loadable resource={list}>
+	{#snippet children({ shown, goals, front, groups, areas, today }: Loaded<typeof list>)}
+		<div aria-busy={list.loading}>
+			{#if shown !== view}
+				<!-- Goals of the previous filter would look like the answer to this one. -->
+				<p class="card text-ink-soft">
+					{list.error === undefined ? m.loading() : errorText(list.error)}
+				</p>
+			{:else if goals.length === 0}
+				<div class="card">
+					<EmptyState text={m.goals_empty()}>
+						{#if view === 'active'}
+							<button type="button" class="button" onclick={openForm}>{m.goal_create()}</button>
+						{/if}
+					</EmptyState>
+				</div>
+			{:else}
+				<div class="grid items-start gap-3.5 md:grid-cols-12">
+					{#if front}
+						<div
+							class={[
+								'min-w-0',
+								groups.length > 0 ? 'xl:col-span-7' : 'xl:col-span-8',
+								'md:col-span-12'
+							]}
+						>
+							<GoalFront goal={front} area={areas.find(({ id }) => id === front.areaId)} {today} />
+						</div>
+					{/if}
+					{#if groups.length > 0}
+						<div
+							class={[
+								'card grid min-w-0 gap-x-10 gap-y-6 md:col-span-12',
+								front ? 'xl:col-span-5' : 'md:grid-cols-2'
+							]}
+						>
+							{#each groups as { area, goals } (area?.id)}
+								<section class="min-w-0">
+									<h2 class="mb-1 text-base">
+										<AreaLabel
+											area={area
+												? { ...area, name: areaLabel(area) }
+												: { name: m.goals_unknown_area(), icon: 'circle', color: 'gray' }}
+										/>
+									</h2>
+									<ul>
+										{#each goals as goal (goal.id)}{@render row(goal, today)}{/each}
+									</ul>
+								</section>
+							{/each}
+						</div>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/snippet}
+</Loadable>
+
+<Dialog bind:open={adding} title={m.goal_new()}>
+	{#if form}
+		<form onsubmit={create}>
+			<fieldset disabled={action.pending} class="min-w-0" data-autofocus>
+				<GoalFields bind:form areas={choosableAreas(list.data?.areas ?? [], '')} />
+			</fieldset>
+			<button
+				class="button-solid mt-5 w-full aria-disabled:opacity-60"
+				aria-disabled={action.pending}
+			>
+				{action.pending ? m.saving() : m.goal_create()}
+			</button>
+			<ErrorNote error={action.error} />
+		</form>
+	{/if}
+</Dialog>

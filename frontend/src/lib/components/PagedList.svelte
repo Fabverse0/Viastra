@@ -59,7 +59,7 @@
 			{#each items as item (item.id)}
 				{@render row(item)}
 			{:else}
-				<li class="py-3 text-muted-foreground">{empty}</li>
+				<li class="py-3 text-ink-soft">{empty}</li>
 			{/each}
 		</ul>
 		{#if hasMore}
