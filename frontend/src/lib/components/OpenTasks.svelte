@@ -28,6 +28,7 @@
 	} = $props();
 
 	const lookup = new GoalLookup();
+	const { slide } = settling;
 	const places = new Places();
 	let pages = $state(1);
 	let list = $state<HTMLElement>();
@@ -91,7 +92,7 @@
 									<ul class="space-y-2">
 										{#each shown as item (item.task.id)}
 											{const area = $derived(areaOf(item.task))}
-											<li animate:settling.slide class="task">
+											<li animate:slide class="task">
 												<div class="text-caption"><AreaLabel {area} /></div>
 												<TaskLine
 													{item}

@@ -40,6 +40,7 @@
 		() => id ?? ''
 	);
 
+	const { slide } = settling;
 	const places = new Places();
 	function openTasks(tasks: Task[], milestoneId: string): Task[] {
 		const all = withHeld(tasks, settling.items, ({ task }) => task.milestoneId === milestoneId);
@@ -141,7 +142,7 @@
 								</div>
 								<ul>
 									{#each items.slice(0, 5) as task (task.id)}
-										<li animate:settling.slide>
+										<li animate:slide>
 											<TaskLine
 												item={{ task, occurrenceDate: null, status: 'open' }}
 												color={area?.color}

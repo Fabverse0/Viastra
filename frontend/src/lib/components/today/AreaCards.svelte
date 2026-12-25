@@ -20,6 +20,7 @@
 		areaOf: (task: Task) => Area | undefined;
 	} = $props();
 
+	const { slide } = settling;
 	const isOpen = ({ task, status }: DayItem) => status === 'open' || settling.has(task.id);
 	const places = new Places();
 	const ordered = $derived(places.keep(items, ({ task }) => task.id, settling.has));
@@ -43,7 +44,7 @@
 					{#snippet children(shown: DayItem[])}
 						<ul>
 							{#each shown as item (item.task.id)}
-								<li animate:settling.slide>
+								<li animate:slide>
 									<TaskLine {item} color={area?.color} today={date} showDue={false} skippable />
 								</li>
 							{/each}

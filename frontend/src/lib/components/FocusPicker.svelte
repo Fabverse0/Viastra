@@ -37,9 +37,10 @@
 	);
 
 	function choices(open: Task[]) {
-		const known = new Set(focus.map(({ id }) => id));
-		return [...first, ...open.filter((task) => task.recurrenceRule === null)].filter(
-			({ id }) => !known.has(id) && known.add(id)
+		const all = [...first, ...open.filter((task) => task.recurrenceRule === null)];
+		return all.filter(
+			({ id }, index) =>
+				!focus.some((task) => task.id === id) && all.findIndex((task) => task.id === id) === index
 		);
 	}
 </script>

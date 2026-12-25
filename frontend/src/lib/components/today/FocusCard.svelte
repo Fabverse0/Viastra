@@ -21,6 +21,7 @@
 		onarrange: (day: 'today' | 'tomorrow') => void;
 	} = $props();
 
+	const { slide } = settling;
 	const isOpen = ({ task, status }: DayItem) => status === 'open' || settling.has(task.id);
 	const ordered = $derived(openFirst(items, isOpen));
 	const lead = $derived(ordered.find(isOpen));
@@ -69,7 +70,7 @@
 		<ul class="mt-1 flex flex-1 flex-col">
 			{#each ordered as item (item.task.id)}
 				<li
-					animate:settling.slide
+					animate:slide
 					class={[item === lead && 'mb-auto', item === ordered[0] && !lead && 'mt-auto']}
 				>
 					<TaskLine
