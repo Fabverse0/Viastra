@@ -46,7 +46,7 @@ Yang sudah diputuskan pengguna:
 17. **Menyelesaikan tugas tidak mengubah rencananya**, baik sebelum maupun sesudah jamnya. Tugas itu tetap di tempatnya di kalender sebagai yang sudah selesai.
 18. **Tugas yang belum dijadwalkan** ada di `GET /api/tasks?unscheduled=true`: tugas sekali yang belum selesai dan tidak punya rencana untuk hari ini atau setelahnya. Tugas yang hari rencananya sudah lewat ikut muncul supaya tidak hilang, dengan rencana lamanya masih terisi.
 19. **Hari ini** mendapat daftar `plannedTasks`: tugas yang direncanakan hari itu dan belum ada di daftar tenggat atau terlambat. Rangkuman pagi ikut menyebutnya.
-20. **Tugas yang diarsipkan** hilang dari kalender dan rencananya tidak bisa diubah. Rencananya kembali saat arsipnya dibuka.
+20. **Tugas yang diarsipkan** hilang dari kalender, kecuali kemunculan yang sudah selesai, sama seperti di tampilan hari. Rencananya tetap tersimpan dan kembali saat arsipnya dibuka. Selama diarsipkan, kemunculannya tidak bisa dipindah.
 
 ### Kemunculan tugas berulang
 
@@ -102,4 +102,6 @@ Yang sudah diputuskan pengguna:
 - Kemunculan yang terus dipindah maju tidak pernah dianggap terlewat. Ini disengaja (prinsip "memaafkan, bukan menghukum").
 - Setelah aturan berubah, satu tugas bisa punya dua kemunculan di hari yang sama, misalnya yang sudah selesai setelah dipindah dan yang baru dari aturan baru. Keduanya dibedakan oleh tanggal aslinya.
 - Jam kedua dari jam yang berulang saat jam zona dimundurkan tidak bisa dipilih.
+- Tugas berulang tidak punya jam tetap. Jam diberikan per kemunculan.
 - Rangkuman pagi belum menyebut kegiatan.
+- Membatalkan migration 00022 menghapus kegiatan berulang, karena skema sebelumnya tidak bisa menyimpannya.
