@@ -1,13 +1,17 @@
 import { untrack } from 'svelte';
 import type { Action } from './resource.svelte';
 
+/** The fields as text, to see later which ones changed. */
+const fieldsOf = (form: unknown) =>
+	new Map(Object.entries(form as object).map(([field, value]) => [field, JSON.stringify(value)]));
+
 /** A form for stored data, with the changes that were made in it. */
-export class Draft<Stored, Form extends object, Changes extends object> {
+export class Draft<Stored, Form, Changes extends object> {
 	form = $state() as Form;
 	/** What changes are measured against, so that a field changed elsewhere is not set back. */
 	stored = $state.raw() as Stored;
-	/** The form before anything was typed. */
-	#untouched: Form;
+	/** The fields before anything was typed. */
+	#untouched: Map<string, string>;
 	readonly #read: (stored: Stored) => Form;
 	readonly changes: Changes;
 	readonly changed: boolean;
@@ -21,7 +25,7 @@ export class Draft<Stored, Form extends object, Changes extends object> {
 		this.changes = $derived(compare(this.stored, this.form));
 		this.changed = $derived(Object.keys(this.changes).length > 0);
 		this.stored = stored;
-		this.#untouched = read(stored);
+		this.#untouched = fieldsOf(read(stored));
 		this.form = read(stored);
 	}
 
@@ -33,26 +37,25 @@ export class Draft<Stored, Form extends object, Changes extends object> {
 	/** Sends the changes and continues from the answer. Keeps what is typed meanwhile. */
 	save(action: Action, send: (changes: Changes) => Promise<Stored>): Promise<boolean> {
 		return action.run(async () => {
-			const sent = $state.snapshot(this.form) as Form;
+			const sent = fieldsOf(this.form);
 			this.#load(await send(this.changes), sent);
 		});
 	}
 
 	/** Keeps the fields that are no longer as they were in `before`. */
-	#load(stored: Stored, before: Form) {
-		const form = this.#read(stored);
-		for (const field of Object.keys(form) as (keyof Form)[]) {
-			const value = $state.snapshot(this.form[field]) as Form[keyof Form];
-			if (JSON.stringify(value) !== JSON.stringify(before[field])) form[field] = value;
-		}
+	#load(stored: Stored, before: Map<string, string>) {
+		const typed = Object.entries(this.form as object).filter(
+			([field, value]) => JSON.stringify(value) !== before.get(field)
+		);
+		const form = { ...this.#read(stored), ...Object.fromEntries(typed) };
 		this.stored = stored;
-		this.#untouched = this.#read(stored);
+		this.#untouched = fieldsOf(this.#read(stored));
 		this.form = form;
 	}
 }
 
 /** Edits data that may change elsewhere at any time. Call it while a component starts. */
-export function useDraft<Stored, Form extends object, Changes extends object>(
+export function useDraft<Stored, Form, Changes extends object>(
 	stored: () => Stored,
 	read: (stored: Stored) => Form,
 	compare: (stored: Stored, form: Form) => Changes
