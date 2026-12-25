@@ -196,7 +196,7 @@ Komponen bersama ada di `frontend/src/lib/components/ui/`. Halaman memakai yang 
 | Perlu dilirik | 14 hari tidak ada kemajuan | chip hitam |
 | Sesuai rencana | selain itu | chip abu |
 
-Status selalu ditulis dengan kata. Goal berupa angka juga menampilkan perkiraan tanggal selesai, dihitung dari rata-rata per hari sejauh ini dan ditulis sebagai perkiraan.
+Goal yang progresnya sudah 100% tidak pernah disebut tertinggal, karena tinggal ditandai tercapai. Goal tanpa milestone baru punya status setelah tanggal akhirnya lewat, karena belum ada yang bisa diukur. Status selalu ditulis dengan kata. Goal berupa angka juga menampilkan perkiraan tanggal selesai, dihitung dari rata-rata per hari sejauh ini dan ditulis sebagai perkiraan.
 
 **Cincin goal.** Dibagi menurut milestone. Bagian yang selesai berwarna hitam dan yang sedang dikerjakan oranye. Persentasenya ditulis dengan angka di tengah.
 

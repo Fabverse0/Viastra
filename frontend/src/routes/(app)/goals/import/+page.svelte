@@ -137,7 +137,7 @@
 			<button
 				class={[
 					result?.dryRun && result.summary.goalsCreated > 0 ? 'button' : 'button-solid',
-					'mt-4 w-full aria-disabled:opacity-60'
+					'mt-4 w-full'
 				]}
 				aria-disabled={action.pending}
 			>
@@ -171,7 +171,7 @@
 				{#if summary.goalsCreated > 0}
 					<button
 						type="button"
-						class="button-solid mt-4 w-full aria-disabled:opacity-60"
+						class="button-solid mt-4 w-full"
 						aria-disabled={action.pending}
 						onclick={() => void send(false)}
 					>

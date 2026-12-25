@@ -59,7 +59,7 @@
 		<textarea id="inbox-new" class="field" rows="2" required maxlength="10000" bind:value={content}
 		></textarea>
 		<button
-			class="button-solid mt-2.5 aria-disabled:opacity-60 max-md:w-full"
+			class="button-solid mt-2.5 max-md:w-full"
 			aria-disabled={action.pending}
 		>
 			{action.pending ? m.saving() : m.inbox_add()}

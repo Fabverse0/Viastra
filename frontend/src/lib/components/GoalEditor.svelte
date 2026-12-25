@@ -58,7 +58,7 @@
 {#snippet other(label: string, run: () => void)}
 	<button
 		type="button"
-		class="button aria-disabled:opacity-60"
+		class="button"
 		aria-disabled={action.pending}
 		onclick={run}
 	>
@@ -76,7 +76,7 @@
 			<GoalFields bind:form={draft.form} {areas} />
 		</fieldset>
 		<button
-			class="button-solid mt-5 w-full aria-disabled:opacity-60"
+			class="button-solid mt-5 w-full"
 			aria-disabled={action.pending || !draft.changed}
 		>
 			{action.pending ? m.saving() : m.save()}

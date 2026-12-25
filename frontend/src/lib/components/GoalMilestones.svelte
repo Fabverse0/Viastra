@@ -103,7 +103,7 @@
 {#snippet moveButton(milestone: Milestone, places: number, label: string, atEnd: boolean)}
 	<button
 		type="button"
-		class="icon-button aria-disabled:opacity-60"
+		class="icon-button"
 		aria-disabled={orderAction.pending || atEnd}
 		aria-label={label}
 		onclick={() => void move(milestone, places)}
@@ -217,7 +217,7 @@
 			<MilestoneFields bind:form />
 		</fieldset>
 		<button
-			class="button-solid mt-5 w-full aria-disabled:opacity-60"
+			class="button-solid mt-5 w-full"
 			aria-disabled={addAction.pending}
 		>
 			{addAction.pending ? m.saving() : m.milestone_add()}

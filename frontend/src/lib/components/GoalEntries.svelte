@@ -103,7 +103,7 @@
 			<EntryFields bind:form unit={goal.unit} {today} />
 		</fieldset>
 		<button
-			class="button-solid mt-5 w-full aria-disabled:opacity-60"
+			class="button-solid mt-5 w-full"
 			aria-disabled={action.pending}
 		>
 			{action.pending ? m.saving() : m.entry_add()}

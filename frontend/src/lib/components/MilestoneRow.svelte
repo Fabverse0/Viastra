@@ -159,7 +159,7 @@
 		{:else if editable}
 			<button
 				type="button"
-				class="button aria-disabled:opacity-60"
+				class="button"
 				aria-disabled={action.pending}
 				onclick={() => void action.run(() => send({ archived: false }))}
 			>
@@ -188,14 +188,14 @@
 			</fieldset>
 			<div class="mt-5 flex flex-wrap gap-2">
 				<button
-					class="button-solid flex-1 aria-disabled:opacity-60"
+					class="button-solid flex-1"
 					aria-disabled={action.pending || !draft.changed}
 				>
 					{m.save()}
 				</button>
 				<button
 					type="button"
-					class="button aria-disabled:opacity-60"
+					class="button"
 					aria-disabled={action.pending}
 					onclick={archive}
 				>

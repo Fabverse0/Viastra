@@ -44,7 +44,7 @@
 {#snippet change(label: string, changes: PatchGoalInput, look = 'button')}
 	<button
 		type="button"
-		class={[look, 'aria-disabled:opacity-60']}
+		class={[look, '']}
 		aria-disabled={action.pending}
 		onclick={() => void action.run(() => send(changes))}
 	>
@@ -86,7 +86,7 @@
 					readonly={action.pending}
 				/>
 				<button
-					class="button aria-disabled:opacity-60"
+					class="button"
 					aria-disabled={action.pending || !percent.changed}
 				>
 					{m.save()}

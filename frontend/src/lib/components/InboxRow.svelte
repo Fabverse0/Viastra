@@ -101,7 +101,7 @@
 		{#if current.archivedAt === null}
 			<button
 				type="button"
-				class="icon-button -mt-1.5 aria-disabled:opacity-60"
+				class="icon-button -mt-1.5"
 				aria-label="{m.archive()}: {name}"
 				aria-disabled={action.pending}
 				onclick={archive}
@@ -111,7 +111,7 @@
 		{:else}
 			<button
 				type="button"
-				class="button aria-disabled:opacity-60"
+				class="button"
 				aria-disabled={action.pending}
 				onclick={restore}
 			>
@@ -141,7 +141,7 @@
 					type="button"
 					class={[
 						active ? 'button-solid' : 'button',
-						'min-h-11 px-3.5 text-[0.9375rem] aria-disabled:opacity-60'
+						'min-h-11 px-3.5 text-[0.9375rem]'
 					]}
 					aria-pressed={active}
 					aria-disabled={action.pending}
@@ -181,7 +181,7 @@
 				</div>
 			</fieldset>
 			<button
-				class="button-solid mt-3.5 aria-disabled:opacity-60 max-md:w-full"
+				class="button-solid mt-3.5 max-md:w-full"
 				aria-disabled={action.pending}
 			>
 				{action.pending ? m.saving() : m.inbox_save_as({ type: types[draft.form.type]() })}
