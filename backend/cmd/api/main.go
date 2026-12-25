@@ -30,6 +30,8 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/live"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
+	"github.com/Fabverse0/viastra/backend/internal/mcp"
+	"github.com/Fabverse0/viastra/backend/internal/mcp/gate"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
@@ -171,10 +173,17 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	dataimport.NewHandler(dataimport.NewService(areaService, dataimport.Targets(), time.Now), logger).Register(router, authHandler.RequireUser)
 	integrationService := integrations.NewService(pool, cfg.IntegrationKeys)
 	integrations.NewHandler(integrationService, logger).Register(router, authHandler.RequireUser)
+	aiService := mcp.NewService(
+		pool, gate.New(pool, goalService), authService, areaService,
+		mcp.Creators{Tasks: taskService, Notes: noteService, Achievements: achievementService}, time.Now, liveHandler.Changed,
+	)
+	mcp.NewHandler(aiService, logger).Register(router, authHandler.RequireUser)
+	mcp.NewEndpoint(aiService, logger).Register(router)
 	jobRunner := jobs.NewRunner(pool, logger,
 		jobs.Job{Name: "send_notifications", Run: push.SendDue},
 		jobs.Job{Name: "delete_expired_sessions", Run: authService.DeleteExpiredSessions},
 		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
+		jobs.Job{Name: "delete_old_ai_activity", Run: aiService.DeleteOldActivity},
 	)
 	jobs.NewHandler(ctx, jobRunner, cfg.JobsToken).Register(router)
 	return router, nil
