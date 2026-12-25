@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import GoogleLogoIcon from 'phosphor-svelte/lib/GoogleLogoIcon';
 	import LanguageSwitch from '#lib/components/LanguageSwitch.svelte';
+	import OfflineNote from '#lib/components/shell/OfflineNote.svelte';
+	import PublicPage from '#lib/components/shell/PublicPage.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Codes sent by the backend after an unsuccessful sign-in.
@@ -17,17 +20,19 @@
 	<title>{m.login_title()}</title>
 </svelte:head>
 
-<main class="max-w-xl px-6 py-10">
-	<h1 class="text-4xl font-semibold">{m.login_heading()}</h1>
-	<p class="mt-2 text-muted-foreground">{m.login_detail()}</p>
+<PublicPage heading={m.login_heading()} detail={m.login_detail()}>
+	<OfflineNote />
 	{#if code}
-		<p role="alert" class="mt-6 text-destructive">
+		<p role="alert" class="mb-4 rounded-block bg-late-soft px-4 py-3 font-semibold text-late">
 			{(messages.get(code) ?? m.login_error_failed)()}
 		</p>
 	{/if}
 	<!-- Handled by the backend, so the browser has to leave the SPA. -->
-	<a class="button mt-6" href="/api/auth/google/login" rel="external">{m.login_google()}</a>
-	<div class="mt-10">
+	<a class="button-solid w-full" href="/api/auth/google/login" rel="external">
+		<GoogleLogoIcon weight="bold" size="1.25rem" aria-hidden="true" />
+		{m.login_google()}
+	</a>
+	{#snippet footer()}
 		<LanguageSwitch />
-	</div>
-</main>
+	{/snippet}
+</PublicPage>

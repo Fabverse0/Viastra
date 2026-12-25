@@ -24,13 +24,16 @@
 	});
 </script>
 
-<a href="#content" class="sr-only focus:not-sr-only focus:p-3 focus:underline">
+<a
+	href="#content"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-block focus:bg-sheet focus:p-3"
+>
 	{m.skip_to_content()}
 </a>
 
 <div role="alert">
 	{#if session.ended}
-		<p class="border-b px-6 py-3">
+		<p class="bg-late-soft px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 text-late">
 			{m.session_ended()}
 			<a class="font-semibold underline underline-offset-4" href={resolve('/login')}>
 				{m.sign_in_again()}
@@ -39,14 +42,6 @@
 	{/if}
 </div>
 
-<div class="flex flex-1 flex-col md:flex-row">
-	{#if wide.current}
-		<AppNav />
-	{/if}
-	<main id="content" tabindex="-1" class="min-w-0 flex-1 px-6 py-8">
-		{@render children()}
-	</main>
-	{#if !wide.current}
-		<AppNav />
-	{/if}
-</div>
+<AppNav wide={wide.current}>
+	{@render children()}
+</AppNav>

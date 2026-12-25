@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import PublicPage from '#lib/components/shell/PublicPage.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const notFound = $derived(page.status === 404);
@@ -17,14 +18,12 @@
 	<title>{text.heading} | {m.app_name()}</title>
 </svelte:head>
 
-<main class="max-w-xl px-6 py-10">
-	<h1 class="text-4xl font-semibold">{text.heading}</h1>
-	<p class="mt-2 mb-6 text-muted-foreground">{text.detail}</p>
+<PublicPage heading={text.heading} detail={text.detail}>
 	{#if notFound}
-		<a class="button" href={resolve('/(app)')}>{m.go_home()}</a>
+		<a class="button-solid" href={resolve('/(app)')}>{m.go_home()}</a>
 	{:else}
-		<button type="button" class="button" onclick={() => location.reload()}>
+		<button type="button" class="button-solid" onclick={() => location.reload()}>
 			{m.try_again()}
 		</button>
 	{/if}
-</main>
+</PublicPage>

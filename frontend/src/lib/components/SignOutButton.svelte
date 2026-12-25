@@ -35,7 +35,7 @@
 			{m.sign_out()}
 		{/if}
 	</button>
-	<p role="alert" class="text-destructive">
-		{#if failed}{m.sign_out_failed()}{/if}
-	</p>
+	<div role="alert">
+		{#if failed}<p class="mt-2 text-late">{m.sign_out_failed()}</p>{/if}
+	</div>
 </div>
