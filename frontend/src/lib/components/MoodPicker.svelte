@@ -16,7 +16,7 @@
 	} = $props();
 </script>
 
-<div role="group" aria-label={label} class="mt-2 grid max-w-sm grid-cols-5 gap-1">
+<div role="group" aria-label={label} class="grid grid-cols-5 gap-1.5">
 	{#each moods as mood (mood.value)}
 		<button
 			type="button"
@@ -25,10 +25,48 @@
 			onclick={() => {
 				if (!disabled) onchoose(value === mood.value ? null : mood.value);
 			}}
-			class="flex min-h-14 flex-col items-center justify-center rounded-md border text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-semibold"
 		>
-			<span class="text-xl" aria-hidden="true">{mood.emoji}</span>
+			<i aria-hidden="true" style:height="{0.25 + mood.value * 0.625}rem"></i>
 			{mood.label()}
 		</button>
 	{/each}
 </div>
+
+<style>
+	button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.4375rem;
+		min-width: 0;
+		height: 6rem;
+		padding-bottom: 0.5625rem;
+		border-radius: var(--radius-block);
+		background: var(--color-wash);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		transition: transform 120ms var(--ease-enter);
+	}
+	button:active:not([aria-disabled='true']) {
+		transform: scale(0.97);
+	}
+	i {
+		width: 1.375rem;
+		border-radius: 0.4375rem;
+		background: var(--color-line);
+	}
+	button[aria-pressed='true'] {
+		background: var(--color-ink);
+		color: var(--color-on-ink);
+	}
+	button[aria-pressed='true'] i {
+		background: var(--color-on-ink);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:hover:not([aria-pressed='true'], [aria-disabled='true']) {
+			background: #1111111f;
+		}
+	}
+</style>

@@ -32,7 +32,7 @@
 	const skipped = $derived(describeSkipped(form.repeat.frequency, start));
 </script>
 
-<div class="space-y-4">
+<div class="fields space-y-4">
 	<div>
 		<label for="{id}-title">{m.task_title()}</label>
 		<input
@@ -178,6 +178,20 @@
 
 	<div>
 		<label for="{id}-notes">{m.task_notes()}</label>
-		<textarea id="{id}-notes" class="field" rows="4" bind:value={form.notes}></textarea>
+		<textarea id="{id}-notes" class="field" rows="5" bind:value={form.notes}></textarea>
 	</div>
 </div>
+
+<style>
+	.fields :global(:is(label:not(.choice), legend)) {
+		display: block;
+		margin-bottom: 0.25rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	/* Grows with what is written, so that a phone never scrolls inside a small box. */
+	textarea {
+		field-sizing: content;
+		min-height: 8rem;
+	}
+</style>

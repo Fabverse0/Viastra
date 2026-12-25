@@ -26,10 +26,10 @@
 </script>
 
 <form onsubmit={add} class="mt-3">
-	<label for={id} class="block text-sm">{label}</label>
+	<label for={id} class="block text-caption font-semibold">{label}</label>
 	<div class="mt-1 flex gap-2">
 		<input {id} class="field" bind:value={title} required maxlength="200" autocomplete="off" />
-		<button class="button" aria-disabled={action.pending}>{m.task_add()}</button>
+		<button class="button shrink-0" aria-disabled={action.pending}>{m.task_add()}</button>
 	</div>
 	<ErrorNote error={action.error} />
 </form>

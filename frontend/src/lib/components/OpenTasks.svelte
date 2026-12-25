@@ -1,0 +1,134 @@
+<script lang="ts">
+	import type { Area } from '#lib/api/areas.js';
+	import { getTodayLog } from '#lib/api/dailylog.js';
+	import { getTaskDay, listTasks, type Task } from '#lib/api/tasks.js';
+	import { collectPages } from '#lib/data/pages.js';
+	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { DayItem } from '#lib/tasks/day.js';
+	import { GoalLookup } from '#lib/tasks/goal-lookup.svelte.js';
+	import { groupByDate } from '#lib/tasks/groups.js';
+	import { settling, withHeld } from '#lib/tasks/settling.svelte.js';
+	import Loadable from './Loadable.svelte';
+	import LoadMore from './LoadMore.svelte';
+	import ShowMore from './ShowMore.svelte';
+	import TaskLine from './TaskLine.svelte';
+	import AreaLabel from './ui/AreaLabel.svelte';
+	import EmptyState from './ui/EmptyState.svelte';
+
+	let {
+		areaId,
+		areas,
+		onnew
+	}: {
+		/** Empty for all of them. */
+		areaId: string;
+		areas: Area[];
+		onnew: () => void;
+	} = $props();
+
+	const lookup = new GoalLookup();
+	let pages = $state(1);
+	let list = $state<HTMLElement>();
+
+	// A large page, because groups by date say something only about what is loaded.
+	const tasks = useResource(async (signal) => {
+		const loading = collectPages(
+			pages,
+			(cursor) =>
+				listTasks({ status: 'open', areaId: areaId || undefined, limit: 100, cursor }, { signal }),
+			(page) => page.tasks
+		);
+		const { date } = await getTodayLog({ signal });
+		const [day, open] = await Promise.all([getTaskDay(date, { signal }), loading]);
+		await lookup.load(open.items, signal);
+		return { ...open, day };
+	});
+
+	const areaOf = (task: Task) => areas.find(({ id }) => id === lookup.areaIdOf(task));
+
+	function columnsOf({ items, day }: Loaded<typeof tasks>) {
+		const held = withHeld(
+			items,
+			settling.items,
+			({ task }) => !areaId || lookup.areaIdOf(task) === areaId
+		);
+		// An occurrence that was just ticked stays under today for a moment too.
+		const occurrences = day.occurrences.map((one) =>
+			settling.has(one.task.id) ? { ...one, status: 'open' as const } : one
+		);
+		return groupByDate(held, { ...day, occurrences });
+	}
+
+	function detailsOf(task: Task): string[] {
+		const goal = lookup.goalOf(task);
+		return goal ? [m.task_of_goal({ title: goal.title })] : [];
+	}
+</script>
+
+<Loadable resource={tasks}>
+	{#snippet children(data: Loaded<typeof tasks>)}
+		<div class="columns" bind:this={list} aria-busy={tasks.loading}>
+			{#each columnsOf(data) as column (column[0].key)}
+				<div class="min-w-0 space-y-6">
+					{#each column as { key, title, late, items } (key)}
+						<section>
+							<div class="mb-2.5 flex items-baseline justify-between gap-3 px-1">
+								<h2 class={['text-group', late && 'text-late']}>{title}</h2>
+								<p class="text-caption text-muted-foreground tabular-nums">{items.length}</p>
+							</div>
+							<ShowMore {items} limit={8}>
+								{#snippet children(shown: DayItem[])}
+									<ul class="space-y-2">
+										{#each shown as item (item.task.id)}
+											{const area = $derived(areaOf(item.task))}
+											<li animate:settling.slide class="task">
+												<div class="text-caption"><AreaLabel {area} /></div>
+												<TaskLine
+													{item}
+													color={area?.color}
+													today={data.day.date}
+													showDue={false}
+													skippable
+													details={detailsOf(item.task)}
+												/>
+											</li>
+										{/each}
+									</ul>
+								{/snippet}
+							</ShowMore>
+						</section>
+					{/each}
+				</div>
+			{:else}
+				<div class="card">
+					<EmptyState text={m.tasks_empty()}>
+						<button type="button" class="button" onclick={onnew}>{m.task_create()}</button>
+					</EmptyState>
+				</div>
+			{/each}
+		</div>
+		{#if data.hasMore}
+			<div class="mt-4"><LoadMore resource={tasks} {list} onmore={() => pages++} /></div>
+		{/if}
+	{/snippet}
+</Loadable>
+
+<style>
+	.columns {
+		display: grid;
+		gap: 1.5rem 0.875rem;
+		align-items: start;
+	}
+	@media (width >= 48rem) {
+		.columns {
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+		}
+	}
+	.task {
+		padding: 0.75rem 0.5rem 0.5rem 1rem;
+		border-radius: 1.25rem;
+		background: var(--color-paper-strong);
+		box-shadow: var(--shadow-card);
+	}
+</style>

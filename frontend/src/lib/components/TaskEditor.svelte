@@ -44,40 +44,44 @@
 	}
 </script>
 
-{#if task.archivedAt !== null}
-	<p class="mt-4">{m.task_archived()}</p>
-	<button
-		type="button"
-		class="button mt-2"
-		aria-disabled={action.pending}
-		onclick={() => setArchived(false)}
-	>
-		{m.restore()}
-	</button>
-{:else}
-	<form onsubmit={save} class="mt-4">
-		<TaskFields
-			bind:form={draft.form}
-			{areas}
-			archivedArea={archivedAreas.find(({ id }) => id === draft.stored.areaId)}
-			linked={draft.stored.milestoneId !== null}
-			{customRule}
-			movedStart={movedStart(draft.stored, draft.form, today)}
-		/>
-		<div class="mt-4 flex flex-wrap gap-2">
-			<button class="button" aria-disabled={action.pending || !draft.changed}>
-				{action.pending ? m.saving() : m.save()}
-			</button>
-			<button
-				type="button"
-				class="button"
-				aria-disabled={action.pending}
-				onclick={() => setArchived(true)}
-			>
-				{m.archive()}
-			</button>
-		</div>
-		<p role="status" class="mt-2">{saved && !draft.changed ? m.saved() : ''}</p>
-	</form>
-{/if}
-<ErrorNote error={action.error} />
+<div class="card max-w-184 bg-paper-strong!">
+	{#if task.archivedAt !== null}
+		<p>{m.task_archived()}</p>
+		<button
+			type="button"
+			class="button mt-4"
+			aria-disabled={action.pending}
+			onclick={() => setArchived(false)}
+		>
+			{m.restore()}
+		</button>
+	{:else}
+		<form onsubmit={save}>
+			<TaskFields
+				bind:form={draft.form}
+				{areas}
+				archivedArea={archivedAreas.find(({ id }) => id === draft.stored.areaId)}
+				linked={draft.stored.milestoneId !== null}
+				{customRule}
+				movedStart={movedStart(draft.stored, draft.form, today)}
+			/>
+			<div class="mt-5 flex flex-wrap items-center gap-2">
+				<button class="button-solid max-md:flex-1" aria-disabled={action.pending || !draft.changed}>
+					{action.pending ? m.saving() : m.save()}
+				</button>
+				<button
+					type="button"
+					class="button-quiet"
+					aria-disabled={action.pending}
+					onclick={() => setArchived(true)}
+				>
+					{m.archive()}
+				</button>
+				<p role="status" class="text-caption text-muted-foreground">
+					{saved && !draft.changed ? m.saved() : ''}
+				</p>
+			</div>
+		</form>
+	{/if}
+	<ErrorNote error={action.error} />
+</div>

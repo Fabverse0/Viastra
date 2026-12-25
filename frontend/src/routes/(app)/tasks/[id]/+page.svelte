@@ -1,10 +1,11 @@
 <script lang="ts">
+	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import { resolve } from '$app/paths';
 	import { listAreas } from '#lib/api/areas.js';
 	import { getTodayLog } from '#lib/api/dailylog.js';
 	import { getTask } from '#lib/api/tasks.js';
 	import Loadable from '#lib/components/Loadable.svelte';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import TaskEditor from '#lib/components/TaskEditor.svelte';
 	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,14 +27,12 @@
 	);
 </script>
 
-<div class="max-w-2xl">
-	<a
-		class="inline-flex min-h-11 items-center underline underline-offset-4"
-		href={resolve('/(app)/tasks')}
-	>
+<div>
+	<a class="button-quiet mb-1 -ml-3" href={resolve('/(app)/tasks')}>
+		<ArrowLeftIcon weight="bold" size="1.125rem" aria-hidden="true" />
 		{m.task_back()}
 	</a>
-	<PageTitle title={detail.data?.task.title ?? m.task_detail_title()} />
+	<PageHeader title={detail.data?.task.title ?? m.task_detail_title()} />
 	<Loadable resource={detail}>
 		{#snippet children({ task, areas, archivedAreas, today }: Loaded<typeof detail>)}
 			{#key task.id}

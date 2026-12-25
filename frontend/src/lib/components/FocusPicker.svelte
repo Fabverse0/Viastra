@@ -9,18 +9,18 @@
 	import TaskRow from './TaskRow.svelte';
 
 	let {
+		today,
 		focus,
-		recurring = [],
-		hidden = [],
+		first = [],
 		pending,
 		onchoose
 	}: {
+		/** The current day, to name late tasks. */
+		today: string;
 		/** What is chosen for the date now. */
 		focus: Task[];
-		/** Recurring tasks that fall on the date and are still open. */
-		recurring?: Task[];
-		/** Tasks that can be chosen elsewhere on the page. */
-		hidden?: Task[];
+		/** Offered before the others. Recurring tasks are only offered here, on a day they fall on. */
+		first?: Task[];
 		/** Whether this focus is being changed. */
 		pending: boolean;
 		onchoose: (task: Task) => void;
@@ -37,10 +37,9 @@
 	);
 
 	function choices(open: Task[]) {
-		const taken = [...focus, ...hidden].map(({ id }) => id);
-		// Whether a recurring task falls on the date is only known for those that were passed in.
-		return [...recurring, ...open.filter((task) => task.recurrenceRule === null)].filter(
-			({ id }) => !taken.includes(id)
+		const known = new Set(focus.map(({ id }) => id));
+		return [...first, ...open.filter((task) => task.recurrenceRule === null)].filter(
+			({ id }) => !known.has(id) && known.add(id)
 		);
 	}
 </script>
@@ -49,11 +48,11 @@
 	{#snippet children({ items, hasMore }: Loaded<typeof tasks>)}
 		<ul bind:this={list}>
 			{#each choices(items) as task (task.id)}
-				<TaskRow item={{ task, occurrenceDate: null, status: 'open' }}>
+				<TaskRow item={{ task, occurrenceDate: null, status: 'open' }} completable={false} {today}>
 					{#snippet actions()}
 						<button
 							type="button"
-							class="button"
+							class="button shrink-0"
 							disabled={focus.length >= MAX_FOCUS}
 							aria-disabled={pending}
 							aria-label={m.focus_add_label({ title: task.title })}

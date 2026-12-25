@@ -1,142 +1,129 @@
 <script lang="ts">
+	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { listAreas } from '#lib/api/areas.js';
 	import { getTodayLog } from '#lib/api/dailylog.js';
-	import { createTask, listTasks, type Task, type TaskFilters } from '#lib/api/tasks.js';
+	import { listTasks, type Task, type TaskFilters } from '#lib/api/tasks.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
+	import NewTask from '#lib/components/NewTask.svelte';
+	import OpenTasks from '#lib/components/OpenTasks.svelte';
 	import PagedList from '#lib/components/PagedList.svelte';
-	import PageTitle from '#lib/components/PageTitle.svelte';
-	import TaskFields from '#lib/components/TaskFields.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
-	import { Action, useResource } from '#lib/data/resource.svelte.js';
-	import { guardUnsaved } from '#lib/data/unsaved.js';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import Tabs from '#lib/components/ui/Tabs.svelte';
+	import { useResource } from '#lib/data/resource.svelte.js';
+	import { currentDay, formatNearDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { emptyTaskForm, newTask, type TaskForm } from '#lib/tasks/form.js';
+	import type { PageProps } from './$types';
 
-	const views: Record<string, { label: () => string; query: TaskFilters }> = {
-		open: { label: m.tasks_open, query: { status: 'open' } },
-		completed: { label: m.tasks_completed, query: { status: 'completed' } },
-		archived: { label: m.tasks_archived, query: { archived: true } }
+	let { data }: PageProps = $props();
+
+	const views = ['open', 'completed', 'archived'] as const;
+	const labels = {
+		open: m.tasks_open,
+		completed: m.tasks_completed,
+		archived: m.tasks_archived
 	};
 
 	// The filters live in the address, so that going back from a task keeps them.
-	const view = $derived.by(() => {
-		const name = page.url.searchParams.get('view') ?? '';
-		return Object.hasOwn(views, name) ? name : 'open';
-	});
+	const view = $derived(views.find((name) => name === page.url.searchParams.get('view')) ?? 'open');
 	const areaId = $derived(page.url.searchParams.get('area') ?? '');
 
+	const options = useResource(async (signal) => {
+		const [{ areas }, archived, { date }] = await Promise.all([
+			listAreas({}, { signal }),
+			listAreas({ archived: true }, { signal }),
+			getTodayLog({ signal })
+		]);
+		return { active: areas, all: [...areas, ...archived.areas], today: date };
+	});
+	const areas = $derived(options.data?.all ?? []);
+	let adding = $state(false);
+
 	async function load(cursor: string | undefined, signal: AbortSignal) {
-		const query = { ...views[view].query, areaId: areaId || undefined, limit: 50, cursor };
+		const status: TaskFilters = view === 'archived' ? { archived: true } : { status: 'completed' };
+		const query = { ...status, areaId: areaId || undefined, limit: 50, cursor };
 		const { tasks, nextCursor } = await listTasks(query, { signal });
 		return { items: tasks, nextCursor };
 	}
-	const options = useResource(async (signal) => {
-		const [{ areas }, { date }] = await Promise.all([
-			listAreas({}, { signal }),
-			getTodayLog({ signal })
-		]);
-		return { areas, today: date };
-	});
 
-	const action = new Action();
-	let form = $state<TaskForm>();
-	let created = $state(false);
-	guardUnsaved(() => !!form && (form.title.trim() !== '' || form.notes.trim() !== ''));
-
-	async function filter(name: 'view' | 'area', select: HTMLSelectElement) {
-		const query = new URLSearchParams({ view, area: areaId, [name]: select.value });
-		// The path is resolved; only the query string is added to it.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(`${resolve('/(app)/tasks')}?${query}`, { replace: true, reset: false });
-		// The browser has already changed the select, also when the page did not follow.
-		select.value = name === 'view' ? view : areaId;
+	function doneOn({ completedAt }: Task): string[] {
+		if (completedAt === null || !options.data) return [];
+		const day = currentDay(data.user.timeZone, new Date(completedAt));
+		return [m.task_done_on({ date: formatNearDay(day, options.data.today) })];
 	}
 
-	async function create(event: SubmitEvent) {
-		event.preventDefault();
-		if (!form || action.pending) return;
-		const sent = $state.snapshot(form);
-		created = false;
-		created = await action.run(() => createTask(newTask(sent)));
-		// Keeps what was typed meanwhile.
-		const untouched = JSON.stringify(form) === JSON.stringify(sent);
-		if (created && untouched && options.data) form = emptyTaskForm(options.data.today);
+	function show(change: { view?: string; area?: string }) {
+		const query = new URLSearchParams({ view, area: areaId, ...change });
+		// The path is resolved; only the query string is added to it.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void goto(`${resolve('/(app)/tasks')}?${query}`, { replace: true, reset: false });
 	}
 </script>
 
-<div class="max-w-2xl">
-	<PageTitle title={m.nav_tasks()} />
+{#snippet tabs()}
+	<Tabs
+		items={views.map((value) => ({ value, label: labels[value]() }))}
+		value={view}
+		label={m.tasks_filter_status()}
+		onchange={(next: string) => show({ view: next })}
+	/>
+{/snippet}
+{#snippet actions()}
+	<button
+		type="button"
+		class="button-solid"
+		aria-disabled={!options.data}
+		onclick={() => {
+			if (options.data) adding = true;
+		}}
+	>
+		<PlusIcon weight="bold" size="1.125rem" aria-hidden="true" />
+		{m.task_new()}
+	</button>
+{/snippet}
 
-	<ErrorNote error={options.error} stale={options.data !== undefined} onretry={options.reload} />
-	{#if options.data}
-		{const { areas, today } = $derived(options.data)}
-		<details
-			class="mt-4"
-			ontoggle={(event) => {
-				if (event.currentTarget.open) form ??= emptyTaskForm(today);
-			}}
-		>
-			<summary class="min-h-11 py-2 font-semibold">{m.task_new()}</summary>
-			{#if form}
-				<form onsubmit={create} class="border-b pb-6">
-					<TaskFields bind:form {areas} />
-					<button class="button mt-4" aria-disabled={action.pending}>
-						{action.pending ? m.saving() : m.task_create()}
-					</button>
-					<p role="status" class="mt-2">{created ? m.saved() : ''}</p>
-					<ErrorNote error={action.error} />
-				</form>
-			{/if}
-		</details>
+<PageHeader title={m.nav_tasks()} {tabs} {actions} />
+
+<ErrorNote error={options.error} stale={options.data !== undefined} onretry={options.reload} />
+<!-- The height of the filter, so that the list does not move when the areas arrive. -->
+<div class="mb-5 min-h-13">
+	{#if options.data && options.data.active.length > 0}
+		<Tabs
+			items={[
+				{ value: '', label: m.tasks_all_areas() },
+				...options.data.active.map(({ id, name }) => ({ value: id, label: name }))
+			]}
+			value={areaId}
+			label={m.task_area()}
+			size="small"
+			onchange={(next: string) => show({ area: next })}
+		/>
 	{/if}
+</div>
 
-	<div class="mt-4 grid gap-4 sm:grid-cols-2">
-		<div>
-			<label for="tasks-view">{m.tasks_filter_status()}</label>
-			<select
-				id="tasks-view"
-				class="field"
-				value={view}
-				onchange={(event) => filter('view', event.currentTarget)}
-			>
-				{#each Object.entries(views) as [name, { label }] (name)}
-					<option value={name}>{label()}</option>
-				{/each}
-			</select>
-		</div>
-		<div>
-			<label for="tasks-area">{m.task_area()}</label>
-			<select
-				id="tasks-area"
-				class="field"
-				value={areaId}
-				onchange={(event) => filter('area', event.currentTarget)}
-			>
-				<option value="">{m.tasks_all_areas()}</option>
-				{#each options.data?.areas ?? [] as area (area.id)}
-					<option value={area.id}>{area.name}</option>
-				{/each}
-			</select>
-		</div>
-	</div>
-	{#if areaId}
-		<p class="mt-2 text-sm text-muted-foreground">{m.task_filter_milestones()}</p>
-	{/if}
-
-	<section class="mt-6">
-		<h2 class="sr-only">{views[view].label()}</h2>
-		{#key `${view} ${areaId}`}
+{#key `${view} ${areaId}`}
+	{#if view === 'open'}
+		<OpenTasks {areaId} {areas} onnew={() => (adding = options.data !== undefined)} />
+	{:else}
+		<section class="card max-w-184 bg-paper-strong!">
+			<h2 class="sr-only">{labels[view]()}</h2>
 			<PagedList {load} empty={m.tasks_empty()}>
 				{#snippet row(task: Task)}
 					<TaskRow
 						item={{ task, occurrenceDate: null, status: task.completedAt ? 'done' : 'open' }}
-						areaName={options.data?.areas.find(({ id }) => id === task.areaId)?.name}
+						color={areas.find(({ id }) => id === task.areaId)?.color}
+						showDue={false}
+						details={doneOn(task)}
 					/>
 				{/snippet}
 			</PagedList>
-		{/key}
-	</section>
-</div>
+		</section>
+	{/if}
+{/key}
+
+{#if options.data}
+	<NewTask bind:open={adding} areas={options.data.active} today={options.data.today} />
+{/if}
