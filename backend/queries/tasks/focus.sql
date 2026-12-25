@@ -13,3 +13,18 @@ DELETE FROM daily_focus WHERE user_id = $1 AND focus_date = $2;
 INSERT INTO daily_focus (user_id, focus_date, position, task_id)
 SELECT sqlc.arg(user_id), sqlc.arg(focus_date), position, task_id
 FROM unnest(sqlc.arg(task_ids)::uuid[]) WITH ORDINALITY AS ordered(task_id, position);
+
+-- name: CountFocusDays :many
+-- Done as in the day view: the task is completed, or its occurrence of that day is done.
+SELECT f.focus_date,
+       count(*) AS total,
+       count(*) FILTER (WHERE t.completed_at IS NOT NULL OR o.task_id IS NOT NULL) AS done
+FROM daily_focus f
+JOIN tasks t ON t.id = f.task_id AND t.user_id = f.user_id
+LEFT JOIN task_occurrences o ON o.user_id = f.user_id AND o.task_id = f.task_id
+     AND o.occurrence_date = f.focus_date AND o.status = 'done'
+WHERE f.user_id = sqlc.arg(user_id)
+  AND f.focus_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
+  AND t.archived_at IS NULL
+GROUP BY f.focus_date
+ORDER BY f.focus_date;

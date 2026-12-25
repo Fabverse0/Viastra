@@ -12,14 +12,18 @@ import (
 )
 
 const countMilestoneTasks = `-- name: CountMilestoneTasks :many
-SELECT milestone_id,
-       count(*) FILTER (WHERE completed_at IS NOT NULL) AS done,
-       count(*) AS total
-FROM tasks
-WHERE user_id = $1
-  AND milestone_id = ANY($2::uuid[])
-  AND archived_at IS NULL AND recurrence_rule IS NULL
-GROUP BY milestone_id
+SELECT t.milestone_id,
+       count(*) FILTER (WHERE t.recurrence_rule IS NULL AND t.completed_at IS NOT NULL) AS done,
+       count(*) FILTER (WHERE t.recurrence_rule IS NULL) AS total,
+       max(GREATEST(t.completed_at, (
+           SELECT max(o.completed_at) FROM task_occurrences o
+           WHERE o.user_id = t.user_id AND o.task_id = t.id AND o.status = 'done'
+       )))::timestamptz AS last_done_at
+FROM tasks t
+WHERE t.user_id = $1
+  AND t.milestone_id = ANY($2::uuid[])
+  AND t.archived_at IS NULL
+GROUP BY t.milestone_id
 `
 
 type CountMilestoneTasksParams struct {
@@ -31,8 +35,10 @@ type CountMilestoneTasksRow struct {
 	MilestoneID pgtype.UUID
 	Done        int64
 	Total       int64
+	LastDoneAt  pgtype.Timestamptz
 }
 
+// done and total count one-off tasks. last_done_at also sees done occurrences.
 func (q *Queries) CountMilestoneTasks(ctx context.Context, arg CountMilestoneTasksParams) ([]CountMilestoneTasksRow, error) {
 	rows, err := q.db.Query(ctx, countMilestoneTasks, arg.UserID, arg.MilestoneIds)
 	if err != nil {
@@ -42,7 +48,12 @@ func (q *Queries) CountMilestoneTasks(ctx context.Context, arg CountMilestoneTas
 	var items []CountMilestoneTasksRow
 	for rows.Next() {
 		var i CountMilestoneTasksRow
-		if err := rows.Scan(&i.MilestoneID, &i.Done, &i.Total); err != nil {
+		if err := rows.Scan(
+			&i.MilestoneID,
+			&i.Done,
+			&i.Total,
+			&i.LastDoneAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -320,23 +331,26 @@ SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
 FROM tasks
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND ($3::uuid IS NULL OR area_id = $3)
-  AND ($4::uuid IS NULL OR milestone_id = $4)
-  AND ($5::boolean IS NULL OR (completed_at IS NOT NULL) = $5)
-  AND (updated_at, id) < ($6::timestamptz, $7::uuid)
+  -- A milestone task has no area of its own: its goal's area decides.
+  AND ($3::uuid IS NULL OR area_id = $3
+       OR milestone_id = ANY($4::uuid[]))
+  AND ($5::uuid IS NULL OR milestone_id = $5)
+  AND ($6::boolean IS NULL OR (completed_at IS NOT NULL) = $6)
+  AND (updated_at, id) < ($7::timestamptz, $8::uuid)
 ORDER BY updated_at DESC, id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListTasksParams struct {
-	UserID         pgtype.UUID
-	Archived       bool
-	AreaID         pgtype.UUID
-	MilestoneID    pgtype.UUID
-	Completed      pgtype.Bool
-	AfterUpdatedAt pgtype.Timestamptz
-	AfterID        pgtype.UUID
-	PageSize       int32
+	UserID           pgtype.UUID
+	Archived         bool
+	AreaID           pgtype.UUID
+	AreaMilestoneIds []pgtype.UUID
+	MilestoneID      pgtype.UUID
+	Completed        pgtype.Bool
+	AfterUpdatedAt   pgtype.Timestamptz
+	AfterID          pgtype.UUID
+	PageSize         int32
 }
 
 type ListTasksRow struct {
@@ -360,6 +374,7 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 		arg.UserID,
 		arg.Archived,
 		arg.AreaID,
+		arg.AreaMilestoneIds,
 		arg.MilestoneID,
 		arg.Completed,
 		arg.AfterUpdatedAt,

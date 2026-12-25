@@ -29,3 +29,20 @@ Fase 1 mendukung goal dengan progres otomatis dan manual. Progres otomatis perlu
 - Setelah area diarsipkan, goal lama tetap dapat dibaca. Membuka kembali atau memulihkan goal memerlukan area aktif.
 - Daftar goal mengambil total entri sekaligus untuk goal target yang masuk filter, dalam transaksi pembacaan yang sama. Mutasi entri memakai kunci transaksi goal per pengguna sehingga penambahan entri dan penutupan goal memiliki urutan yang konsisten.
 - Jika migrasi 00009 dikembalikan, goal target menjadi manual dengan persentase terakhir. Kolom target, satuan, dan tabel entri dihapus.
+
+## Waktu kemajuan terakhir
+
+Halaman goal ingin memberi tanda kalau sebuah goal tidak maju selama 14 hari. API memberi `lastProgressAt`, dihitung saat dibaca seperti progres:
+
+- milestone diselesaikan;
+- tugas milik milestone diselesaikan, termasuk satu kemunculan tugas berulang;
+- entri angka ditambahkan (waktu dicatatnya, bukan tanggal entrinya).
+
+Yang dihitung hanya yang masih berlaku. Yang dibuka lagi, dilewati, atau diarsipkan tidak ikut, begitu juga semua isi milestone yang diarsipkan, sama seperti cara progres dihitung.
+
+Yang perlu diingat:
+
+- **Perubahan persentase manual tidak dihitung.** Waktunya tidak disimpan di mana pun (`updated_at` berubah untuk perubahan apa pun). Goal manual tanpa milestone selalu `null`, jadi tampilan jangan langsung menganggapnya mandek. Kalau ingin ikut dihitung, perlu kolom baru yang mencatat waktunya.
+- Mengarsipkan tugas yang sudah selesai, misalnya untuk merapikan daftar, bisa membuat waktunya mundur.
+- Jumlah query daftar goal tetap, berapa pun goalnya. Hitungan tugas per milestone sekarang sekalian membawa waktu selesai terakhir, dan ada satu query tambahan untuk entri. Tidak perlu indeks baru.
+

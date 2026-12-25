@@ -25,6 +25,54 @@ func (q *Queries) ClearFocus(ctx context.Context, arg ClearFocusParams) error {
 	return err
 }
 
+const countFocusDays = `-- name: CountFocusDays :many
+SELECT f.focus_date,
+       count(*) AS total,
+       count(*) FILTER (WHERE t.completed_at IS NOT NULL OR o.task_id IS NOT NULL) AS done
+FROM daily_focus f
+JOIN tasks t ON t.id = f.task_id AND t.user_id = f.user_id
+LEFT JOIN task_occurrences o ON o.user_id = f.user_id AND o.task_id = f.task_id
+     AND o.occurrence_date = f.focus_date AND o.status = 'done'
+WHERE f.user_id = $1
+  AND f.focus_date BETWEEN $2 AND $3
+  AND t.archived_at IS NULL
+GROUP BY f.focus_date
+ORDER BY f.focus_date
+`
+
+type CountFocusDaysParams struct {
+	UserID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+type CountFocusDaysRow struct {
+	FocusDate pgtype.Date
+	Total     int64
+	Done      int64
+}
+
+// Done as in the day view: the task is completed, or its occurrence of that day is done.
+func (q *Queries) CountFocusDays(ctx context.Context, arg CountFocusDaysParams) ([]CountFocusDaysRow, error) {
+	rows, err := q.db.Query(ctx, countFocusDays, arg.UserID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountFocusDaysRow
+	for rows.Next() {
+		var i CountFocusDaysRow
+		if err := rows.Scan(&i.FocusDate, &i.Total, &i.Done); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertFocus = `-- name: InsertFocus :exec
 INSERT INTO daily_focus (user_id, focus_date, position, task_id)
 SELECT $1, $2, position, task_id

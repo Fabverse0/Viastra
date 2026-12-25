@@ -30,6 +30,7 @@ import { createNote, getNote, listNotes, patchNote, type Note } from './notes';
 import {
 	createTask,
 	getConsistency,
+	getFocusDays,
 	getTask,
 	getTaskDay,
 	listTasks,
@@ -64,6 +65,7 @@ const goal: Goal = {
 	unit: '',
 	currentValue: null,
 	progress: null,
+	lastProgressAt: null,
 	completedAt: null,
 	archivedAt: null
 };
@@ -85,6 +87,7 @@ const milestone: Milestone = {
 	dueDate: null,
 	position: 1,
 	celebrate: false,
+	progress: 0,
 	completedAt: null,
 	archivedAt: null
 };
@@ -140,6 +143,7 @@ const event: TimelineItem = {
 	entityType: 'daily_log',
 	entityId: id,
 	entityDate: date,
+	goalId: null,
 	mood: 4
 };
 const importResult: GoalImportResult = {
@@ -306,6 +310,12 @@ const cases: EndpointCase[] = [
 		(fetchFn) => setOccurrenceStatus(pathId, pathDate, 'skipped', { fetchFn }),
 		occurrence,
 		{ status: 'skipped' }
+	],
+	[
+		'GET',
+		'/focus?from=2027-01-01&to=2027-01-31',
+		(fetchFn) => getFocusDays({ from: '2027-01-01', to: '2027-01-31' }, { fetchFn }),
+		{ from: '2027-01-01', to: '2027-01-31', days: [{ date: '2027-01-04', total: 3, done: 2 }] }
 	],
 	[
 		'PUT',

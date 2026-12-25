@@ -38,3 +38,9 @@ SET value = COALESCE(sqlc.narg(value)::numeric, value),
     updated_at = statement_timestamp()
 WHERE user_id = sqlc.arg(user_id) AND id = sqlc.arg(id)
 RETURNING *;
+
+-- name: LastEntryTimes :many
+SELECT goal_id, max(created_at)::timestamptz AS last_added_at
+FROM goal_progress_entries
+WHERE user_id = sqlc.arg(user_id) AND goal_id = ANY(sqlc.arg(goal_ids)::uuid[]) AND archived_at IS NULL
+GROUP BY goal_id;

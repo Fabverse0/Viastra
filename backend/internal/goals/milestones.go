@@ -53,7 +53,8 @@ func (s *Service) createMilestone(ctx context.Context, userID, goalID pgtype.UUI
 		})
 		return err
 	})
-	return milestoneFromRow(row), err
+	// A new milestone has no tasks yet.
+	return milestoneFromRow(row, TaskCounts{}), err
 }
 
 func (s *Service) patchMilestone(ctx context.Context, user auth.User, id pgtype.UUID, input milestonePatch) (Milestone, error) {
@@ -69,6 +70,7 @@ func (s *Service) patchMilestone(ctx context.Context, user auth.User, id pgtype.
 		return Milestone{}, err
 	}
 	var row goalsdb.Milestone
+	var counts map[pgtype.UUID]TaskCounts
 	err = s.areas.WithLock(ctx, user.ID, func(tx pgx.Tx) error {
 		q := goalsdb.New(tx)
 		current, err := q.GetMilestone(ctx, goalsdb.GetMilestoneParams{UserID: user.ID, ID: id})
@@ -96,6 +98,10 @@ func (s *Service) patchMilestone(ctx context.Context, user auth.User, id pgtype.
 		if err != nil {
 			return err
 		}
+		counts, err = s.taskCounts(ctx, tx, user.ID, []pgtype.UUID{id})
+		if err != nil {
+			return err
+		}
 		if err := s.syncMilestoneAchievement(ctx, tx, user, current, row); err != nil {
 			return err
 		}
@@ -108,7 +114,7 @@ func (s *Service) patchMilestone(ctx context.Context, user auth.User, id pgtype.
 		}
 		return timeline.Append(ctx, tx, user.ID, timeline.Event{Type: kind, EntityID: row.ID, Title: row.Title})
 	})
-	return milestoneFromRow(row), err
+	return milestoneFromRow(row, counts[id]), err
 }
 
 func (s *Service) reorderMilestones(ctx context.Context, userID, goalID pgtype.UUID, ids []pgtype.UUID) error {

@@ -27,6 +27,7 @@ type Item struct {
 	EntityType string      `json:"entityType"`
 	EntityID   pgtype.UUID `json:"entityId"`
 	EntityDate *string     `json:"entityDate"`
+	GoalID     pgtype.UUID `json:"goalId"` // Milestones only.
 	payload
 }
 
@@ -36,11 +37,17 @@ type Page struct {
 }
 
 type Service struct {
-	queries *timelinedb.Queries
+	queries        *timelinedb.Queries
+	milestoneGoals func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]pgtype.UUID, error)
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{queries: timelinedb.New(pool)}
+// NewService reads goals through milestoneGoals, which the goals module offers. It
+// cannot be imported here, because it writes events through this package.
+func NewService(
+	pool *pgxpool.Pool,
+	milestoneGoals func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]pgtype.UUID, error),
+) *Service {
+	return &Service{queries: timelinedb.New(pool), milestoneGoals: milestoneGoals}
 }
 
 func (s *Service) list(ctx context.Context, userID pgtype.UUID, timeZone string, query listQuery) (Page, error) {
@@ -91,5 +98,29 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID, timeZone string,
 		}
 		page.Items = append(page.Items, item)
 	}
-	return page, nil
+	return page, s.addGoals(ctx, userID, page.Items)
+}
+
+// addGoals looks up the goal of each milestone event. It is not in the stored
+// event, which never changes.
+func (s *Service) addGoals(ctx context.Context, userID pgtype.UUID, items []Item) error {
+	var milestones []pgtype.UUID
+	for _, item := range items {
+		if item.EntityType == "milestone" {
+			milestones = append(milestones, item.EntityID)
+		}
+	}
+	if len(milestones) == 0 {
+		return nil
+	}
+	goals, err := s.milestoneGoals(ctx, userID, milestones)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if items[i].EntityType == "milestone" {
+			items[i].GoalID = goals[items[i].EntityID]
+		}
+	}
+	return nil
 }
