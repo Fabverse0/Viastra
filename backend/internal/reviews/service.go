@@ -125,8 +125,6 @@ func (s *Service) reviewAt(ctx context.Context, user auth.User, kind string, dat
 	return detail, nil
 }
 
-// save stores a review together with its links. Under read committed, a save that
-// waited for another one sees what that one stored.
 // save stores the review together with its links. Under read committed, a save that waited for
 // another one sees what that one stored.
 func (s *Service) save(ctx context.Context, params reviewsdb.UpsertReviewParams, expected request.Nullable[time.Time]) (reviewsdb.UpsertReviewRow, error) {
