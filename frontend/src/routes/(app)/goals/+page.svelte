@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { listAreas } from '#lib/api/areas.js';
 	import { getTodayLog } from '#lib/api/dailylog.js';
 	import { createGoal, listGoals, type GoalFilters } from '#lib/api/goals.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
@@ -13,7 +12,9 @@
 	import { Action, useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatShortDay } from '#lib/dates.js';
-	import { statusLabels } from '#lib/goals/describe.js';
+	import { errorText } from '#lib/errors.js';
+	import { choosableAreas, groupByArea, listAllAreas } from '#lib/goals/areas.js';
+	import { areaLabel, statusLabels } from '#lib/goals/describe.js';
 	import { emptyGoalForm, newGoal, type GoalForm } from '#lib/goals/form.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -31,31 +32,20 @@
 	});
 
 	const list = useResource(async (signal) => {
-		const [{ goals }, { areas }, { date }] = await Promise.all([
-			listGoals(views[view].query, { signal }),
-			listAreas({}, { signal }),
+		const shown = view;
+		const [{ goals }, areas, { date }] = await Promise.all([
+			listGoals(views[shown].query, { signal }),
+			listAllAreas({ signal }),
 			getTodayLog({ signal })
 		]);
-		const groups = [
-			...areas.map(({ id, name }) => ({
-				id,
-				name,
-				goals: goals.filter(({ areaId }) => areaId === id)
-			})),
-			{
-				// A finished goal can belong to an area in the archive, which is not listed.
-				id: '',
-				name: m.goals_unknown_area(),
-				goals: goals.filter(({ areaId }) => !areas.some(({ id }) => id === areaId))
-			}
-		];
-		return { groups: groups.filter((group) => group.goals.length > 0), areas, today: date };
+		return { shown, groups: groupByArea(goals, areas), areas, today: date };
 	});
 
 	const action = new Action();
 	let form = $state<GoalForm>();
 	let created = $state(false);
-	guardUnsaved(() => !!form && (form.title.trim() !== '' || form.description.trim() !== ''));
+	const typed = $derived(!!form && (form.title.trim() !== '' || form.description.trim() !== ''));
+	guardUnsaved(() => typed);
 
 	function show(name: string) {
 		// The path is resolved; only the query string is added to it.
@@ -76,7 +66,7 @@
 <div class="max-w-2xl">
 	<PageTitle title={m.nav_goals()} />
 	<Loadable resource={list}>
-		{#snippet children({ groups, areas, today }: Loaded<typeof list>)}
+		{#snippet children({ shown, groups, areas, today }: Loaded<typeof list>)}
 			<details
 				class="mt-4"
 				ontoggle={(event) => {
@@ -87,12 +77,12 @@
 				{#if form}
 					<form onsubmit={create} class="border-b pb-6">
 						<fieldset disabled={action.pending} class="min-w-0">
-							<GoalFields bind:form {areas} />
-							<button class="button mt-4">
-								{action.pending ? m.saving() : m.goal_create()}
-							</button>
+							<GoalFields bind:form areas={choosableAreas(areas, '')} />
 						</fieldset>
-						<p role="status" class="mt-2">{created ? m.saved() : ''}</p>
+						<button class="button mt-4 aria-disabled:opacity-60" aria-disabled={action.pending}>
+							{action.pending ? m.saving() : m.goal_create()}
+						</button>
+						<p role="status" class="mt-2">{created && !typed ? m.saved() : ''}</p>
 						<ErrorNote error={action.error} />
 					</form>
 				{/if}
@@ -119,29 +109,38 @@
 			</div>
 
 			<div aria-busy={list.loading}>
-				{#each groups as group (group.id)}
-					<section class="mt-8">
-						<h2 class="text-lg font-semibold wrap-anywhere">{group.name}</h2>
-						<ul>
-							{#each group.goals as goal (goal.id)}
-								<li class="border-b py-3">
-									<a
-										class="font-semibold wrap-anywhere underline-offset-4 hover:underline"
-										href={resolve('/(app)/goals/[id]', { id: goal.id })}
-									>
-										{goal.title}
-									</a>
-									<span class="text-sm text-muted-foreground">
-										{m.goal_until({ date: formatShortDay(goal.endDate) })}
-									</span>
-									<GoalProgress {goal} />
-								</li>
-							{/each}
-						</ul>
-					</section>
+				{#if shown !== view}
+					<!-- Goals of the previous filter would look like the answer to this one. -->
+					<p class="mt-6 text-muted-foreground">
+						{list.error === undefined ? m.loading() : errorText(list.error)}
+					</p>
 				{:else}
-					<p class="mt-6 text-muted-foreground">{m.goals_empty()}</p>
-				{/each}
+					{#each groups as { area, goals } (area?.id)}
+						<section class="mt-8">
+							<h2 class="text-lg font-semibold wrap-anywhere">
+								{area ? areaLabel(area) : m.goals_unknown_area()}
+							</h2>
+							<ul>
+								{#each goals as goal (goal.id)}
+									<li class="border-b py-3">
+										<a
+											class="font-semibold wrap-anywhere underline-offset-4 hover:underline"
+											href={resolve('/(app)/goals/[id]', { id: goal.id })}
+										>
+											{goal.title}
+										</a>
+										<span class="text-sm text-muted-foreground">
+											{m.goal_until({ date: formatShortDay(goal.endDate) })}
+										</span>
+										<GoalProgress {goal} />
+									</li>
+								{/each}
+							</ul>
+						</section>
+					{:else}
+						<p class="mt-6 text-muted-foreground">{m.goals_empty()}</p>
+					{/each}
+				{/if}
 			</div>
 		{/snippet}
 	</Loadable>
