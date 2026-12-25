@@ -213,6 +213,7 @@
 	"goal_edit": "Ubah goal",
 	"goal_archived": "Goal ini ada di arsip.",
 	"goal_manual_label": "Progres sekarang, dalam persen",
+	"goal_area_archived": "{name} (di arsip)",
 	"entries_heading": "Angka yang dicatat",
 	"entries_empty": "Belum ada angka yang dicatat.",
 	"entry_value": "Jumlah",

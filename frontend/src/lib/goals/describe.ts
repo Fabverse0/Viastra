@@ -1,3 +1,4 @@
+import type { Area } from '#lib/api/areas.js';
 import type { Goal, GoalStatus, ProgressType } from '#lib/api/goals.js';
 import { formatNumber } from '#lib/numbers.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -14,6 +15,10 @@ export const progressTypes: { value: ProgressType; label: () => string }[] = [
 	{ value: 'target', label: m.goal_target_type },
 	{ value: 'manual', label: m.goal_manual }
 ];
+
+export function areaLabel({ name, archivedAt }: Area): string {
+	return archivedAt === null ? name : m.goal_area_archived({ name });
+}
 
 /** For example "5,25 km". */
 export function describeAmount(value: number, unit: string): string {

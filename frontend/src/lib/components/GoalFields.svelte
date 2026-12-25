@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Area } from '#lib/api/areas.js';
-	import { progressTypes } from '#lib/goals/describe.js';
+	import { areaLabel, progressTypes } from '#lib/goals/describe.js';
 	import type { GoalForm } from '#lib/goals/form.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -9,7 +9,7 @@
 		areas
 	}: {
 		form: GoalForm;
-		/** Areas that can be chosen. */
+		/** Areas that can be chosen. Include the one that is chosen now, even from the archive. */
 		areas: Area[];
 	} = $props();
 
@@ -33,7 +33,9 @@
 		<select id="{id}-area" class="field" bind:value={form.areaId} required>
 			<option value="" disabled>{m.goal_choose_area()}</option>
 			{#each areas as area (area.id)}
-				<option value={area.id}>{area.name}</option>
+				<option value={area.id}>
+					{areaLabel(area)}
+				</option>
 			{/each}
 		</select>
 	</div>

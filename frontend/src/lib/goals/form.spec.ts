@@ -11,7 +11,9 @@ import {
 	moved,
 	newEntry,
 	newGoal,
-	newMilestone
+	newMilestone,
+	percentChanges,
+	percentForm
 } from './form';
 
 const goal: Goal = {
@@ -102,6 +104,26 @@ describe('goalChanges', () => {
 	});
 });
 
+describe('goalChanges of text', () => {
+	it('does not count line breaks that the browser writes differently', () => {
+		const stored = { ...goal, description: 'satu\r\ndua' };
+		expect(goalChanges(stored, { ...goalForm(stored), description: 'satu\ndua' })).toEqual({});
+	});
+});
+
+describe('percentChanges', () => {
+	const manual: Goal = { ...goal, progressType: 'manual', manualProgress: 45 };
+
+	it('returns the percentage only when it differs', () => {
+		expect(percentChanges(manual, percentForm(manual))).toEqual({});
+		expect(percentChanges(manual, { value: 0 })).toEqual({ manualProgress: 0 });
+	});
+
+	it('counts an emptied field as a change, and never as 0%', () => {
+		expect(percentChanges(manual, { value: null }).manualProgress).toBeLessThan(0);
+	});
+});
+
 describe('milestones', () => {
 	const milestone: Milestone = {
 		id: 'm1',
@@ -150,8 +172,14 @@ describe('entries', () => {
 		expect(entryChanges(entry, { ...form, value: 6, note: '' })).toEqual({ value: 6, note: '' });
 	});
 
-	it('does not send a value or date that is missing', () => {
-		expect(entryChanges(entry, { value: null, note: 'Pagi', date: '' })).toEqual({});
+	it('counts an emptied field as a change, so that a refresh does not fill it again', () => {
+		expect(entryChanges(entry, { ...entryForm(entry), value: null })).toHaveProperty('value');
+		expect(entryChanges(entry, { ...entryForm(entry), date: '' })).toHaveProperty('date');
+	});
+
+	it('does not count line breaks that the browser writes differently', () => {
+		const stored = { ...entry, note: 'satu\r\ndua' };
+		expect(entryChanges(stored, { ...entryForm(stored), note: 'satu\ndua' })).toEqual({});
 	});
 
 	it('builds a new entry', () => {

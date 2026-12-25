@@ -213,6 +213,7 @@
 	"goal_edit": "Edit goal",
 	"goal_archived": "This goal is archived.",
 	"goal_manual_label": "Progress now, in percent",
+	"goal_area_archived": "{name} (archived)",
 	"entries_heading": "Recorded numbers",
 	"entries_empty": "No numbers recorded yet.",
 	"entry_value": "Amount",
