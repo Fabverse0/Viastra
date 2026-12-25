@@ -1,0 +1,37 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { m } from '#lib/paraglide/messages.js';
+
+	let {
+		title,
+		detail,
+		tabs,
+		actions
+	}: {
+		/** Also becomes the title of the browser tab. */
+		title: string;
+		detail?: string;
+		/** The Tabs of the page. */
+		tabs?: Snippet;
+		/** At most two buttons. */
+		actions?: Snippet;
+	} = $props();
+</script>
+
+<svelte:head>
+	<title>{title} | {m.app_name()}</title>
+</svelte:head>
+
+<!-- Plain blocks on a phone, so that a long title flows around the buttons in the corner. -->
+<div class="mb-5 md:flex md:flex-wrap md:items-center md:gap-x-6 md:gap-y-4">
+	<div class="md:min-w-0 md:flex-1">
+		<h1 class="text-page wrap-anywhere">{title}</h1>
+		{#if detail}<p class="mt-2 text-muted-foreground">{detail}</p>{/if}
+	</div>
+	{#if actions}
+		<div class="flex flex-wrap gap-2 max-md:mt-4">{@render actions()}</div>
+	{/if}
+	{#if tabs}
+		<div class="max-md:mt-4 md:w-full">{@render tabs()}</div>
+	{/if}
+</div>
