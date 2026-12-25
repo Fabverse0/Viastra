@@ -33,6 +33,29 @@ export function formatShortDay(date: string, locale: Locale = getLocale()): stri
 	return format(date, locale, { month: 'short' });
 }
 
+/** For example "Senin". */
+export function formatWeekday(date: string, locale: Locale = getLocale()): string {
+	return weekdayName(weekdayOf(date), locale);
+}
+
+/** For example "4 Januari 2027". */
+export function formatDate(date: string, locale: Locale = getLocale()): string {
+	return format(date, locale, { month: 'long' });
+}
+
+/** For example "Senin, 4 Januari". Names the year only when it could be misunderstood. */
+export function formatNearDay(date: string, today: string, locale: Locale = getLocale()): string {
+	const far = Math.abs(daysBetween(today, date)) > 300;
+	return far
+		? formatDay(date, locale)
+		: `${formatWeekday(date, locale)}, ${formatDayOfYear(date, locale)}`;
+}
+
+/** Negative when the second day comes first. */
+export function daysBetween(from: string, to: string): number {
+	return Math.round((parse(to).valueOf() - parse(from).valueOf()) / 86_400_000);
+}
+
 /** For example "4 Januari". */
 export function formatDayOfYear(date: string, locale: Locale = getLocale()): string {
 	return format(date, locale, { month: 'long', year: undefined });
@@ -80,4 +103,29 @@ export function formatMoment(moment: string, locale: Locale = getLocale()): stri
 		hour: '2-digit',
 		minute: '2-digit'
 	}).format(new Date(moment));
+}
+
+/** Minutes after midnight on the clock of a time zone. */
+export function clockMinutes(moment: Date, timeZone: string): number {
+	const parts = new Intl.DateTimeFormat('en', {
+		timeZone,
+		hour: 'numeric',
+		minute: 'numeric',
+		hourCycle: 'h23'
+	}).formatToParts(moment);
+	const part = (wanted: string) => Number(parts.find(({ type }) => type === wanted)?.value);
+	return part('hour') * 60 + part('minute');
+}
+
+/** For example "14.20". */
+export function formatClock(moment: Date, timeZone: string): string {
+	const minutes = clockMinutes(moment, timeZone);
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return `${pad(Math.floor(minutes / 60))}.${pad(minutes % 60)}`;
+}
+
+/** Where a moment is on the line from 03.00 to the next 03.00, from 0 to 1. */
+export function dayPosition(moment: Date, timeZone: string): number {
+	const DAY = 24 * 60;
+	return ((clockMinutes(moment, timeZone) - 3 * 60 + DAY) % DAY) / DAY;
 }

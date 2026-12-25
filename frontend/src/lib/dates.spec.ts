@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, currentDay, formatDay, isDay } from './dates';
+import {
+	addDays,
+	currentDay,
+	dayPosition,
+	daysBetween,
+	formatClock,
+	formatDay,
+	formatNearDay,
+	isDay
+} from './dates';
 
 describe('addDays', () => {
 	it.each([
@@ -37,4 +46,25 @@ describe('currentDay', () => {
 	])('at %s in %s is %s', (moment, timeZone, expected) => {
 		expect(currentDay(timeZone, new Date(moment))).toBe(expected);
 	});
+});
+
+describe('dayPosition', () => {
+	it.each([
+		['2027-01-04T20:00:00Z', 0],
+		['2027-01-05T02:00:00Z', 0.25],
+		['2027-01-05T17:00:00Z', 0.875],
+		['2027-01-05T19:59:00Z', 1439 / 1440]
+	])('puts %s in Jakarta at %d', (moment, position) => {
+		expect(dayPosition(new Date(moment), 'Asia/Jakarta')).toBe(position);
+	});
+});
+
+it('writes the clock of the user', () => {
+	expect(formatClock(new Date('2027-01-05T17:05:00Z'), 'Asia/Jakarta')).toBe('00.05');
+});
+
+it('names the year only for a day that is far away', () => {
+	expect(formatNearDay('2027-01-01', '2026-12-25', 'id')).toBe('Jumat, 1 Januari');
+	expect(formatNearDay('2028-01-01', '2026-12-25', 'id')).toBe('Sabtu, 1 Januari 2028');
+	expect(daysBetween('2027-03-01', '2027-02-27')).toBe(-2);
 });
