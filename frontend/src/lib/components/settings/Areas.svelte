@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
+	import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon';
+	import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 	import {
 		listAreas,
 		createArea,
@@ -13,6 +16,9 @@
 	import { areaPatch, moveArea } from '#lib/settings/preferences.js';
 	import { colours, icons, settingsError } from '#lib/settings/labels.js';
 	import Loadable from '#lib/components/Loadable.svelte';
+	import AreaIcon from '#lib/components/ui/AreaIcon.svelte';
+	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const list = useResource(async (signal) => {
@@ -30,8 +36,7 @@
 	let notice = $state('');
 	let dragging = $state('');
 	let target = $state('');
-	const dirty = $derived(editing && Object.keys(areaPatch(original ?? empty, form)).length > 0);
-	guardUnsaved(() => dirty);
+	guardUnsaved(() => editing && Object.keys(areaPatch(original ?? empty, form)).length > 0);
 
 	function edit(area?: Area) {
 		if (action.pending) return;
@@ -43,47 +48,42 @@
 		editing = true;
 	}
 
-	function cancel() {
-		if (action.pending || (dirty && !confirm(m.unsaved_confirm()))) return;
-		editing = false;
-		action.error = undefined;
-	}
-
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (action.pending) return;
 		const previous = original;
 		const input = { ...form, name: form.name.trim() };
+		if (previous && Object.keys(areaPatch(previous, input)).length === 0) {
+			editing = false;
+			return;
+		}
 		const ok = await action.run(async () => {
 			const saved = previous
 				? await patchArea(previous.id, areaPatch(previous, input))
 				: await createArea(input);
-			original = saved;
-			form = { name: saved.name, color: saved.color, icon: saved.icon };
 			notice = m.area_saved({ name: saved.name });
 		});
 		if (ok) editing = false;
 	}
 
-	async function archiveArea(area: Area, archived: boolean) {
-		if (action.pending || (dirty && !confirm(m.unsaved_confirm()))) return;
+	async function setArchived(area: Area, archived: boolean) {
+		if (action.pending) return;
 		notice = '';
-		if (
-			await action.run(async () => {
-				const saved = await patchArea(area.id, { archived });
-				notice = saved.archivedAt
-					? m.area_removed({ name: saved.name })
-					: m.area_restored({ name: saved.name });
-			})
-		) {
-			editing = false;
-			await tick();
-			document.getElementById(archived ? 'add-area' : 'area-' + area.id)?.focus();
-		}
+		const ok = await action.run(async () => {
+			const saved = await patchArea(area.id, { archived });
+			notice = saved.archivedAt
+				? m.area_removed({ name: saved.name })
+				: m.area_restored({ name: saved.name });
+		});
+		if (!ok) return;
+		editing = false;
+		// The row that had the focus moved to the other list.
+		await tick();
+		document.getElementById(archived ? 'add-area' : 'area-' + area.id)?.focus();
 	}
 
 	async function move(id: string, index: number) {
-		if (action.pending || list.error || !list.data) return;
+		if (action.pending || !list.data) return;
 		const { active } = list.data;
 		const ids = moveArea(
 			active.map((area) => area.id),
@@ -111,9 +111,9 @@
 	}
 </script>
 
-<section class="card min-w-0">
+<section class="card grid min-w-0 gap-3">
 	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h2>{m.area_heading()}</h2>
+		<h2 class="text-heading">{m.area_heading()}</h2>
 		<button
 			id="add-area"
 			class="button"
@@ -124,147 +124,168 @@
 			{m.area_add()}
 		</button>
 	</div>
-	<p role="status" class="text-sm">{notice}</p>
-	<p role="alert" class="text-destructive">
-		{!editing && action.error ? settingsError(action.error) : ''}
-	</p>
 	<Loadable resource={list}>
 		{#snippet children({ active, archive }: Loaded<typeof list>)}
-			{#if !list.error}
-				<ol class="my-3">
-					{#each active as area, index (area.id)}
-						<li
-							class={['flex min-w-0 items-center', { target: target === area.id }]}
-							ondragover={(e) => {
-								if (dragging) {
-									e.preventDefault();
-									target = area.id;
-								}
+			<ol class="divide-y divide-hairline">
+				{#each active as area, index (area.id)}
+					<li
+						class={[
+							'flex min-w-0 items-center gap-1 rounded-field py-1',
+							{ target: target === area.id }
+						]}
+						ondragover={(e) => {
+							if (dragging) {
+								e.preventDefault();
+								target = area.id;
+							}
+						}}
+						ondrop={(e) => {
+							if (dragging) {
+								e.preventDefault();
+								void move(dragging, index);
+								clearDrag();
+							}
+						}}
+					>
+						<button
+							id={'area-' + area.id}
+							type="button"
+							class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-field text-left"
+							aria-label={m.area_edit({ name: area.name })}
+							aria-describedby={'colour-' + area.id}
+							title={m.area_drag({ name: area.name })}
+							aria-keyshortcuts="ArrowUp ArrowDown"
+							aria-disabled={action.pending}
+							draggable={!action.pending}
+							ondragstart={(e) => {
+								dragging = area.id;
+								e.dataTransfer?.setData('text/plain', area.id);
 							}}
-							ondrop={(e) => {
-								if (dragging) {
-									e.preventDefault();
-									void move(dragging, index);
-									clearDrag();
-								}
-							}}
+							ondragend={clearDrag}
+							onkeydown={(e) => keyboard(e, area.id, index)}
+							onclick={() => edit(area)}
 						>
+							<AreaIcon {area} size="1.5rem" />
+							<span class="min-w-0 wrap-anywhere">
+								<span class="font-semibold">{area.name}</span>
+								<PencilSimpleIcon weight="bold" class="inline text-ink-soft" aria-hidden="true" />
+								<span id={'colour-' + area.id} class="block text-caption text-ink-soft">
+									{colours[area.color]()}
+								</span>
+							</span>
+						</button>
+						<button
+							type="button"
+							class="icon-button size-11 min-h-11"
+							aria-label={m.area_up({ name: area.name })}
+							aria-disabled={action.pending || index === 0}
+							onclick={() => move(area.id, index - 1)}
+						>
+							<CaretUpIcon weight="bold" size="1.125rem" aria-hidden="true" />
+						</button>
+						<button
+							type="button"
+							class="icon-button size-11 min-h-11"
+							aria-label={m.area_down({ name: area.name })}
+							aria-disabled={action.pending || index === active.length - 1}
+							onclick={() => move(area.id, index + 1)}
+						>
+							<CaretDownIcon weight="bold" size="1.125rem" aria-hidden="true" />
+						</button>
+					</li>
+				{:else}
+					<li>{m.area_empty()}</li>
+				{/each}
+			</ol>
+			<details>
+				<summary class="min-h-12 rounded-field py-3 font-semibold">
+					{m.area_archived()} ({archive.length})
+				</summary>
+				<ul>
+					{#each archive as area (area.id)}
+						<li class="flex flex-wrap items-center justify-between gap-2 py-1">
+							<span id={'archived-' + area.id} class="min-w-0">
+								<AreaLabel {area} />
+								<span class="ml-7 block text-caption text-ink-soft">{colours[area.color]()}</span>
+							</span>
 							<button
-								id={'area-' + area.id}
 								type="button"
-								class="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left font-semibold"
-								aria-label={m.area_edit({ name: area.name })}
-								title={m.area_drag({ name: area.name })}
-								aria-keyshortcuts="ArrowUp ArrowDown"
+								class="button"
+								aria-describedby={'archived-' + area.id}
 								aria-disabled={action.pending}
-								draggable={!action.pending}
-								ondragstart={(e) => {
-									dragging = area.id;
-									e.dataTransfer?.setData('text/plain', area.id);
-								}}
-								ondragend={clearDrag}
-								onkeydown={(e) => keyboard(e, area.id, index)}
-								onclick={() => edit(area)}
+								onclick={() => setArchived(area, false)}
 							>
-								<span>{area.name}</span>
-							</button>
-							<button
-								type="button"
-								class="icon-button"
-								aria-label={m.area_up({ name: area.name })}
-								aria-disabled={action.pending || index === 0}
-								onclick={() => move(area.id, index - 1)}
-							>
-								↑
-							</button>
-							<button
-								type="button"
-								class="icon-button"
-								aria-label={m.area_down({ name: area.name })}
-								aria-disabled={action.pending || index === active.length - 1}
-								onclick={() => move(area.id, index + 1)}
-							>
-								↓
+								{m.area_restore()}
 							</button>
 						</li>
 					{:else}
-						<li>{m.area_empty()}</li>
+						<li class="text-caption text-ink-soft">{m.area_archive_empty()}</li>
 					{/each}
-				</ol>
-				<details>
-					<summary class="min-h-12 py-3 font-semibold">
-						{m.area_archived()} ({archive.length})
-					</summary>
-					<ul>
-						{#each archive as area (area.id)}
-							<li class="flex flex-wrap items-center justify-between gap-2 py-1">
-								<span>{area.name}</span>
-								<button
-									type="button"
-									class="button"
-									aria-disabled={action.pending}
-									onclick={() => archiveArea(area, false)}
-								>
-									{m.area_restore()}
-								</button>
-							</li>
-						{:else}<li class="text-ink-soft text-sm">{m.area_archive_empty()}</li>{/each}
-					</ul>
-				</details>
-			{/if}
+				</ul>
+			</details>
 		{/snippet}
 	</Loadable>
+	<p role="status" class="text-caption">{notice}</p>
+	<p role="alert" class="text-destructive">
+		{!editing && action.error ? settingsError(action.error) : ''}
+	</p>
 
-	{#if editing}
-		<form onsubmit={save} class="grid gap-3">
-			<fieldset disabled={action.pending} class="grid min-w-0 gap-3">
-				<label class="grid gap-1 text-sm font-semibold">
-					{m.area_name()}<input type="text" required class="field" bind:value={form.name} />
-				</label>
-				<label class="grid gap-1 text-sm font-semibold">
-					{m.area_color()}
-					<select class="field" bind:value={form.color}>
-						{#each Object.entries(colours) as [value, label] (value)}
-							<option {value}>{label()}</option>
-						{/each}
-					</select>
-				</label>
-				<label class="grid gap-1 text-sm font-semibold">
-					{m.area_icon()}
-					<select class="field" bind:value={form.icon}>
-						{#each Object.entries(icons) as [value, label] (value)}
-							<option {value}>{label()}</option>
-						{/each}
-					</select>
-				</label>
-			</fieldset>
-			<p role="alert" class="text-destructive">{action.error ? settingsError(action.error) : ''}</p>
-			<div class="flex flex-wrap gap-2">
-				<button type="submit" class="button button-solid" aria-disabled={action.pending}>
-					{action.pending ? m.saving() : m.area_save()}
-				</button>
-				<button type="button" class="button" aria-disabled={action.pending} onclick={cancel}>
-					{m.area_cancel()}
-				</button>
-				{#if original}
-					{@const area = original}
-					<button
-						type="button"
-						class="button button-quiet"
-						aria-disabled={action.pending}
-						onclick={() => archiveArea(area, true)}
-					>
-						{m.area_archive()}
+	<Dialog
+		bind:open={editing}
+		title={original ? m.area_edit({ name: original.name }) : m.area_add()}
+	>
+		{#snippet children(close)}
+			<form onsubmit={save} class="grid gap-3 wrap-anywhere">
+				<fieldset disabled={action.pending} class="grid min-w-0 gap-3">
+					<label class="grid gap-1 text-caption">
+						{m.area_name()}
+						<input type="text" required class="field" data-autofocus bind:value={form.name} />
+					</label>
+					<label class="grid gap-1 text-caption">
+						{m.area_color()}
+						<select class="field" bind:value={form.color}>
+							{#each Object.entries(colours) as [value, label] (value)}
+								<option {value}>{label()}</option>
+							{/each}
+						</select>
+					</label>
+					<label class="grid gap-1 text-caption">
+						{m.area_icon()}
+						<select class="field" bind:value={form.icon}>
+							{#each Object.entries(icons) as [value, label] (value)}
+								<option {value}>{label()}</option>
+							{/each}
+						</select>
+					</label>
+				</fieldset>
+				<AreaLabel area={{ ...form, name: form.name.trim() || m.area_name() }} />
+				<p role="alert" class="text-destructive">
+					{action.error ? settingsError(action.error) : ''}
+				</p>
+				<div class="flex flex-wrap gap-2">
+					<button type="submit" class="button button-solid" aria-disabled={action.pending}>
+						{action.pending ? m.saving() : m.area_save()}
 					</button>
-				{/if}
-			</div>
-		</form>
-	{/if}
+					<button type="button" class="button" onclick={close}>{m.area_cancel()}</button>
+					{#if original}
+						{@const area = original}
+						<button
+							type="button"
+							class="button button-quiet"
+							aria-disabled={action.pending}
+							onclick={() => setArchived(area, true)}
+						>
+							{m.area_archive()}
+						</button>
+					{/if}
+				</div>
+			</form>
+		{/snippet}
+	</Dialog>
 </section>
 
 <style>
 	.target {
-		outline: 2px solid var(--focus-ring);
-		outline-offset: 2px;
+		outline: 2px solid var(--color-focus-ring);
 	}
 </style>

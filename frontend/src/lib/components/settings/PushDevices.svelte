@@ -41,7 +41,9 @@
 		const saved = await patchNotificationSettings({ webPushEnabled: !enabled });
 		return saved.webPushEnabled ? m.push_on() : m.push_off();
 	}
-	async function register(key: string) {
+	async function register(key: string, stale: boolean) {
+		// A push service that gave up on a subscription would refuse the same one again.
+		if (stale) await disablePush();
 		const answer = await enablePush(userId, key);
 		return answer === 'granted'
 			? m.push_registered()
@@ -65,85 +67,84 @@
 
 <svelte:window onfocus={refreshPermission} />
 <div class="grid min-w-0 gap-2">
-	<h3 class="font-bold">{m.push_title()}</h3>
+	<h3 class="mt-2 font-bold">{m.push_title()}</h3>
 	<Loadable resource={status}>
 		{#snippet children({ available, publicKey, devices }: Loaded<typeof status>)}
-			{#if !status.error}
-				{#if !available || !publicKey}
-					<p class="text-ink-soft">{m.push_unavailable()}</p>
-				{:else}
-					<label class="choice">
-						<input
-							type="checkbox"
-							checked={enabled}
-							aria-disabled={action.pending}
-							onclick={(e) => {
-								e.preventDefault();
-								void change(toggle);
-							}}
-						/>
-						{m.push_account()}
-					</label>
-					{#if !supported}
-						<p>{m.push_unsupported()}</p>
-					{:else if permission === 'denied'}
-						<p>{m.push_denied()}</p>
-					{:else if !devices.some((d) => d.current && d.status === 'active')}
-						{@const key = publicKey}
-						<button
-							class="button justify-self-start"
-							type="button"
-							aria-disabled={action.pending}
-							onclick={() => change(() => register(key))}
-						>
-							{m.push_enable()}
-						</button>
-					{/if}
-					{#if devices.length}
-						<ul>
-							{#each devices as device (device.id)}
-								{@const result = results.find((r) => r.deviceId === device.id)}
-								<li class="flex flex-wrap items-center justify-between gap-2 py-2">
-									<div>
-										<p class="font-semibold">{deviceName(device)}</p>
-										<p class="text-ink-soft text-sm">
-											{device.current
-												? m.push_current()
-												: m.push_since({ date: date.format(new Date(device.createdAt)) })}
-										</p>
-										<p role="status">
-											{#if result}{testLabels[result.status]()}
-											{:else if device.status !== 'active'}{testLabels[device.status]()}
-											{/if}
-										</p>
-									</div>
-									<button
-										type="button"
-										class="button button-quiet"
-										aria-disabled={action.pending}
-										onclick={() => remove(device)}
-									>
-										{device.current ? m.push_disable() : m.push_remove()}
-									</button>
-								</li>
-							{/each}
-						</ul>
-						<button
-							class="button justify-self-start"
-							type="button"
-							aria-disabled={action.pending}
-							onclick={() => change(test)}
-						>
-							{m.push_test()}
-						</button>
-					{:else}
-						<p class="text-ink-soft text-sm">{m.push_empty()}</p>
-					{/if}
-					<p role="status">{action.pending ? m.saving() : message}</p>
-					<p role="alert" class="text-destructive">
-						{action.error ? settingsError(action.error) : ''}
-					</p>
+			{#if !available || !publicKey}
+				<p class="text-ink-soft">{m.push_unavailable()}</p>
+			{:else}
+				<label class="choice">
+					<input
+						type="checkbox"
+						checked={enabled}
+						aria-disabled={action.pending}
+						onclick={(e) => {
+							e.preventDefault();
+							void change(toggle);
+						}}
+					/>
+					{m.push_account()}
+				</label>
+				{#if !supported}
+					<p>{m.push_unsupported()}</p>
+				{:else if permission === 'denied'}
+					<p>{m.push_denied()}</p>
+				{:else if !devices.some((d) => d.current && d.status === 'active')}
+					{@const key = publicKey}
+					{@const stale = devices.some((d) => d.current)}
+					<button
+						class="button justify-self-start"
+						type="button"
+						aria-disabled={action.pending}
+						onclick={() => change(() => register(key, stale))}
+					>
+						{m.push_enable()}
+					</button>
 				{/if}
+				{#if devices.length}
+					<ul>
+						{#each devices as device (device.id)}
+							{@const result = results.find((r) => r.deviceId === device.id)}
+							<li class="flex flex-wrap items-center justify-between gap-2 py-2">
+								<div>
+									<p class="font-semibold wrap-anywhere">{deviceName(device)}</p>
+									<p class="text-caption text-ink-soft">
+										{device.current
+											? m.push_current()
+											: m.push_since({ date: date.format(new Date(device.createdAt)) })}
+									</p>
+									<p role="status">
+										{#if result}{testLabels[result.status]()}
+										{:else if device.status !== 'active'}{testLabels[device.status]()}
+										{/if}
+									</p>
+								</div>
+								<button
+									type="button"
+									class="button button-quiet"
+									aria-disabled={action.pending}
+									onclick={() => remove(device)}
+								>
+									{device.current ? m.push_disable() : m.push_remove()}
+								</button>
+							</li>
+						{/each}
+					</ul>
+					<button
+						class="button justify-self-start"
+						type="button"
+						aria-disabled={action.pending}
+						onclick={() => change(test)}
+					>
+						{m.push_test()}
+					</button>
+				{:else}
+					<p class="text-caption text-ink-soft">{m.push_empty()}</p>
+				{/if}
+				<p role="status">{action.pending ? m.saving() : message}</p>
+				<p role="alert" class="text-destructive">
+					{action.error ? settingsError(action.error) : ''}
+				</p>
 			{/if}
 		{/snippet}
 	</Loadable>

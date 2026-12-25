@@ -5,7 +5,7 @@
 	import { request } from '#lib/api/client.js';
 	import { getNotificationSettings } from '#lib/api/notifications.js';
 	import Loadable from '#lib/components/Loadable.svelte';
-	import PageTitle from '#lib/components/PageTitle.svelte';
+	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Areas from '#lib/components/settings/Areas.svelte';
 	import Backup from '#lib/components/settings/Backup.svelte';
 	import TimeLanguage from '#lib/components/settings/TimeLanguage.svelte';
@@ -62,37 +62,33 @@
 	}
 </script>
 
-<PageTitle title={m.nav_settings()} />
-<div class="settings mt-5 grid min-w-0 items-start gap-3.5 wrap-anywhere lg:grid-cols-2">
+<PageHeader title={m.nav_settings()} />
+<div class="settings grid min-w-0 items-start gap-3.5 wrap-anywhere lg:grid-cols-2">
 	<div class="grid min-w-0 gap-3.5">
 		<Areas />
 		<section class="card min-w-0">
-			<h2>{m.settings_time()}</h2>
+			<h2 class="mb-3 text-heading">{m.settings_time()}</h2>
 			<Loadable resource={profile}>
 				{#snippet children(user: User)}
-					<div hidden={!!profile.error}>
-						<TimeLanguage
-							{user}
-							bind:this={time}
-							justSaved={notice === 'profile'}
-							canSwitch={() =>
-								!(schedule?.dirty() || backup?.busy()) || confirm(m.settings_discard())}
-							switchTo={(locale) => reload(locale, 'profile')}
-						/>
-					</div>
+					<TimeLanguage
+						{user}
+						bind:this={time}
+						justSaved={notice === 'profile'}
+						canSwitch={() =>
+							!(schedule?.dirty() || backup?.busy()) || confirm(m.settings_discard())}
+						switchTo={(locale) => reload(locale, 'profile')}
+					/>
 				{/snippet}
 			</Loadable>
 		</section>
 	</div>
 	<div class="grid min-w-0 gap-3.5">
 		<section class="card min-w-0">
-			<h2>{m.reminder_title()}</h2>
+			<h2 class="mb-3 text-heading">{m.reminder_title()}</h2>
 			<Loadable resource={notifications}>
 				{#snippet children(settings: Loaded<typeof notifications>)}
-					<div hidden={!!notifications.error}>
-						<Schedule {settings} bind:this={schedule} />
-						<PushDevices userId={data.user.id} enabled={settings.webPushEnabled} />
-					</div>
+					<Schedule {settings} bind:this={schedule} />
+					<PushDevices userId={data.user.id} enabled={settings.webPushEnabled} />
 				{/snippet}
 			</Loadable>
 		</section>
@@ -106,7 +102,7 @@
 			}}
 		/>
 		<section class="card min-w-0">
-			<h2>{m.account_heading()}</h2>
+			<h2 class="mb-3 text-heading">{m.account_heading()}</h2>
 			<p class="font-semibold">{data.user.name}</p>
 			<p class="text-ink-soft" data-account-email>{data.user.email}</p>
 			<div class="mt-4 flex flex-wrap gap-2">
@@ -133,16 +129,11 @@
 </div>
 
 <style>
-	.settings :global(h2) {
-		font-size: 1.1875rem;
-		font-weight: 700;
-		letter-spacing: -0.02em;
-		margin-bottom: 0.875rem;
-	}
 	.settings :global([aria-disabled='true']) {
 		opacity: 0.56;
 		cursor: not-allowed;
 	}
+	/* An empty message takes no room in the grid, and is still there to be announced. */
 	.settings :global([role='status']:empty),
 	.settings :global([role='alert']:empty) {
 		position: absolute;

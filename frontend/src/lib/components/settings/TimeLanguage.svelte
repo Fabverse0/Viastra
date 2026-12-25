@@ -5,8 +5,10 @@
 	import { useDraft } from '#lib/data/draft.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { timeZones } from '#lib/settings/preferences.js';
+	import { searchZones, timeZones } from '#lib/settings/preferences.js';
 	import { settingsError } from '#lib/settings/labels.js';
+
+	const SHOWN = 8;
 
 	let {
 		user,
@@ -30,20 +32,18 @@
 			...(stored.locale !== form.locale && { locale: form.locale })
 		})
 	);
+	let query = $state('');
 	let now = $state(Date.now());
 	let saved = $derived(justSaved);
-	const zone = $derived(draft.form.timeZone);
-	const valid = $derived(zones.includes(zone));
-	const formatter = $derived(
-		valid
-			? new Intl.DateTimeFormat(getLocale(), {
-					timeZone: zone,
-					hourCycle: 'h23',
-					hour: '2-digit',
-					minute: '2-digit'
-				})
-			: undefined
+	const matches = $derived(searchZones(zones, query));
+	const options = $derived(
+		query.trim()
+			? matches.slice(0, SHOWN)
+			: [...new Set([device, user.timeZone, draft.form.timeZone])].filter((zone) =>
+					zones.includes(zone)
+				)
 	);
+	const time = $derived(clock(draft.form.timeZone, now));
 	onMount(() => {
 		const timer = setInterval(() => (now = Date.now()), 10000);
 		return () => clearInterval(timer);
@@ -55,65 +55,92 @@
 			locale: user.locale === 'en' ? ('en' as const) : ('id' as const)
 		};
 	}
+
+	/** Nothing for a saved zone that this browser does not know. */
+	function clock(zone: string, at: number) {
+		try {
+			const text = new Intl.DateTimeFormat(getLocale(), {
+				timeZone: zone,
+				hourCycle: 'h23',
+				hour: '2-digit',
+				minute: '2-digit'
+			}).format(at);
+			return getLocale() === 'id' ? text.replace(':', '.') : text;
+		} catch {
+			return;
+		}
+	}
+
+	const zoneName = (zone: string) => zone.replaceAll('_', ' ');
+
 	export function dirty() {
 		return draft.changed;
 	}
+
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		if (!valid || action.pending) return;
-		if (draft.form.locale !== getLocale() && !canSwitch()) return;
+		if (action.pending) return;
+		// The account may already have another language than this device.
+		const switching = draft.form.locale !== getLocale();
+		if (switching && !canSwitch()) return;
 		saved = false;
-		if (await draft.save(action, patchCurrentUser)) {
-			saved = true;
-			if (draft.form.locale !== getLocale()) switchTo(draft.form.locale);
-		}
+		saved = !draft.changed || (await draft.save(action, patchCurrentUser));
+		if (saved && switching) switchTo(draft.form.locale);
 	}
 </script>
 
 <form
-	class="grid gap-3"
+	class="grid min-w-0 gap-3"
 	onsubmit={save}
 	oninput={() => {
 		saved = false;
 		action.error = undefined;
 	}}
 >
-	<label class="grid gap-1 text-sm font-semibold">
-		{m.settings_zone()}
-		<input
-			class="field"
-			type="search"
-			list="time-zones"
-			bind:value={draft.form.timeZone}
-			aria-invalid={!valid}
-			readonly={action.pending}
-			placeholder={m.settings_zone_search()}
-			autocomplete="off"
-		/>
-	</label>
-	<datalist id="time-zones">
-		{#each zones as name (name)}
-			<option value={name} label={name === device ? m.settings_zone_device() : name}></option>
-		{/each}
-	</datalist>
-	<p class="text-ink-soft text-sm font-medium tabular-nums" aria-live="polite">
-		{#if formatter}{m.settings_clock({
-				time: getLocale() === 'id' ? formatter.format(now).replace(':', '.') : formatter.format(now)
-			})}
-		{:else}{m.settings_zone_invalid()}{/if}
+	<p class="text-ink-soft tabular-nums">
+		{time
+			? m.settings_clock({ zone: zoneName(draft.form.timeZone), time })
+			: m.settings_zone_invalid()}
 	</p>
-	<label class="grid gap-1 text-sm font-semibold">
+	<fieldset class="grid min-w-0 gap-1" disabled={action.pending}>
+		<legend class="sr-only">{m.settings_zone()}</legend>
+		<label class="grid gap-1 text-caption">
+			{m.settings_zone()}
+			<input
+				class="field"
+				type="search"
+				bind:value={query}
+				placeholder={m.settings_zone_search()}
+				autocomplete="off"
+				onkeydown={(e) => {
+					if (e.key === 'Enter') e.preventDefault();
+				}}
+			/>
+		</label>
+		{#each options as zone (zone)}
+			<label class="choice">
+				<input type="radio" name="time-zone" value={zone} bind:group={draft.form.timeZone} />
+				<span class="min-w-0">
+					{zoneName(zone)}
+					{#if zone === device}
+						<span class="block text-caption text-ink-soft">{m.settings_zone_device()}</span>
+					{/if}
+				</span>
+			</label>
+		{/each}
+		<p role="status" class="text-caption text-ink-soft">
+			{#if query.trim() && !matches.length}{m.settings_zone_none()}
+			{:else if matches.length > SHOWN}{m.settings_zone_more()}{/if}
+		</p>
+	</fieldset>
+	<label class="grid gap-1 text-caption">
 		{m.settings_language()}
 		<select class="field" disabled={action.pending} bind:value={draft.form.locale}>
 			<option value="id" lang="id">{m.settings_id()}</option>
 			<option value="en" lang="en">{m.settings_en()}</option>
 		</select>
 	</label>
-	<button
-		type="submit"
-		class="button button-solid justify-self-start"
-		aria-disabled={action.pending || !valid}
-	>
+	<button type="submit" class="button justify-self-start" aria-disabled={action.pending}>
 		{action.pending ? m.saving() : m.settings_save()}
 	</button>
 	<p role="status">{saved && !draft.changed ? m.settings_saved() : ''}</p>

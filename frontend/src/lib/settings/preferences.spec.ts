@@ -5,7 +5,8 @@ import {
 	deliveryWarning,
 	schedule,
 	schedulePatch,
-	areaPatch
+	areaPatch,
+	searchZones
 } from './preferences';
 
 describe('area order', () => {
@@ -43,6 +44,12 @@ it('offers the browser zone first, preserves valid saved aliases and excludes sp
 		])
 	).toEqual(['Asia/Jakarta', 'US/Eastern', 'Europe/Paris', 'UTC']);
 	expect(timeZones('Factory', 'UTC', [])).toEqual(['UTC']);
+});
+it('finds a zone by city or region, however it is typed', () => {
+	const zones = ['Asia/Jakarta', 'America/New_York', 'Europe/Paris'];
+	expect(searchZones(zones, ' new york ')).toEqual(['America/New_York']);
+	expect(searchZones(zones, 'ASIA/')).toEqual(['Asia/Jakarta']);
+	expect(searchZones(zones, '  ')).toEqual([]);
 });
 const quiet = { start: '22:00', end: '06:00' };
 describe('delivery warnings', () => {

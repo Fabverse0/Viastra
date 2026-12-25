@@ -23,25 +23,24 @@ export function areaPatch(area: CreateAreaInput, form: CreateAreaInput): PatchAr
 	};
 }
 
-// Intl may know an old alias for a saved zone that it doesn't list as a primary name.
+/**
+ * The device's zone first, then the saved one. Either may be an alias that Intl does not list.
+ * Names without a region, and posix/ or right/, depend on the server and are refused by it.
+ */
 export function timeZones(
 	device: string,
 	stored: string,
 	supported = Intl.supportedValuesOf('timeZone')
 ) {
-	const zones = new Set([...supported, 'UTC']);
-	for (const zone of [device, stored]) {
-		if (zones.has(zone) || !/^([A-Za-z]+\/|UTC$)/.test(zone)) continue;
-		try {
-			new Intl.DateTimeFormat('en', { timeZone: zone });
-			zones.add(zone);
-		} catch {
-			continue;
-		}
-	}
-	return [...new Set([device, stored, ...zones])].filter(
-		(zone) => zones.has(zone) && !/^(Factory$|localtime$|posixrules$|posix\/|right\/)/.test(zone)
+	return [...new Set([device, stored, ...supported, 'UTC'])].filter(
+		(zone) => /^([A-Za-z]+\/|UTC$)/.test(zone) && !/^(posix|right)\//.test(zone)
 	);
+}
+
+export function searchZones(zones: readonly string[], query: string) {
+	const plain = (text: string) => text.trim().toLowerCase().replaceAll('_', ' ');
+	const wanted = plain(query);
+	return wanted ? zones.filter((zone) => plain(zone).includes(wanted)) : [];
 }
 
 export function schedule(settings: NotificationSettings) {

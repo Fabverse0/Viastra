@@ -19,13 +19,13 @@
 		event.preventDefault();
 		if (invalid || action.pending) return;
 		saved = false;
-		saved = await draft.save(action, patchNotificationSettings);
+		saved = !draft.changed || (await draft.save(action, patchNotificationSettings));
 	}
 </script>
 
 {#snippet warning(time: string)}
 	{@const message = invalid ? undefined : deliveryWarning(time, quiet)}
-	{#if message}<p class="text-ink-soft text-sm">
+	{#if message}<p class="text-caption text-ink-soft">
 			{message === 'quiet' ? m.reminder_in_quiet() : m.reminder_short()}
 		</p>{/if}
 {/snippet}
@@ -44,16 +44,16 @@
 		</label>
 		{#if form.quiet}
 			<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
-				<label class="grid min-w-0 gap-1 text-sm font-semibold">
+				<label class="grid min-w-0 gap-1 text-caption">
 					{m.reminder_start()}<input type="time" class="field" required bind:value={form.start} />
 				</label>
-				<label class="grid min-w-0 gap-1 text-sm font-semibold">
+				<label class="grid min-w-0 gap-1 text-caption">
 					{m.reminder_end()}<input type="time" class="field" required bind:value={form.end} />
 				</label>
 			</div>
 			{#if invalid}<p class="text-destructive" role="alert">{m.reminder_same()}</p>{/if}
 		{/if}
-		<label class="grid min-w-0 gap-1 text-sm font-semibold">
+		<label class="grid min-w-0 gap-1 text-caption">
 			{m.reminder_check()}<input type="time" class="field" required bind:value={form.checkInTime} />
 		</label>
 		{@render warning(form.checkInTime)}
@@ -61,17 +61,13 @@
 			<input type="checkbox" bind:checked={form.morning} />{m.reminder_morning()}
 		</label>
 		{#if form.morning}
-			<label class="grid min-w-0 gap-1 text-sm font-semibold">
+			<label class="grid min-w-0 gap-1 text-caption">
 				{m.reminder_at()}<input type="time" class="field" required bind:value={form.summary} />
 			</label>
 			{@render warning(form.summary)}
 		{/if}
 	</fieldset>
-	<button
-		type="submit"
-		class="button button-solid justify-self-start"
-		aria-disabled={action.pending || invalid}
-	>
+	<button type="submit" class="button justify-self-start" aria-disabled={action.pending || invalid}>
 		{action.pending ? m.saving() : m.reminder_save()}
 	</button>
 	<p role="status">{saved && !draft.changed ? m.reminder_saved() : ''}</p>
