@@ -11,6 +11,11 @@ import type {
 	ProgressType
 } from '#lib/api/goals.js';
 
+/** A textarea writes every line break as \n, also in text that was stored with \r\n. */
+function sameText(one: string, other: string): boolean {
+	return one === other || one.replace(/\r\n?/g, '\n') === other.replace(/\r\n?/g, '\n');
+}
+
 export type GoalForm = {
 	areaId: string;
 	title: string;
@@ -55,7 +60,7 @@ export function goalChanges(goal: Goal, form: GoalForm): PatchGoalInput {
 	const unit = form.unit.trim();
 	if (form.areaId !== goal.areaId) changes.areaId = form.areaId;
 	if (title !== goal.title) changes.title = title;
-	if (form.description !== goal.description) changes.description = form.description;
+	if (!sameText(form.description, goal.description)) changes.description = form.description;
 	if (form.startDate !== goal.startDate) changes.startDate = form.startDate;
 	if (form.endDate !== goal.endDate) changes.endDate = form.endDate;
 	const becomes = form.progressType !== goal.progressType;
@@ -68,6 +73,20 @@ export function goalChanges(goal: Goal, form: GoalForm): PatchGoalInput {
 		if (becomes || unit !== goal.unit) changes.unit = unit;
 	}
 	return changes;
+}
+
+export type PercentForm = {
+	/** Null while the field is empty. */
+	value: number | null;
+};
+
+export function percentForm({ manualProgress }: Goal): PercentForm {
+	return { value: manualProgress };
+}
+
+/** An emptied field becomes a value that the backend refuses, because 0 is a real percentage. */
+export function percentChanges({ manualProgress }: Goal, { value }: PercentForm): PatchGoalInput {
+	return value === manualProgress ? {} : { manualProgress: value ?? -1 };
 }
 
 export type MilestoneForm = {
@@ -113,11 +132,12 @@ export function newEntry({ value, note, date }: EntryForm): CreateGoalEntryInput
 	return { value: value ?? 0, note, date };
 }
 
+/** An emptied field counts as a change too, or a refresh would fill it again while typing. */
 export function entryChanges(entry: GoalEntry, form: EntryForm): PatchGoalEntryInput {
 	return {
-		...(form.value !== null && form.value !== entry.value && { value: form.value }),
-		...(form.note !== entry.note && { note: form.note }),
-		...(form.date !== '' && form.date !== entry.date && { date: form.date })
+		...(form.value !== entry.value && { value: form.value ?? 0 }),
+		...(!sameText(form.note, entry.note) && { note: form.note }),
+		...(form.date !== entry.date && { date: form.date })
 	};
 }
 

@@ -6,9 +6,11 @@
 		type InboxItem,
 		type InboxResultType
 	} from '#lib/api/inbox.js';
+	import { useDraft } from '#lib/data/draft.svelte.js';
 	import { Action } from '#lib/data/resource.svelte.js';
+	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatMoment } from '#lib/dates.js';
-	import { splitThought } from '#lib/inbox.js';
+	import { sortChanges, sortForm, splitThought } from '#lib/inbox.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorNote from './ErrorNote.svelte';
 
@@ -28,105 +30,110 @@
 
 	const id = $props.id();
 	const action = new Action();
-	let form = $state<{ type: InboxResultType; title: string; content: string }>();
+	// Holds the answer to a change until the list is loaded again, which may fail.
+	let current = $derived(item);
+	const draft = useDraft(() => current, sortForm, sortChanges);
 
+	const pending = $derived(current.archivedAt === null && current.processedAt === null);
+	const typed = $derived(pending && ('title' in draft.changes || 'content' in draft.changes));
+	const name = $derived(splitThought(current.content).title);
 	const details = $derived(
-		[formatMoment(item.createdAt), sources[item.source]?.()].filter(
+		[formatMoment(current.createdAt), sources[current.source]?.()].filter(
 			(detail) => detail !== undefined
 		)
 	);
+	guardUnsaved(() => typed);
 
 	function sort(event: SubmitEvent) {
 		event.preventDefault();
-		const sent = form;
-		if (!sent) return;
-		void action.run(() => processInboxItem(item.id, { ...sent, title: sent.title.trim() }));
+		const { type, title, content } = draft.form;
+		void action.run(async () => {
+			current = await processInboxItem(item.id, { type, title: title.trim(), content });
+		});
+	}
+
+	function setArchived(archived: boolean) {
+		if (archived && typed && !confirm(m.inbox_archive_unsaved())) return;
+		void action.run(async () => {
+			current = await patchInboxItem(item.id, { archived });
+		});
 	}
 </script>
 
+{#snippet resultLink(href: string)}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- Resolved by the caller. -->
+	<a class="inline-flex min-h-11 items-center underline underline-offset-4" {href}>
+		{m.inbox_open_result()}<span class="sr-only">: {name}</span>
+	</a>
+{/snippet}
+
 <li class="border-b py-3">
-	<p class="wrap-anywhere whitespace-pre-wrap">{item.content}</p>
+	<p class="wrap-anywhere whitespace-pre-wrap">{current.content}</p>
 	<p class="text-sm text-muted-foreground">{details.join(' · ')}</p>
-	{#if item.resultType !== null}
+	{#if current.resultType !== null}
 		<p class="mt-1">
-			{m.inbox_became({ type: types[item.resultType]() })}
-			{#if item.resultId !== null && item.resultType === 'task'}
-				<a
-					class="inline-flex min-h-11 items-center underline underline-offset-4"
-					href={resolve('/(app)/tasks/[id]', { id: item.resultId })}
-				>
-					{m.inbox_open_result()}
-				</a>
-			{:else if item.resultId !== null && item.resultType === 'note'}
-				<a
-					class="inline-flex min-h-11 items-center underline underline-offset-4"
-					href={resolve('/(app)/notes/[id]', { id: item.resultId })}
-				>
-					{m.inbox_open_result()}
-				</a>
+			{m.inbox_became({ type: types[current.resultType]() })}
+			{#if current.resultId !== null && current.resultType === 'task'}
+				{@render resultLink(resolve('/(app)/tasks/[id]', { id: current.resultId }))}
+			{:else if current.resultId !== null && current.resultType === 'note'}
+				{@render resultLink(resolve('/(app)/notes/[id]', { id: current.resultId }))}
 			{/if}
 		</p>
 	{/if}
 	<div class="flex flex-wrap items-start gap-2">
-		{#if item.archivedAt === null && item.processedAt === null}
-			<details
-				class="min-w-0 flex-1 open:basis-full"
-				ontoggle={(event) => {
-					if (event.currentTarget.open) form ??= { type: 'task', ...splitThought(item.content) };
-				}}
-			>
+		{#if pending}
+			<details class="min-w-0 flex-1 open:basis-full">
 				<summary class="min-h-11 py-2">
-					{m.inbox_sort()}<span class="sr-only">: {item.content.slice(0, 60)}</span>
+					{m.inbox_sort()}<span class="sr-only">: {name}</span>
 				</summary>
-				{#if form}
-					<form onsubmit={sort} class="pb-3">
-						<fieldset disabled={action.pending} class="min-w-0 space-y-4">
-							<fieldset>
-								<legend>{m.inbox_sort_as()}</legend>
-								<div class="flex flex-wrap gap-x-6">
-									{#each Object.entries(types) as [type, label] (type)}
-										<label class="choice">
-											<input type="radio" bind:group={form.type} value={type} />
-											{label()}
-										</label>
-									{/each}
-								</div>
-							</fieldset>
-							<div>
-								<label for="{id}-title">{m.task_title()}</label>
-								<input
-									id="{id}-title"
-									class="field"
-									bind:value={form.title}
-									required
-									maxlength="200"
-									autocomplete="off"
-								/>
+				<form onsubmit={sort} class="pb-3">
+					<fieldset disabled={action.pending} class="min-w-0 space-y-4">
+						<fieldset>
+							<legend>{m.inbox_sort_as()}</legend>
+							<div class="flex flex-wrap gap-x-6">
+								{#each Object.entries(types) as [type, label] (type)}
+									<label class="choice">
+										<input type="radio" bind:group={draft.form.type} value={type} />
+										{label()}
+									</label>
+								{/each}
 							</div>
-							<div>
-								<label for="{id}-content">{m.inbox_content()}</label>
-								<textarea
-									id="{id}-content"
-									class="field"
-									rows="4"
-									maxlength="10000"
-									bind:value={form.content}></textarea>
-							</div>
-							<button class="button">{action.pending ? m.saving() : m.save()}</button>
 						</fieldset>
-					</form>
-				{/if}
+						<div>
+							<label for="{id}-title">{m.task_title()}</label>
+							<input
+								id="{id}-title"
+								class="field"
+								bind:value={draft.form.title}
+								required
+								maxlength="200"
+								autocomplete="off"
+							/>
+						</div>
+						<div>
+							<label for="{id}-content">{m.inbox_content()}</label>
+							<textarea
+								id="{id}-content"
+								class="field"
+								rows="4"
+								maxlength="10000"
+								bind:value={draft.form.content}></textarea>
+						</div>
+					</fieldset>
+					<button class="button mt-4 aria-disabled:opacity-60" aria-disabled={action.pending}>
+						{action.pending ? m.saving() : m.save()}
+					</button>
+				</form>
 			</details>
 		{/if}
 		<button
 			type="button"
-			class="button"
-			disabled={action.pending}
-			onclick={() =>
-				void action.run(() => patchInboxItem(item.id, { archived: item.archivedAt === null }))}
+			class="button aria-disabled:opacity-60"
+			aria-disabled={action.pending}
+			onclick={() => setArchived(current.archivedAt === null)}
 		>
-			{item.archivedAt === null ? m.archive() : m.restore()}<span class="sr-only">
-				: {item.content.slice(0, 60)}
+			{current.archivedAt === null ? m.archive() : m.restore()}<span class="sr-only">
+				: {name}
 			</span>
 		</button>
 	</div>

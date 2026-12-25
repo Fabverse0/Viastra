@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { splitThought } from './inbox';
+import type { InboxItem } from '#lib/api/inbox.js';
+import { sortChanges, sortForm, splitThought } from './inbox';
 
 describe('splitThought', () => {
 	it('uses a short thought as the title only', () => {
@@ -33,5 +34,22 @@ describe('splitThought', () => {
 
 	it('turns tabs in the title into spaces, because the backend wants one plain line', () => {
 		expect(splitThought('satu\tdua').title).toBe('satu dua');
+	});
+});
+
+describe('sorting', () => {
+	const item = { content: 'Ide aplikasi\n- satu' } as InboxItem;
+
+	it('proposes a task', () => {
+		expect(sortForm(item)).toEqual({ type: 'task', title: 'Ide aplikasi', content: '- satu' });
+	});
+
+	it('knows which parts of the proposal were changed', () => {
+		const form = sortForm(item);
+		expect(sortChanges(item, form)).toEqual({});
+		expect(sortChanges(item, { ...form, type: 'note', title: 'Ide' })).toEqual({
+			type: 'note',
+			title: 'Ide'
+		});
 	});
 });
