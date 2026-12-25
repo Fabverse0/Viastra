@@ -77,7 +77,7 @@
 						justSaved={notice === 'profile'}
 						canSwitch={() =>
 							!(schedule?.dirty() || backup?.busy()) || confirm(m.settings_discard())}
-						switchTo={(locale) => reload(locale, 'profile')}
+						switchTo={(locale: string) => reload(locale, 'profile')}
 					/>
 				{/snippet}
 			</Loadable>
