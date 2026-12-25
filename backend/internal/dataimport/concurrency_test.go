@@ -299,7 +299,7 @@ func TestImportWaitsForTheLockOfTheAreas(t *testing.T) {
 		return err
 	})
 	if err != nil {
-		t.Errorf("the change: %v", err)
+		t.Fatalf("the change: %v", err)
 	}
 	if err := <-done; !errors.Is(err, archive.ErrNotEmpty) {
 		t.Errorf("the import: %v", err)
