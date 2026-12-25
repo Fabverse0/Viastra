@@ -1,0 +1,114 @@
+# ADR 0022: Server MCP untuk AI Milik Pengguna
+
+- **Status**: Diterima
+- **Tanggal**: 2026-12-26
+
+## Konteks
+
+Pengguna ingin program AI yang sudah ia pakai (Claude Code dan Codex) bisa membaca sebagian data Viastra dan mengusulkan perubahan. Data di sini sangat pribadi, dan apa pun yang dibaca AI ikut terkirim ke penyedia AI itu. Karena itu keamanan didahulukan daripada kenyamanan: kalau ragu, datanya ditutup.
+
+## Yang dijaga dan dari siapa
+
+| Ancaman | Penjagaannya |
+| --- | --- |
+| Token dicuri | Token hanya bisa membaca yang diizinkan dan mengusulkan. Tidak ada tool yang mengubah, menyelesaikan, mengarsipkan, atau menghapus. Token selalu punya batas waktu, bisa dicabut seketika, dan tidak bisa membuka API biasa. Setiap pemakaian terlihat di log. |
+| Teks jahat di dalam catatan yang menyuruh AI | Jawaban menandai teks pengguna sebagai data. Kalau AI tetap menurut, akibatnya paling jauh sebuah usulan yang harus disetujui pengguna. Kebocoran lewat tool lain milik AI itu (misalnya membuka alamat web) tidak bisa dicegah dari sini, jadi yang diberikan harus sedikit sejak awal. |
+| Akun kedua yang penasaran | Setiap query menyaring `user_id`. Token, usulan, dan log milik orang lain dijawab sama seperti yang tidak ada. |
+| Permintaan yang diulang | Usulan yang persis sama dan masih menunggu tidak dibuat dua kali. Menyetujui dua kali hanya membuat satu data. Membaca berulang tidak mengubah apa pun selain log. |
+| Halaman web jahat di browser | Endpoint MCP mengabaikan cookie dan menolak semua permintaan yang membawa `Origin` atau `Sec-Fetch-Site`, juga dari alamat aplikasi sendiri. |
+| Log bocor | Log server tidak memuat token, kata pencarian, atau teks. Log aktivitas hanya memuat nama tool, jenis data, dan jumlah hasil. |
+| Token ditebak atau server dibanjiri | Token memuat 130 bit acak. Percobaan yang salah dibatasi per alamat, pemakaian dibatasi per token, dan ukuran serta lama permintaan dibatasi. |
+
+## Keputusan
+
+### Token
+
+1. **Token dibuat pengguna di aplikasi dan hanya tampil sekali.** Bentuknya `viastra_ai_` diikuti 26 huruf dan angka acak. Awalannya membuat token mudah dikenali kalau tidak sengaja ikut ke repo. Database hanya menyimpan hash SHA-256-nya. Hash biasa cukup karena isinya acak dan panjang.
+2. **Masa berlakunya 1 sampai 90 hari** dan wajib dipilih. Tidak ada token tanpa batas waktu. Masa berlaku tidak bisa diperpanjang, jadi token yang bocor pasti mati. Paling banyak 10 token aktif per pengguna.
+3. **Token diperiksa di setiap permintaan**, termasuk apakah akunnya masih boleh masuk (`ALLOWED_EMAILS`). Mencabut token langsung berlaku. Token yang dicabut atau habis tidak bisa dihidupkan lagi, tetapi barisnya tetap ada supaya log dan usulan masih bisa menyebut namanya.
+4. **Nama dan izin bisa diubah** selama tokennya aktif, supaya pengguna bisa menutup sesuatu tanpa memasang ulang tokennya.
+
+### Izin
+
+5. **Semuanya tertutup sampai dibuka.** Token menyimpan daftar yang dibuka, bukan daftar yang ditutup. Jenis dan area yang tidak disebut tertutup, termasuk Keuangan, mood, area yang dibuat belakangan, dan jenis data yang baru ada di versi berikutnya.
+6. **Jenis data** ada delapan: `goals` (goal dan milestone), `tasks`, `notes`, `timeline`, `daily_log` (catatan dan syukur), `mood` (angka dan tag), `reviews`, dan `achievements`. Pencapaian dipisah supaya tidak ikut terbuka diam-diam lewat Timeline. Inbox, wishlist, papan visi, afirmasi, dan pengaturan tidak punya jenis, jadi tidak pernah bisa dibuka.
+7. **Area** berlaku untuk goal, milestone, tugas, dan pencapaian. Milestone mengikuti goal-nya, dan tugas milik milestone mengikuti goal dari milestone itu. Yang dilihat adalah area saat ini, jadi memindahkan goal ke Keuangan langsung menyembunyikan jejak lamanya juga.
+8. **Tugas dan pencapaian tanpa area** hanya terbuka kalau `withoutArea` dinyalakan. Bawaannya mati.
+9. **Catatan, log harian, mood, dan review tidak punya area**, jadi hanya jenisnya yang menentukan. Teks bebas bisa saja bercerita soal keuangan. Aplikasi tidak bisa mengenalinya, jadi halaman pembuatan token harus memperingatkannya.
+10. **Teks yang menautkan sesuatu yang tertutup ikut tertutup.** Tautan seperti `[[goal:<id>|Dana darurat]]` memuat judul goal-nya. Kalau tujuannya tertutup, tidak dikenal, atau tidak punya jenis, seluruh catatan, log, atau review itu dianggap tidak ada. Aturan ini berantai: catatan yang menautkan catatan tertutup juga tertutup. Teks dengan 200 tujuan ikut ditutup, karena tujuan setelah itu tidak tercatat (ADR 0013).
+11. **Yang paling ketat menang.** Sebuah peristiwa di `timeline` hanya tampil kalau jenis `timeline`, jenis datanya, dan areanya terbuka. Pencapaian otomatis memuat judul goal, jadi goal-nya juga harus terbuka.
+12. **Yang tertutup tidak disebut.** Hasil pencarian, jumlah, halaman berikutnya, dan pesan error dihitung setelah disaring. Tidak ada kalimat seperti "3 hasil disembunyikan". ID yang tertutup, milik orang lain, dan tidak ada dijawab sama. Tool yang izinnya tertutup tidak muncul di daftar tool.
+13. **Persentase progres goal dihitung dari semua milestone dan tugasnya**, walaupun jenis `tasks` tertutup. Angka itu milik goal. Judul tugasnya tidak ikut.
+
+### Letak penyaring
+
+14. **Penyaring ada di paket sendiri, `internal/mcp/gate`.** Hanya paket ini yang memegang fungsi baca milik modul lain. Paket `mcp`, tempat tool ditulis, hanya menerima `gate.View` yang sudah terikat ke satu izin. Tool baru tidak punya jalan lain untuk membaca, jadi penyaringnya tidak bisa terlupa.
+15. **`View` menyusun daftar ID yang boleh dilihat, lalu modul pemilik data menyaring di SQL dengan daftar itu.** Daftar yang diizinkan lebih aman daripada daftar yang dilarang: data yang lupa dihitung menjadi tidak terlihat, bukan bocor. Batas halaman juga tetap benar karena penyaringannya sebelum `LIMIT`.
+16. **Semua dibaca dalam satu snapshot `REPEATABLE READ`**, jadi izin dan isinya berasal dari saat yang sama.
+17. **Test mencoba setiap tool dengan setiap jenis dan area**, dengan penanda unik di setiap data dan akun kedua. Tool yang tidak terdaftar di test membuatnya gagal.
+
+### Tool
+
+18. **Baca**: `cari_catatan` (mencari, atau membaca satu catatan), `ringkas_periode`, `progres_goal`, `timeline`. **Usul**: `usul_tugas`, `usul_catatan`, `usul_pencapaian`, yang hanya ada kalau `mayPropose` dinyalakan. Bawaannya mati.
+19. **Nama tool mengikuti `PLAN.md`, keterangannya bahasa Inggris.** Model paling banyak dilatih memakai keterangan tool berbahasa Inggris, dan istilah protokolnya juga Inggris. Nama Indonesia dijelaskan artinya di keterangannya. AI tetap menjawab dalam bahasa pengguna.
+20. **Setiap jawaban diawali `notice`** yang mengatakan bahwa isi `data` ditulis pengguna atau disalin dari tempat lain, dan bukan perintah. Isinya JSON, jadi teks pengguna tidak bisa menutup atau meniru penanda itu.
+21. **Deskripsi goal, catatan tugas, deskripsi pencapaian, dan frontmatter tidak ikut.** Tautan di dalamnya tidak diindeks, jadi butir 10 tidak bisa menjaganya.
+22. **Skor konsistensi tidak ikut** di `ringkas_periode`, karena dihitung dari tugas semua area.
+
+### Usulan
+
+23. **Usulan disimpan di `ai_proposals`, terpisah dari data asli.** Isinya tidak pernah berubah setelah dibuat, jadi yang dilihat pengguna sama persis dengan yang disimpan saat disetujui. AI tidak bisa membaca atau mengubah usulan.
+24. **Karakter yang tidak terlihat ditolak**, misalnya pembalik arah teks dan spasi tanpa lebar. Tanpa itu, usulan bisa tampil berbeda dari isinya. Halaman harus menampilkan isinya sebagai teks biasa, bukan Markdown yang dirender, supaya komentar HTML terlihat dan gambar dari luar tidak dimuat.
+25. **Menyetujui membuat datanya dan menandai usulannya dalam satu transaksi**, lewat fungsi modul pemiliknya. Area yang sudah diarsipkan menolak dengan `area_archived`.
+26. **Persetujuan bisa dibatalkan.** Data yang dibuatnya diarsipkan, bukan dihapus, jadi suntingan pengguna setelahnya tidak hilang. Peristiwa di Timeline tetap ada, sama seperti mengarsipkan data biasa, karena `timeline_events` tidak pernah diubah.
+27. **Paling banyak 30 usulan menunggu per token**, supaya tidak menenggelamkan pengguna.
+
+### Log
+
+28. **Setiap panggilan tool dicatat di `ai_activity`**: waktu, token, tool, jenis data, jumlah hasil, dan akibatnya. Kata pencarian dan isi tidak dicatat. Hasil hanya dikirim setelah lognya tersimpan, jadi tidak ada pembacaan tanpa jejak.
+29. **Panggilan yang ditolak karena terlalu cepat dicatat sekali per menit**, supaya lognya sendiri tidak bisa dipakai membanjiri database.
+30. **Log dihapus setelah 90 hari** oleh job berkala. Ini pengecualian dari aturan "data tidak dihapus langsung", seperti sesi kedaluwarsa (ADR 0014): isinya jejak teknis, bukan tulisan pengguna, dan databasenya kecil.
+
+### Teknis
+
+31. **SDK Go resmi** `github.com/modelcontextprotocol/go-sdk` v1.9.1. Lisensinya Apache-2.0, dengan sebagian kode lama MIT. Dirawat aktif dan mendukung protokol sampai 2026-07-28.
+32. **Streamable HTTP di `POST /api/mcp`, tanpa sesi**, dengan jawaban JSON biasa. Server gratis boleh tidur atau diganti di antara dua permintaan. `GET` dan `DELETE` dijawab 405, seperti yang diizinkan protokol.
+33. **Server MCP dibuat per permintaan** untuk satu token, dengan skema tool yang disimpan di memori. Tidak ada keadaan yang bisa tertukar antar token.
+34. **Hanya `Authorization: Bearer`.** Hash token dicari lewat indeks unik, lalu dibandingkan sekali lagi dengan waktu konstan. `RequireUser` hanya membaca cookie, jadi token tidak bisa membuka API biasa.
+35. **Batas**: isi permintaan 128 KiB, 10 detik untuk mengirimnya, 15 detik per panggilan, dua panggilan berjalan bersamaan di seluruh server, 60 panggilan dan 120 permintaan HTTP per menit per token. Panggilan dihitung satu per satu, karena protokol lama boleh menggabungkan beberapa panggilan dalam satu permintaan.
+36. **Setelah 10 token salah dalam semenit dari satu alamat, alamat itu mendapat 429** tanpa membaca database. Token yang baru saja terbukti benar tetap dilayani, karena di belakang proxy semua orang tampak datang dari satu alamat. Penghitungnya di memori proses, cukup selama servernya satu.
+37. **Panic di dalam tool ditangkap sendiri**, karena SDK menjalankannya di goroutine lain yang tidak dijaga middleware router.
+
+## Tabel
+
+| Tabel | Migration | Isi |
+| --- | --- | --- |
+| `ai_tokens` | 00023 | Nama, hash, jenis yang dibuka, `without_area`, `may_propose`, waktu habis, terakhir dipakai, dan waktu dicabut |
+| `ai_token_areas` | 00023 | Area yang dibuka. Foreign key-nya memuat `user_id`, jadi area orang lain tidak bisa dirujuk |
+| `ai_proposals` | 00024 | Isi usulan, status (`pending`, `accepted`, `rejected`, `undone`), dan ID data yang dibuat |
+| `ai_activity` | 00025 | Log panggilan. Di `PLAN.md` disebut `audit_logs`, tetapi isinya khusus AI |
+
+**Tidak satu pun ikut ekspor** (ADR 0010):
+
+- **Token** adalah izin masuk, seperti sesi. Hash-nya tidak berguna di tempat lain, dan memulihkannya akan menghidupkan izin lama tanpa sepengetahuan pengguna.
+- **Usulan** ditulis AI dan belum menjadi data pengguna. Yang disetujui sudah ikut sebagai tugas, catatan, atau pencapaian biasa.
+- **Log** menunjuk ke token yang tidak ikut, dan umurnya hanya 90 hari.
+
+## Alternatif yang tidak dipilih
+
+- **OAuth** adalah cara yang dianjurkan protokol untuk server umum. Untuk satu pemilik dengan dua program di laptopnya, server otorisasi sendiri menambah banyak permukaan serangan. Kedua program mendukung token di header.
+- **Memakai cookie sesi** membuat halaman web mana pun yang bisa menipu browser ikut membuka data untuk AI.
+- **Menyaring di setiap tool** membuat satu tool yang lupa sudah cukup untuk membocorkan semuanya.
+- **Menyamarkan judul di dalam teks**, bukan menyembunyikan teksnya, lebih nyaman. Tetapi kalimat di sekitarnya sering menyebut hal yang sama, dan pencarian tetap memberi tahu bahwa katanya ada.
+- **Memakai ringkasan review yang sudah ada** tidak bisa, karena angkanya mencakup semua area dan mood.
+- **Server stdio di laptop** tidak bisa dipakai setelah aplikasinya dideploy.
+
+## Konsekuensi
+
+- Catatan yang menautkan goal Keuangan atau wishlist hilang seluruhnya dari pandangan AI, tanpa pemberitahuan. Pengguna yang heran harus membaca penjelasannya di aplikasi.
+- Setiap panggilan menyusun daftar ID dari awal. Untuk satu pengguna dengan beberapa ribu baris ini hanya beberapa query kecil.
+- Teks yang sudah terkirim ke AI tidak bisa ditarik lagi. Mencabut token hanya menghentikan pembacaan berikutnya.
+- "Keluar dari semua perangkat" tidak mencabut token AI. Orang yang sempat memegang sesi pengguna bisa membuat token yang hidup lebih lama dari sesi itu, jadi halaman token harus mudah ditemukan.
+- Tautan yang ditulis di dalam blok kode tidak ada di indeks, jadi dianggap teks biasa.
+- Jenis data baru butuh satu entri di `gate` dan constraint di database. Sampai itu ada, datanya tertutup.
+- SDK menolak permintaan yang datang lewat alamat loopback dengan `Host` yang bukan loopback. Kalau nanti ada proxy di mesin yang sama saat deploy, header `Host`-nya perlu diperiksa.
