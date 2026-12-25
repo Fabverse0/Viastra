@@ -118,6 +118,39 @@ func (q *Queries) ListActiveMilestoneCompletion(ctx context.Context, arg ListAct
 	return items, nil
 }
 
+const listAreaMilestoneIDs = `-- name: ListAreaMilestoneIDs :many
+SELECT m.id
+FROM milestones m
+JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
+WHERE m.user_id = $1 AND g.area_id = $2
+`
+
+type ListAreaMilestoneIDsParams struct {
+	UserID pgtype.UUID
+	AreaID pgtype.UUID
+}
+
+// Archived milestones and goals count too: their tasks still belong to the area.
+func (q *Queries) ListAreaMilestoneIDs(ctx context.Context, arg ListAreaMilestoneIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAreaMilestoneIDs, arg.UserID, arg.AreaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMilestones = `-- name: ListMilestones :many
 SELECT id, user_id, goal_id, title, due_date, position, celebrate, completed_at, created_at, updated_at, archived_at FROM milestones WHERE user_id = $1 AND goal_id = $2
 ORDER BY (archived_at IS NOT NULL), position, id

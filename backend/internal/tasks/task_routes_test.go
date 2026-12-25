@@ -149,13 +149,17 @@ func TestTaskListKeysetAndFilters(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ query, id string }{
-		{"?areaId=" + area, done}, {"?milestoneId=" + milestone, linked},
+		{"?milestoneId=" + milestone, linked},
 		{"?status=open", linked}, {"?status=completed", done}, {"?archived=true", old},
 	} {
 		rec := a.request(t, token, http.MethodGet, tasksPath+tc.query, "")
 		want(t, rec, 200, "")
 		checkTasks(t, decode[taskPageView](t, rec).Tasks, tc.id)
 	}
+	// The milestone belongs to a goal of the area, so its task is listed too.
+	rec = a.request(t, token, http.MethodGet, tasksPath+"?areaId="+area, "")
+	want(t, rec, 200, "")
+	checkTasks(t, decode[taskPageView](t, rec).Tasks, linked, done)
 	want(t, a.request(t, token, http.MethodGet, tasksPath+"?cursor=%21", ""), 422, "invalid_cursor")
 }
 

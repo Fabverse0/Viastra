@@ -30,6 +30,13 @@ func NewService(pool *pgxpool.Pool, areas *areas.Service, now func() time.Time) 
 }
 
 func (s *Service) list(ctx context.Context, params tasksdb.ListTasksParams) (taskPage, error) {
+	if params.AreaID.Valid {
+		ids, err := goals.AreaMilestoneIDs(ctx, s.pool, params.UserID, params.AreaID)
+		if err != nil {
+			return taskPage{}, err
+		}
+		params.AreaMilestoneIds = ids
+	}
 	rows, err := tasksdb.New(s.pool).ListTasks(ctx, params)
 	if err != nil {
 		return taskPage{}, err

@@ -900,7 +900,9 @@ paths:
       tags: [Tasks]
       operationId: listTasks
       summary: List tasks
-      description: The last changed first.
+      description: >-
+        The last changed first. `areaId` also lists the tasks of milestones whose goal is in that
+        area, because such a task has no `areaId` of its own. Archived milestones and goals count.
       parameters:
         - {name: areaId, in: query, schema: {type: string, format: uuid}}
         - {name: milestoneId, in: query, schema: {type: string, format: uuid}}

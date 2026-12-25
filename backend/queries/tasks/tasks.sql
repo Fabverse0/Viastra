@@ -4,7 +4,9 @@ SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
 FROM tasks
 WHERE user_id = sqlc.arg(user_id)
   AND (archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
-  AND (sqlc.narg(area_id)::uuid IS NULL OR area_id = sqlc.narg(area_id))
+  -- A milestone task has no area of its own: its goal's area decides.
+  AND (sqlc.narg(area_id)::uuid IS NULL OR area_id = sqlc.narg(area_id)
+       OR milestone_id = ANY(sqlc.arg(area_milestone_ids)::uuid[]))
   AND (sqlc.narg(milestone_id)::uuid IS NULL OR milestone_id = sqlc.narg(milestone_id))
   AND (sqlc.narg(completed)::boolean IS NULL OR (completed_at IS NOT NULL) = sqlc.narg(completed))
   AND (updated_at, id) < (sqlc.arg(after_updated_at)::timestamptz, sqlc.arg(after_id)::uuid)

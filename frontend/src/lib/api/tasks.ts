@@ -22,6 +22,7 @@ export type Task = Omit<Required<CreateTaskInput>, 'completed'> & {
 };
 
 export type TaskFilters = {
+	/** Includes the tasks of milestones whose goal is in this area. */
 	areaId?: string;
 	milestoneId?: string;
 	archived?: boolean;

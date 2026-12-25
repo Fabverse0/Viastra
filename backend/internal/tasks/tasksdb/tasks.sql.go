@@ -320,23 +320,26 @@ SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
 FROM tasks
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND ($3::uuid IS NULL OR area_id = $3)
-  AND ($4::uuid IS NULL OR milestone_id = $4)
-  AND ($5::boolean IS NULL OR (completed_at IS NOT NULL) = $5)
-  AND (updated_at, id) < ($6::timestamptz, $7::uuid)
+  -- A milestone task has no area of its own: its goal's area decides.
+  AND ($3::uuid IS NULL OR area_id = $3
+       OR milestone_id = ANY($4::uuid[]))
+  AND ($5::uuid IS NULL OR milestone_id = $5)
+  AND ($6::boolean IS NULL OR (completed_at IS NOT NULL) = $6)
+  AND (updated_at, id) < ($7::timestamptz, $8::uuid)
 ORDER BY updated_at DESC, id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListTasksParams struct {
-	UserID         pgtype.UUID
-	Archived       bool
-	AreaID         pgtype.UUID
-	MilestoneID    pgtype.UUID
-	Completed      pgtype.Bool
-	AfterUpdatedAt pgtype.Timestamptz
-	AfterID        pgtype.UUID
-	PageSize       int32
+	UserID           pgtype.UUID
+	Archived         bool
+	AreaID           pgtype.UUID
+	AreaMilestoneIds []pgtype.UUID
+	MilestoneID      pgtype.UUID
+	Completed        pgtype.Bool
+	AfterUpdatedAt   pgtype.Timestamptz
+	AfterID          pgtype.UUID
+	PageSize         int32
 }
 
 type ListTasksRow struct {
@@ -360,6 +363,7 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 		arg.UserID,
 		arg.Archived,
 		arg.AreaID,
+		arg.AreaMilestoneIds,
 		arg.MilestoneID,
 		arg.Completed,
 		arg.AfterUpdatedAt,
