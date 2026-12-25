@@ -20,4 +20,10 @@ type Integration struct {
 	ConnectedAt          pgtype.Timestamptz
 	DisconnectedAt       pgtype.Timestamptz
 	UnreadableSince      pgtype.Timestamptz
+	AccountName          pgtype.Text
+	RefusedAt            pgtype.Timestamptz
+	RefusedReason        pgtype.Text
+	SyncedAt             pgtype.Timestamptz
+	NextSyncAt           pgtype.Timestamptz
+	SyncMarker           pgtype.Text
 }

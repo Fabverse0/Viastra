@@ -12,23 +12,30 @@ import (
 )
 
 const connect = `-- name: Connect :exec
-INSERT INTO integrations (user_id, provider, scopes, access_token, refresh_token, access_token_expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO integrations (user_id, provider, scopes, account_name, access_token, refresh_token, access_token_expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, provider) DO UPDATE SET
     scopes = excluded.scopes,
+    account_name = excluded.account_name,
     access_token = excluded.access_token,
     refresh_token = excluded.refresh_token,
     access_token_expires_at = excluded.access_token_expires_at,
     token_version = integrations.token_version + 1,
     connected_at = excluded.connected_at,
     disconnected_at = NULL,
-    unreadable_since = NULL
+    unreadable_since = NULL,
+    refused_at = NULL,
+    refused_reason = NULL,
+    synced_at = NULL,
+    next_sync_at = excluded.next_sync_at,
+    sync_marker = NULL
 `
 
 type ConnectParams struct {
 	UserID               pgtype.UUID
 	Provider             string
 	Scopes               []string
+	AccountName          pgtype.Text
 	AccessToken          []byte
 	RefreshToken         []byte
 	AccessTokenExpiresAt pgtype.Timestamptz
@@ -40,6 +47,7 @@ func (q *Queries) Connect(ctx context.Context, arg ConnectParams) error {
 		arg.UserID,
 		arg.Provider,
 		arg.Scopes,
+		arg.AccountName,
 		arg.AccessToken,
 		arg.RefreshToken,
 		arg.AccessTokenExpiresAt,
@@ -50,11 +58,15 @@ func (q *Queries) Connect(ctx context.Context, arg ConnectParams) error {
 const disconnect = `-- name: Disconnect :execrows
 UPDATE integrations
 SET scopes = '{}',
+    account_name = NULL,
     access_token = NULL,
     refresh_token = NULL,
     access_token_expires_at = NULL,
     token_version = token_version + 1,
     unreadable_since = NULL,
+    refused_at = NULL,
+    refused_reason = NULL,
+    sync_marker = NULL,
     disconnected_at = COALESCE(disconnected_at, statement_timestamp())
 WHERE user_id = $1 AND provider = $2
 `
@@ -74,7 +86,7 @@ func (q *Queries) Disconnect(ctx context.Context, arg DisconnectParams) (int64, 
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since FROM integrations
+SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since, account_name, refused_at, refused_reason, synced_at, next_sync_at, sync_marker FROM integrations
 WHERE user_id = $1 AND provider = $2 AND disconnected_at IS NULL
 `
 
@@ -98,12 +110,19 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (I
 		&i.ConnectedAt,
 		&i.DisconnectedAt,
 		&i.UnreadableSince,
+		&i.AccountName,
+		&i.RefusedAt,
+		&i.RefusedReason,
+		&i.SyncedAt,
+		&i.NextSyncAt,
+		&i.SyncMarker,
 	)
 	return i, err
 }
 
 const listIntegrations = `-- name: ListIntegrations :many
-SELECT provider, scopes, connected_at, disconnected_at, unreadable_since FROM integrations
+SELECT provider, scopes, account_name, connected_at, disconnected_at, unreadable_since, refused_reason, synced_at
+FROM integrations
 WHERE user_id = $1
 ORDER BY provider
 `
@@ -111,9 +130,12 @@ ORDER BY provider
 type ListIntegrationsRow struct {
 	Provider        string
 	Scopes          []string
+	AccountName     pgtype.Text
 	ConnectedAt     pgtype.Timestamptz
 	DisconnectedAt  pgtype.Timestamptz
 	UnreadableSince pgtype.Timestamptz
+	RefusedReason   pgtype.Text
+	SyncedAt        pgtype.Timestamptz
 }
 
 // Without the tokens, so that they cannot end up in a response.
@@ -129,9 +151,12 @@ func (q *Queries) ListIntegrations(ctx context.Context, userID pgtype.UUID) ([]L
 		if err := rows.Scan(
 			&i.Provider,
 			&i.Scopes,
+			&i.AccountName,
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
 			&i.UnreadableSince,
+			&i.RefusedReason,
+			&i.SyncedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -144,7 +169,7 @@ func (q *Queries) ListIntegrations(ctx context.Context, userID pgtype.UUID) ([]L
 }
 
 const listOutdatedTokens = `-- name: ListOutdatedTokens :many
-SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since FROM integrations
+SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since, account_name, refused_at, refused_reason, synced_at, next_sync_at, sync_marker FROM integrations
 WHERE id > $1
   AND (substring(access_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea
     OR substring(refresh_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea
@@ -182,6 +207,12 @@ func (q *Queries) ListOutdatedTokens(ctx context.Context, arg ListOutdatedTokens
 			&i.ConnectedAt,
 			&i.DisconnectedAt,
 			&i.UnreadableSince,
+			&i.AccountName,
+			&i.RefusedAt,
+			&i.RefusedReason,
+			&i.SyncedAt,
+			&i.NextSyncAt,
+			&i.SyncMarker,
 		); err != nil {
 			return nil, err
 		}
