@@ -4,19 +4,24 @@
 	import { connectLive } from '#lib/api/live.js';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { refreshAll } from '#lib/data/resource.svelte.js';
-	import { session } from '#lib/data/session.svelte.js';
+	import { session, watchSignIn } from '#lib/data/session.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 
 	// The navigation sits beside the content on a wide screen and below it on a phone. It moves in
 	// the DOM too, so keyboard focus follows what is on screen. Same width as Tailwind's md.
 	const wide = new MediaQuery('min-width: 48rem');
 
-	// Shows changes from other devices, and the new day when the app is opened again.
+	// This page only opens with a session, and may still know that an earlier one ended.
 	$effect(() => {
 		session.ended = false;
+	});
+
+	// Shows changes from other devices, and the new day when the app is opened again.
+	$effect(() => {
+		if (session.ended) return watchSignIn(data.user.id);
 		return connectLive({
 			onChange: () => void refreshAll(),
 			onSignedOut: () => (session.ended = true)
@@ -50,3 +55,11 @@
 		<AppNav />
 	{/if}
 </div>
+
+<style>
+	/* A control that keeps keyboard focus while its request runs. It looks like a disabled one. */
+	:global([aria-disabled='true']) {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+</style>

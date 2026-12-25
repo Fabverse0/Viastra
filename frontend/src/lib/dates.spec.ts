@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, formatDay, isDay } from './dates';
+import { addDays, currentDay, formatDay, isDay } from './dates';
 
 describe('addDays', () => {
 	it.each([
@@ -26,5 +26,15 @@ describe('isDay', () => {
 	});
 	it.each(['2027-02-29', '2027-1-4', 'today', '', '2027-01-04T00:00'])('refuses %s', (date) => {
 		expect(isDay(date)).toBe(false);
+	});
+});
+
+describe('currentDay', () => {
+	it.each([
+		['2027-01-04T19:59:59Z', 'Asia/Jakarta', '2027-01-04'],
+		['2027-01-04T20:00:00Z', 'Asia/Jakarta', '2027-01-05'],
+		['2027-01-05T02:59:00Z', 'UTC', '2027-01-04']
+	])('at %s in %s is %s', (moment, timeZone, expected) => {
+		expect(currentDay(timeZone, new Date(moment))).toBe(expected);
 	});
 });

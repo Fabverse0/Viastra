@@ -1,5 +1,8 @@
 import { getLocale } from '#lib/paraglide/runtime.js';
 
+/** The backend accepts no later date. */
+export const LAST_DAY = '2099-12-31';
+
 type Locale = ReturnType<typeof getLocale>;
 
 /** Dates of the API have no time zone, so they are only ever read and written as UTC. */
@@ -28,6 +31,28 @@ export function formatDay(date: string, locale: Locale = getLocale()): string {
 /** For example "4 Jan 2027". */
 export function formatShortDay(date: string, locale: Locale = getLocale()): string {
 	return format(date, locale, { month: 'short' });
+}
+
+/** For example "4 Januari". */
+export function formatDayOfYear(date: string, locale: Locale = getLocale()): string {
+	return format(date, locale, { month: 'long', year: undefined });
+}
+
+/**
+ * The day of a user, which starts at 03:00. Only a hint for when to ask the backend, which also
+ * knows about days on which the clock changes.
+ */
+export function currentDay(timeZone: string, moment = new Date()): string {
+	const shifted = new Date(moment.valueOf() - 3 * 60 * 60_000);
+	const options = { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+	const parts = new Intl.DateTimeFormat('en', options).formatToParts(shifted);
+	const part = (wanted: string) => parts.find(({ type }) => type === wanted)?.value;
+	return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/** Monday is 0. */
+export function weekdayOf(date: string): number {
+	return (parse(date).getUTCDay() + 6) % 7;
 }
 
 function format(date: string, locale: Locale, options: Intl.DateTimeFormatOptions): string {
