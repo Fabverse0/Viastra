@@ -193,12 +193,12 @@ Komponen bersama ada di `frontend/src/lib/components/ui/`. Halaman memakai yang 
 | Status | Syarat | Tampilan |
 | --- | --- | --- |
 | Tertinggal | tanggal akhirnya sudah lewat, atau progres lebih dari 10 poin di belakang waktu yang sudah berjalan | chip merah |
-| Perlu dilirik | 14 hari tidak ada kemajuan | chip hitam |
+| Perlu dilirik | 14 hari tidak ada kemajuan, dihitung sejak kemajuan terakhir atau sejak goal dimulai | chip hitam |
 | Sesuai rencana | selain itu | chip abu |
 
-Goal yang progresnya sudah 100% tidak pernah disebut tertinggal, karena tinggal ditandai tercapai. Goal tanpa milestone baru punya status setelah tanggal akhirnya lewat, karena belum ada yang bisa diukur. Status selalu ditulis dengan kata. Goal berupa angka juga menampilkan perkiraan tanggal selesai, dihitung dari rata-rata per hari sejauh ini dan ditulis sebagai perkiraan.
+Goal yang progresnya sudah 100% tidak pernah disebut tertinggal, karena tinggal ditandai tercapai. Goal tanpa milestone baru punya status setelah tanggal akhirnya lewat, karena belum ada yang bisa diukur. Goal dengan persentase yang diisi sendiri tidak pernah disebut perlu dilirik, karena aplikasi tidak mencatat kapan persentasenya diubah. Status selalu ditulis dengan kata. Goal berupa angka juga menampilkan perkiraan tanggal selesai, dihitung dari rata-rata per hari sejauh ini dan ditulis sebagai perkiraan.
 
-**Cincin goal.** Dibagi menurut milestone. Bagian yang selesai berwarna hitam dan yang sedang dikerjakan oranye. Persentasenya ditulis dengan angka di tengah.
+**Cincin goal.** Dibagi menurut milestone. Bagian yang selesai berwarna hitam. Bagian yang sedang dikerjakan terisi oranye sejauh kemajuannya. Persentasenya ditulis dengan angka di tengah.
 
 **Tugas selesai 7 hari terakhir.** Satu batang per hari dengan angkanya. Judulnya menyebut isinya, tidak cukup "7 hari terakhir".
 
@@ -324,3 +324,4 @@ Cadra, Corbel, Welvy, dan sebuah dashboard HR dipakai sebagai inspirasi susunan.
 | --- | --- |
 | 2026-12-25 | Versi pertama, dari konsep yang disetujui. |
 | 2026-12-25 | Tempat Kalender di bar HP dipakai Goal dulu sampai halaman Kalender jadi. |
+| 2026-12-25 | Status Perlu dilirik tidak berlaku untuk goal dengan persentase yang diisi sendiri. Cincin mengisi milestone yang sedang dikerjakan sejauh kemajuannya. |

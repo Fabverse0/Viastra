@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 	import { patchGoalEntry, type GoalEntry, type PatchGoalEntryInput } from '#lib/api/goals.js';
 	import { useDraft } from '#lib/data/draft.svelte.js';
+	import { keepWhile } from '#lib/data/kept.js';
 	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatShortDay } from '#lib/dates.js';
@@ -20,9 +22,13 @@
 	let current = $derived(entry);
 	const draft = useDraft(() => current, entryForm, entryChanges);
 	let editing = $state(false);
-	guardUnsaved(() => draft.changed);
 
 	const archived = $derived(current.archivedAt !== null);
+	guardUnsaved(() => draft.changed);
+	keepWhile(
+		untrack(() => entry.id),
+		() => draft.changed && !archived
+	);
 	const amount = $derived(describeAmount(current.value, unit));
 	const label = $derived(m.entry_label({ amount, date: formatShortDay(current.date) }));
 

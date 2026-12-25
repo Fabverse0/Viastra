@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import type { User } from '#lib/api/auth.js';
 	import { getTodayLog } from '#lib/api/dailylog.js';
 	import {
 		createGoal,
@@ -47,6 +48,8 @@
 		return Object.hasOwn(views, name) ? name : 'active';
 	});
 
+	const { timeZone } = $derived(page.data.user as User);
+
 	const list = useResource(async (signal) => {
 		const shown = view;
 		const [{ goals }, areas, { date: today }] = await Promise.all([
@@ -54,7 +57,7 @@
 			listAllAreas({ signal }),
 			getTodayLog({ signal })
 		]);
-		const first = shown === 'active' ? byAttention(goals, today).at(0) : undefined;
+		const first = shown === 'active' ? byAttention(goals, today, timeZone).at(0) : undefined;
 		// Only the ring needs the milestones, so the list does not fail without them.
 		const front: GoalDetail | undefined =
 			first && (await getGoal(first.id, { signal }).catch(() => ({ ...first, milestones: [] })));
@@ -67,11 +70,16 @@
 	const detail = $derived.by(() => {
 		if (list.data?.shown !== 'active' || view !== 'active') return undefined;
 		const { goals, today } = list.data;
-		const behind = goals.filter((goal) => planStatus(goal, today) === 'behind').length;
 		if (goals.length === 0) return undefined;
-		return behind > 0
-			? m.goals_running_behind({ count: goals.length, behind })
-			: m.goals_running({ count: goals.length });
+		const plans = goals.map((goal) => planStatus(goal, today, timeZone));
+		const behind = plans.filter((plan) => plan === 'behind').length;
+		const attention = plans.filter((plan) => plan === 'attention').length;
+		const parts = [
+			m.goals_running({ count: goals.length }),
+			behind > 0 && m.goals_count_behind({ count: behind }),
+			attention > 0 && m.goals_count_attention({ count: attention })
+		];
+		return `${parts.filter((part) => part !== false).join(', ')}.`;
 	});
 
 	const action = new Action();
@@ -118,7 +126,7 @@
 				<span class="block text-caption wrap-anywhere text-ink-soft">
 					{describeProgress(goal)}, {m.goal_until({ date: formatShortDay(goal.endDate) })}
 				</span>
-				{#if view === 'archived' || planStatus(goal, today)}
+				{#if view === 'archived' || planStatus(goal, today, timeZone)}
 					<span class="mt-1 block"><GoalStatus {goal} {today} brief /></span>
 				{/if}
 			</span>
