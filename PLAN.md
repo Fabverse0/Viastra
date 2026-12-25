@@ -450,3 +450,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-25 | Aplikasi akan punya halaman Kalender sendiri dengan tampilan Bulan, Pekan, Hari, dan Agenda. Rencana backend-nya (kegiatan berjam, jam pada tugas, dan memindahkan satu tanggal tugas berulang) dibahas dulu sebelum dibuat. Sinkron Google Calendar tetap di Fase 2. |
 | 2026-12-26 | Review dan Pencapaian menjadi tab di Jejak. Visi (wishlist, vision board, dan afirmasi) menjadi tab di Goal, supaya menu tidak bertambah. |
 | 2026-12-26 | Aturan Kalender disetujui: kegiatan punya jam, jadwal tugas terpisah dari tenggatnya, dan memindahkan satu kemunculan tugas berulang tidak mengubah yang lain. Memindahkan ke hari yang sudah punya kemunculan tugas yang sama ditolak dulu. |
+| 2026-12-26 | Sinkron Obsidian satu arah, dari Viastra ke vault. Perubahan di Obsidian tidak dibaca kembali. |
