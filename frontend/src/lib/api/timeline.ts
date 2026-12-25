@@ -28,10 +28,10 @@ export type TimelineItem = {
  * What GitHub and WakaTime add once the user has connected them. The page of the timeline
  * has to learn these before it offers to connect: `listTimeline` returns them as well.
  */
-export type ServiceTimelineItem = Pick<
-	TimelineItem,
-	'id' | 'occurredAt' | 'day' | 'entityId'
-> & { entityDate: string; goalId: null } & (
+export type ServiceTimelineItem = Pick<TimelineItem, 'id' | 'occurredAt' | 'day' | 'entityId'> & {
+	entityDate: string;
+	goalId: null;
+} & (
 		| {
 				type: 'commits.recorded';
 				source: 'github';
