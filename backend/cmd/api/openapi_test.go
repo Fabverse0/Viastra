@@ -55,6 +55,7 @@ var docsNotCovered = map[string]string{
 	"GET /api/auth/google/callback 303 Location /":                        "needs a real Google sign-in",
 	"GET /api/auth/google/callback 303 Location /login?error=not_allowed": "needs a real Google sign-in",
 	"POST /api/import 503 import_timeout":                                 "needs an import of five minutes; internal/dataimport tests it",
+	"POST /api/import/notion 503 import_timeout":                          "needs an import of five minutes; internal/notionimport tests it",
 	"POST /api/inbox/{id}/process 422 invalid_target":                     "no input reaches it while every target accepts what the inbox accepts",
 }
 

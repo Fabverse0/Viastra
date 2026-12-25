@@ -222,6 +222,7 @@ func TestOnlyARealImportIsAnnounced(t *testing.T) {
 		// The data import comes first, because it needs an empty account.
 		{"data", "/api/import", string(exported), "/api/import?dryRun=false", string(exported)},
 		{"goals", "/api/goals/import", goals(`"dryRun":true`), "/api/goals/import", goals(`"dryRun":false`)},
+		{"notion", "/api/import/notion", string(docsNotionExport(t)), "/api/import/notion?dryRun=false", string(docsNotionExport(t))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sender := a.signIn("owner")

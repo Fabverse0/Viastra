@@ -106,6 +106,7 @@ func TestDocsMatchTheServer(t *testing.T) {
 	docsLookingBack(t, p, days)
 	docsListening(t, p, pool)
 	docsMoveData(t, p, pool)
+	docsFromNotion(t, p, pool)
 	docsCommonErrors(t, p, days)
 	docsLeave(t, p)
 	app.coverage.report(t)
@@ -853,6 +854,100 @@ func docsMoveData(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 		t.Fatalf("import = %d %s", got.Code, docsShorten(got.Body.Bytes()))
 	}
 	docsWantError(t, "import", upload(empty, "", bytes.NewReader(sample)), 409, "account_not_empty")
+}
+
+// docsFromNotion covers the import of notes from Notion.
+func docsFromNotion(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
+	const path = "/api/import/notion"
+	upload := func(who docsPerson, query string, body io.Reader) *httptest.ResponseRecorder {
+		t.Helper()
+		return who.send(t, docsCall{
+			method: "POST", path: path + query, session: who.session, upload: body, header: http.Header{"Content-Type": {"application/zip"}},
+		})
+	}
+	html, crowded := map[string]string{"index.html": "x"}, map[string]string{}
+	link := "[P](P%20152bb52ee2b580179846fd78b2b60ea9.md) "
+	for i := range 501 {
+		crowded[fmt.Sprintf("P %032x.md", i)] = strings.Repeat(link, 200)
+	}
+	crowded["P 152bb52ee2b580179846fd78b2b60ea9.md"] = "x"
+	for _, c := range []struct {
+		name, query string
+		body        io.Reader
+		status      int
+		code        string
+	}{
+		{"with a wrong option", "?dryRun=x", strings.NewReader(""), 422, "invalid_dry_run"},
+		{"of text", "", strings.NewReader("x"), 422, "invalid_file"},
+		{"without pages", "", bytes.NewReader(docsZip(t, html)), 422, "unsupported_format"},
+		{"with many links", "", bytes.NewReader(docsZip(t, crowded)), 422, "too_many_links"},
+		{"of a large file", "", io.LimitReader(docsZeroes{}, 100<<20+1), 413, "file_too_large"},
+		{"that breaks off", "", docsBrokenUpload{}, 400, "upload_failed"},
+	} {
+		docsWantError(t, "import "+c.name, upload(p, c.query, c.body), c.status, c.code)
+	}
+
+	// Two uploads that do not end take both places. The pipe is read once a place is taken.
+	session, _ := docsSignIn(t, pool, docsEmails[1])
+	other := docsPerson{p.docsApp, session}
+	third, _ := docsSignIn(t, pool, docsEmails[2])
+	var uploads [2]*io.PipeWriter
+	answers := make(chan *httptest.ResponseRecorder, 2)
+	for i, who := range []docsPerson{p, other} {
+		reader, writer := io.Pipe()
+		uploads[i] = writer
+		go func() {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, reader)
+			r.Header.Set("Cookie", docsCookie+who.session)
+			got := httptest.NewRecorder()
+			p.router.ServeHTTP(got, r)
+			answers <- got
+		}()
+		if _, err := writer.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	docsWantError(t, "import", upload(p, "", strings.NewReader("x")), 409, "import_in_progress")
+	docsWantError(t, "import", upload(docsPerson{p.docsApp, third}, "", strings.NewReader("x")), 503, "server_busy")
+	for _, writer := range uploads {
+		_ = writer.CloseWithError(errors.New("connection lost"))
+		docsWantError(t, "broken import", <-answers, 400, "upload_failed")
+	}
+
+	for _, query := range []string{"", "?dryRun=false"} {
+		if got := upload(p, query, bytes.NewReader(docsNotionExport(t))); got.Code != 200 {
+			t.Fatalf("import = %d %s", got.Code, docsShorten(got.Body.Bytes()))
+		}
+	}
+}
+
+// docsNotionExport returns a small export of Notion.
+func docsNotionExport(t *testing.T) []byte {
+	t.Helper()
+	return docsZip(t, map[string]string{
+		"Page 152bb52ee2b580179846fd78b2b60ea9.md":  "# Page\n\n[Gone](Gone%20152bb52ee2b5804da922efa8c3194444.md) ![x](x.png)",
+		"Empty 25592a85546546a48b02dfa4fb545e1d.md": "# Empty",
+		"x.png": "x",
+	})
+}
+
+func docsZip(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var file bytes.Buffer
+	w := zip.NewWriter(&file)
+	for name, text := range files {
+		out, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(out, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return file.Bytes()
 }
 
 type docsStuckWriter struct {

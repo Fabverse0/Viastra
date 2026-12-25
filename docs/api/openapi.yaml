@@ -51,8 +51,8 @@ info:
     ## Request bodies
     A body is one JSON object of at most 64 KiB, unless the operation states another limit.
     A larger one, an unknown or repeated field, a value of the wrong type, and `null` where it
-    is not allowed all answer `400 invalid_json`. Only `POST /api/import`, which takes a file,
-    answers 413 when it is too large.
+    is not allowed all answer `400 invalid_json`. Only `POST /api/import` and
+    `POST /api/import/notion`, which take a file, answer 413 when it is too large.
 
     A few fields are read as they were sent, so a wrong type in them breaks a rule instead and
     answers 422 with the code of that field: `targetValue`, `estimatedPrice`, the `value` of a
@@ -2958,6 +2958,74 @@ paths:
                 allOf: [{$ref: "#/components/schemas/Error"}]
                 properties: {error: {enum: [export_in_progress]}}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/import/notion:
+    post:
+      tags: [Data]
+      operationId: importNotion
+      summary: Bring notes over from Notion
+      description: |
+        Takes the zip that Notion makes with "Markdown & CSV". Every page becomes a note, and so
+        does every row of a database. It converts all pages and counts them, and saves only when
+        `dryRun` is `false`. All of it is saved or none. A page that came over before is left alone,
+        also when its note was edited or archived since, so the same file can be sent again. Images
+        and other files are not stored. The file may be 100 MiB, and its text 256 MiB unpacked.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+        - {name: dryRun, in: query, schema: {type: boolean, default: true}}
+      requestBody:
+        required: true
+        description: |
+          The zip itself, without a form around it. The server looks at the content and ignores
+          `Content-Type`.
+        content:
+          application/zip: {}
+          application/octet-stream: {}
+      responses:
+        "200":
+          description: What was imported, or would be.
+          content: {application/json: {schema: {$ref: "#/components/schemas/NotionImportResult"}}}
+        "400":
+          description: The upload broke off, or the query string cannot be parsed.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [upload_failed, invalid_query_string]}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: An earlier import of this user is not finished.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [import_in_progress]}}
+        "413":
+          description: The file is too large, or it has more than 50,000 entries.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [file_too_large]}}
+        "422":
+          description: |
+            The file cannot be imported. `unsupported_format` means that it has no Markdown pages,
+            as in an HTML export, and `too_many_links` that it has more than 100,000 links.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_dry_run, invalid_file, unsupported_format, too_many_links]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503":
+          description: |
+            Try again later. `server_busy` means that two imports are already running, and
+            `import_timeout` that saving took longer than five minutes.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [server_busy, import_timeout]}}
   /api/import:
     post:
       tags: [Data]
@@ -4235,6 +4303,43 @@ components:
         connectedAt: {type: string, format: date-time}
         disconnectedAt: {type: [string, "null"], format: date-time}
 
+    NotionImportResult:
+      type: object
+      required:
+        [dryRun, notes, fromDatabases, existing, images, files, brokenLinks, repaired, titles, leftOut, leftOutTotal]
+      additionalProperties: false
+      properties:
+        dryRun: {type: boolean}
+        notes: {type: integer, description: New notes.}
+        fromDatabases: {type: integer, description: How many of the new notes are rows of a database.}
+        existing: {type: integer, description: Pages that are notes already. They stay as they are.}
+        images: {type: integer, description: Images that are not stored. The note names them instead.}
+        files: {type: integer, description: Other files that are not stored.}
+        brokenLinks: {type: integer, description: Links to pages that are not in the file. Only their text stays.}
+        repaired: {type: integer, description: New notes with characters that could not be read.}
+        titles:
+          type: array
+          description: The first new notes.
+          maxItems: 5
+          items: {type: string}
+        leftOut:
+          type: array
+          description: What does not become a note, at most 100.
+          maxItems: 100
+          items:
+            type: object
+            required: [name, reason]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              reason:
+                type: string
+                description: |
+                  A page can be `empty`, `too_long` for a note (200 KiB), or `unreadable`.
+                  `unsafe_path` is an entry that no export of Notion has, and
+                  `database_without_pages` a table that came without its pages.
+                enum: [empty, too_long, unreadable, unsafe_path, database_without_pages]
+        leftOutTotal: {type: integer, description: Can be more than are listed.}
     DataImportResult:
       type: object
       required: [dryRun, counts]
