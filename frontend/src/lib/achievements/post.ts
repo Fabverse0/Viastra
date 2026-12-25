@@ -78,9 +78,9 @@ export async function copyText(
 	text: string,
 	field: Pick<HTMLTextAreaElement, 'focus' | 'select'>,
 	{
-		clipboard = globalThis.navigator?.clipboard as Pick<Clipboard, 'writeText'> | undefined,
+		clipboard = globalThis.navigator?.clipboard,
 		command = () => document.execCommand('copy')
-	} = {}
+	}: { clipboard?: Pick<Clipboard, 'writeText'>; command?: () => boolean } = {}
 ): Promise<boolean> {
 	try {
 		if (clipboard) {
