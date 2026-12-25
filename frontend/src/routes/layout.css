@@ -64,13 +64,28 @@
 	html {
 		@apply max-md:scroll-pb-32;
 	}
-	button:not(:disabled) {
+	button:not(:disabled),
+	summary,
+	select {
 		cursor: pointer;
+	}
+	:disabled {
+		cursor: not-allowed;
 	}
 }
 
 @layer components {
 	.button {
 		@apply inline-flex min-h-11 items-center justify-center rounded-md border border-foreground px-4 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground active:bg-foreground active:text-background disabled:opacity-60;
+	}
+	/* 16px text, because iOS zooms the page into anything smaller. */
+	.field {
+		@apply min-h-11 w-full min-w-0 rounded-md border border-muted-foreground bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-60;
+	}
+	.choice {
+		@apply flex min-h-11 cursor-pointer items-center gap-2;
+	}
+	.choice input {
+		@apply size-5;
 	}
 }
