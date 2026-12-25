@@ -267,7 +267,7 @@
 					</button>
 					<button type="button" class="button" onclick={close}>{m.area_cancel()}</button>
 					{#if original}
-						{@const area = original}
+						{const area = $derived(original)}
 						<button
 							type="button"
 							class="button button-quiet"

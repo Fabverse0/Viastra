@@ -24,7 +24,7 @@
 </script>
 
 {#snippet warning(time: string)}
-	{@const message = invalid ? undefined : deliveryWarning(time, quiet)}
+	{const message = $derived(invalid ? undefined : deliveryWarning(time, quiet))}
 	{#if message}<p class="text-caption text-ink-soft">
 			{message === 'quiet' ? m.reminder_in_quiet() : m.reminder_short()}
 		</p>{/if}

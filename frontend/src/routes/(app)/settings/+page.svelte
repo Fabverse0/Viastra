@@ -21,9 +21,10 @@
 	let { data }: PageProps = $props();
 	const profile = useResource((signal) => request<User>('/me', { signal }));
 	const notifications = useResource((signal) => getNotificationSettings({ signal }));
-	let time: TimeLanguage;
-	let schedule: Schedule;
-	let backup: Backup;
+	// Lint cannot read the types of a .svelte import, so what is used of each is written out.
+	let time: { dirty: () => boolean };
+	let schedule: { dirty: () => boolean };
+	let backup: { busy: () => boolean };
 	let leaving = false;
 	let signingOut = $state(false);
 	let failed = $state(false);

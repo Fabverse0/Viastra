@@ -93,7 +93,7 @@
 			{#if restore.confirming}{m.data_restoring()}{:else if restore.preview}{m.data_ready()}{:else if restored && !restore.file}{m.data_done()}{/if}
 		</div>
 		{#if restore.preview}
-			{@const { counts } = restore.preview.report}
+			{const { counts } = $derived(restore.preview.report)}
 			<dl class="grid gap-1 text-sm">
 				{#each Object.entries(tables) as [key, label] (key)}
 					<div class="flex justify-between gap-3">

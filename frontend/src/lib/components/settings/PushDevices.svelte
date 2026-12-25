@@ -90,8 +90,8 @@
 				{:else if permission === 'denied'}
 					<p>{m.push_denied()}</p>
 				{:else if !devices.some((d) => d.current && d.status === 'active')}
-					{@const key = publicKey}
-					{@const stale = devices.some((d) => d.current)}
+					{const key = $derived(publicKey)}
+					{const stale = $derived(devices.some((d) => d.current))}
 					<button
 						class="button justify-self-start"
 						type="button"
@@ -104,7 +104,7 @@
 				{#if devices.length}
 					<ul>
 						{#each devices as device (device.id)}
-							{@const result = results.find((r) => r.deviceId === device.id)}
+							{const result = $derived(results.find((r) => r.deviceId === device.id))}
 							<li class="flex flex-wrap items-center justify-between gap-2 py-2">
 								<div>
 									<p class="font-semibold wrap-anywhere">{deviceName(device)}</p>

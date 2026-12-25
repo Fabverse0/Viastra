@@ -82,7 +82,7 @@ export function issueText({ table, row, field, code }: DataImportProblem) {
 					? m.reminder_title()
 					: table;
 	const location = [category, row ? m.data_row({ row }) : '', field].filter(Boolean).join(', ');
-	let reason = m.data_value();
+	let reason: string = m.data_value();
 	if (code.startsWith('duplicate_')) reason = m.data_duplicate();
 	else if (code.startsWith('missing_') || code === 'null_value') reason = m.data_missing();
 	else if (code === 'unknown_reference') reason = m.data_reference();
