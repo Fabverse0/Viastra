@@ -409,6 +409,11 @@ auto|Tidur cukup|Tidur cukup|Kesehatan|2026-12-21|[]`
 	}
 }
 
+// younger lists the tables that did not exist when the old export was made.
+var younger = map[string]bool{
+	"githubRepos": true, "githubCommitDays": true, "codingDays": true, "codingTimes": true,
+}
+
 // The file never changes. A column that is added to an export without
 // archive.Table.Added makes it unreadable, and this test fails.
 func TestImportReadsOldExport(t *testing.T) {
@@ -419,7 +424,7 @@ func TestImportReadsOldExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, n := range a.signIn(t, "owner").restore(t, text).Counts {
-		if n == 0 {
+		if n == 0 && !younger[table] {
 			t.Errorf("no row in %s", table)
 		}
 	}

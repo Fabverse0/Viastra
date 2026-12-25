@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,8 +21,8 @@ func (t transport) RoundTrip(r *http.Request) (*http.Response, error) { return t
 
 func answer(status int, body string, header ...string) *http.Response {
 	res := &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
-	for i := 0; i < len(header); i += 2 {
-		res.Header.Set(header[i], header[i+1])
+	for pair := range slices.Chunk(header, 2) {
+		res.Header.Set(pair[0], pair[1])
 	}
 	return res
 }

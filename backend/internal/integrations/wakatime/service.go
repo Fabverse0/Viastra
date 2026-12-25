@@ -43,7 +43,7 @@ func (e wakatimeError) Error() string { return string(e) }
 
 const (
 	errInvalidToken wakatimeError = "invalid_token"
-	errAPIKey       wakatimeError = "api_key_not_supported"
+	errAPIKey       wakatimeError = "api_key_not_supported" //nolint:gosec // A code, not a key.
 	errInvalidRange wakatimeError = "invalid_range"
 )
 

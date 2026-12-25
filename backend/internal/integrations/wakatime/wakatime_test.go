@@ -27,7 +27,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
-const testToken = "waka_tok_madeUpForTests123"
+const testToken = "waka_tok_madeUpForTests123" //nolint:gosec // Made up.
 
 // work is a time in one project that the fake service knows.
 type work struct {

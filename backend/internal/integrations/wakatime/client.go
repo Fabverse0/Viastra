@@ -129,7 +129,7 @@ func (d *codingDay) seconds() map[string]int32 {
 		return rounded
 	}
 	for project, spent := range d.projects {
-		if whole := int32(min(spent.Round(time.Second)/time.Second, maxSeconds)); whole > 0 {
+		if whole := int32(min(spent.Round(time.Second)/time.Second, maxSeconds)); whole > 0 { //nolint:gosec // At most maxSeconds.
 			rounded[project] = whole
 		}
 	}

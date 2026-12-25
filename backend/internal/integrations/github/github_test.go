@@ -28,7 +28,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/timeline"
 )
 
-const testToken = "github_pat_madeUpForTests1234567890"
+const testToken = "github_pat_madeUpForTests1234567890" //nolint:gosec // Made up.
 
 // fakeGitHub answers like api.github.com for one account.
 type fakeGitHub struct {
@@ -47,8 +47,8 @@ type fakeGitHub struct {
 func reply(status int, body any, header ...string) *http.Response {
 	raw, _ := json.Marshal(body)
 	res := &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(raw))}
-	for i := 0; i < len(header); i += 2 {
-		res.Header.Set(header[i], header[i+1])
+	for pair := range slices.Chunk(header, 2) {
+		res.Header.Set(pair[0], pair[1])
 	}
 	return res
 }
@@ -415,18 +415,21 @@ func TestConnect(t *testing.T) {
 		t.Errorf("a token that cannot work was sent: %q", a.hub.requests)
 	}
 	send(422, "github_pat_somebodyElse123456", "token_refused")
-	for name, answer := range map[string]*http.Response{
-		"down":    reply(502, nil),
-		"limited": reply(403, map[string]string{"message": "You have exceeded a secondary rate limit."}),
-		"blocked": reply(403, nil),
-		"moved":   reply(301, nil, "Location", "https://evil.example/"),
+	for _, tt := range []struct {
+		answer  int
+		message string
+		status  int
+		code    string
+	}{
+		{502, "", 503, "service_unavailable"},
+		{403, "You have exceeded a secondary rate limit.", 503, "service_unavailable"},
+		{403, "", 503, "service_unavailable"},
+		{301, "", 500, "internal"},
 	} {
-		a.hub.answers["/user"] = func() *http.Response { return answer }
-		status, code := 503, "service_unavailable"
-		if name == "moved" {
-			status, code = 500, "internal"
+		a.hub.answers["/user"] = func() *http.Response {
+			return reply(tt.answer, map[string]string{"message": tt.message}, "Location", "https://evil.example/")
 		}
-		send(status, testToken, code)
+		send(tt.status, testToken, tt.code)
 	}
 	if n := a.count("SELECT count(*) FROM integrations"); n != 0 {
 		t.Errorf("%d connections after failures", n)
