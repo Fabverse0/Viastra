@@ -40,6 +40,9 @@ type RestoreOccurrencesParams struct {
 	CompletedAt    pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PlannedDate    pgtype.Date
+	PlannedStart   pgtype.Time
+	PlannedEnd     pgtype.Time
 }
 
 type RestoreTasksParams struct {
@@ -56,4 +59,7 @@ type RestoreTasksParams struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }

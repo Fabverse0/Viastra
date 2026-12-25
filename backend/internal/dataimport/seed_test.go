@@ -64,11 +64,21 @@ func (a account) seed(t *testing.T) {
 			('#702', $1, '#101', NULL, 'Peregangan', '', NULL, 'FREQ=DAILY', '2026-12-01', NULL, 'AT', 'AT', NULL),
 			('#703', $1, NULL, NULL, 'Daftar lomba', '', '2026-12-20', NULL, NULL, 'AT', 'AT', 'AT', NULL),
 			('#704', $1, NULL, NULL, 'Old task', '', NULL, NULL, NULL, NULL, 'AT', 'AT', 'AT')`,
+		`UPDATE tasks SET planned_date = '2027-01-09', planned_start = '23:00', planned_end = '01:30' WHERE user_id = $1 AND id = '#701'`,
+		`INSERT INTO calendar_events (id, user_id, area_id, title, notes, starts_at, ends_at, start_date, end_date, created_at, updated_at, archived_at) VALUES
+			('#681', $1, '#101', 'Rapat', 'Bawa [[task:#702]]', '2027-01-07 08:00:00+00', '2027-01-07 09:00:00+00', NULL, NULL, 'AT', 'AT', NULL),
+			('#682', $1, NULL, 'Kemah', '', NULL, NULL, '2027-01-08', '2027-01-10', 'AT', 'AT', 'AT')`,
+		`INSERT INTO calendar_events (id, user_id, title, start_date, end_date, start_time, end_time, recurrence_rule, created_at, updated_at) VALUES
+			('#683', $1, 'Kuliah', '2027-01-07', '2027-01-07', '08:00', '09:40', 'FREQ=WEEKLY;BYDAY=TH', 'AT', 'AT')`,
+		`INSERT INTO calendar_event_occurrences (event_id, user_id, occurrence_date, cancelled, start_date, end_date, start_time, end_time, created_at, updated_at) VALUES
+			('#683', $1, '2027-01-14', false, '2027-01-15', '2027-01-15', '10:00', '11:40', 'AT', 'AT'),
+			('#683', $1, '2027-01-21', true, NULL, NULL, NULL, NULL, 'AT', 'AT')`,
 		`INSERT INTO task_occurrences (task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at) VALUES
 			('#702', $1, '2026-12-19', 'done', 'AT', 'AT', 'AT'),
 			('#702', $1, '2026-12-20', 'done', 'AT', 'AT', 'AT'),
 			('#702', $1, '2026-12-21', 'skipped', NULL, 'AT', 'AT'),
 			('#702', $1, '2026-12-22', 'open', NULL, 'AT', 'AT')`,
+		`UPDATE task_occurrences SET planned_date = '2026-12-22', planned_start = '06:00', planned_end = '07:30' WHERE user_id = $1 AND occurrence_date = '2026-12-22'`,
 		`INSERT INTO daily_focus (user_id, focus_date, position, task_id, created_at) VALUES
 			($1, '2026-12-24', 1, '#701', 'AT'), ($1, '2026-12-24', 2, '#702', 'AT'), ($1, '2026-12-24', 3, '#703', 'AT'), ($1, '2026-12-20', 1, '#703', 'AT')`,
 		`INSERT INTO notes (id, user_id, title, body, frontmatter, created_at, updated_at, archived_at) VALUES

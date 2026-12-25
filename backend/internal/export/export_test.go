@@ -246,6 +246,17 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 			(` + id("e2") + `, $1, '2026-12-19', 'done', ` + at + `, ` + at + `, ` + at + `),
 			(` + id("e2") + `, $1, '2026-12-20', 'done', ` + at + `, ` + at + `, ` + at + `),
 			(` + id("e2") + `, $1, '2026-12-21', 'skipped', NULL, ` + at + `, ` + at + `)`,
+		`UPDATE tasks SET planned_date = '2027-01-09', planned_start = '23:00', planned_end = '01:30' WHERE user_id = $1 AND title = 'Beli sepatu'`,
+		`UPDATE task_occurrences SET planned_date = '2026-12-22' WHERE user_id = $1 AND occurrence_date = '2026-12-21'`,
+		`INSERT INTO calendar_events (id, user_id, area_id, title, notes, starts_at, ends_at, start_date, end_date, created_at, updated_at, archived_at) VALUES
+			(` + id("31") + `, $1, ` + id("a1") + `, 'Rapat [penting]', E'Bawa *laptop*\n\n<!-- lalu', '2027-01-07 18:00:00+00', '2027-01-07 19:30:00+00', NULL, NULL, ` + at + `, ` + at + `, NULL),
+			(` + id("32") + `, $1, NULL, 'Kemah', '', NULL, NULL, '2027-01-08', '2027-01-10', ` + at + `, ` + at + `, NULL),
+			(` + id("33") + `, $1, NULL, 'Old event', '', NULL, NULL, '2027-01-08', '2027-01-08', ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO calendar_events (id, user_id, title, start_date, end_date, start_time, end_time, recurrence_rule, created_at, updated_at) VALUES
+			(` + id("34") + `, $1, 'Kuliah', '2027-01-07', '2027-01-07', '08:00', '09:40', 'FREQ=WEEKLY;BYDAY=TH', ` + at + `, ` + at + `)`,
+		`INSERT INTO calendar_event_occurrences (event_id, user_id, occurrence_date, cancelled, start_date, end_date, start_time, end_time, created_at, updated_at) VALUES
+			(` + id("34") + `, $1, '2027-01-14', false, '2027-01-15', '2027-01-15', '10:00', '11:40', ` + at + `, ` + at + `),
+			(` + id("34") + `, $1, '2027-01-21', true, NULL, NULL, NULL, NULL, ` + at + `, ` + at + `)`,
 		`INSERT INTO daily_focus (user_id, focus_date, position, task_id, created_at) VALUES ($1, '2026-12-20', 1, ` + id("e1") + `, ` + at + `)`,
 		`INSERT INTO notes (id, user_id, title, body, frontmatter, created_at, updated_at, archived_at) VALUES
 			(` + id("f1") + `, $1, 'Ide', E'# Ide\r\n\nIsi tanpa baris akhir', '{"tags": ["work", "true"], "rating": 1.50, "big": 12345678901234567890, "draft": null}', ` + at + `, ` + at + `, NULL),

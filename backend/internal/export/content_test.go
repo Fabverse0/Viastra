@@ -31,6 +31,7 @@ func TestExportHoldsBothFormats(t *testing.T) {
 		"markdown/achievements/100 km pertama.md", "markdown/achievements/Juara lomba.md", "markdown/achievements/archived/Old goal.md",
 		"markdown/affirmations.md",
 		"markdown/daily-logs/2026-12-20.md",
+		"markdown/events/archived.md", "markdown/events/once.md", "markdown/events/repeating.md",
 		"markdown/goals/Lari 500 km.md", "markdown/goals/archived/Old goal.md", "markdown/inbox.md",
 		"markdown/notes/Ide.md", "markdown/notes/archived/Old note.md",
 		"markdown/reviews/2026-12.md", "markdown/reviews/2026-W53.md",
@@ -167,7 +168,7 @@ Link: [https://example.com/jam?a=1\&b=2](<https://example.com/jam?a=1&amp;b=2>)
 `)
 	wantText(t, "open tasks", d.files["markdown/tasks/open.md"], `# Open tasks
 
-- [ ] Beli sepatu · milestone [[goals/Lari 500 km|First 100 km]] · due 2027-01-10
+- [ ] Beli sepatu · milestone [[goals/Lari 500 km|First 100 km]] · due 2027-01-10 · planned 2027-01-09 23:00 to 01:30
 
   Ukuran 42
 `)
@@ -176,10 +177,24 @@ Link: [https://example.com/jam?a=1\&b=2](<https://example.com/jam?a=1&amp;b=2>)
 - [ ] Peregangan · area Kesehatan · repeats FREQ=DAILY from 2026-12-01
   - Done: 2026-12-19, 2026-12-20
   - Skipped: 2026-12-21
+  - Planned: 2026-12-21 for 2026-12-22
 `)
 	wantText(t, "archived tasks", d.files["markdown/tasks/archived.md"], `# Archived tasks
 
 - [ ] Old task · archived 2026-12-20 22:04
+`)
+	wantText(t, "events", d.files["markdown/events/once.md"], "# Events\n\n"+
+		"- 2027-01-08 01:00 to 2027-01-08 02:30 · Rapat \\[penting\\] · area Kesehatan\n\n  Bawa *laptop*\n\n  <!-- lalu\n"+
+		"- 2027-01-08 to 2027-01-10 · Kemah\n")
+	wantText(t, "repeating events", d.files["markdown/events/repeating.md"], `# Repeating events
+
+- 2027-01-07 08:00 to 2027-01-07 09:40 · Kuliah · repeats FREQ=WEEKLY;BYDAY=TH
+  - 2027-01-14 moved to 2027-01-15 10:00 to 2027-01-15 11:40
+  - 2027-01-21 cancelled
+`)
+	wantText(t, "archived events", d.files["markdown/events/archived.md"], `# Archived events
+
+- 2027-01-08 · Old event · archived 2026-12-20 22:04
 `)
 	// The body is byte for byte what the user wrote.
 	wantText(t, "note", d.files["markdown/notes/Ide.md"], `---
@@ -263,6 +278,8 @@ Lancar
 		`"rating": 1.50`,
 		`"big": 12345678901234567890`,
 		`"body": "# Ide\r\n\nIsi tanpa baris akhir"`,
+		`{"id": "10000000-0000-7000-8000-000000000031", "areaId": "10000000-0000-7000-8000-0000000000a1", "title": "Rapat [penting]", "notes": "Bawa *laptop*\n\n<!-- lalu", "startsAt": "2027-01-07T18:00:00Z", "endsAt": "2027-01-07T19:30:00Z", "startDate": null, "endDate": null, "startTime": null, "endTime": null, "recurrenceRule": null, "createdAt": `,
+		`"plannedDate": "2027-01-09", "plannedStart": "23:00", "plannedEnd": "01:30"}`,
 		`"eventType": "task.reopened"`,
 		`"title": "Withdrawn"`,
 		`"withdrawnAt": "2026-12-20T15:04:05.123456Z"`,
@@ -272,7 +289,7 @@ Lancar
 		}
 	}
 	for table, want := range map[string]int{
-		"areas": 2, "achievements": 4, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 3, "dailyFocus": 1,
+		"areas": 2, "achievements": 4, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 3, "dailyFocus": 1, "calendarEvents": 4, "calendarEventOccurrences": 2,
 		"notes": 2, "inboxItems": 4, "affirmations": 2, "visionItems": 2, "wishlistItems": 2, "dailyLogs": 1, "reviews": 2, "timelineEvents": 2,
 	} {
 		if got := len(d.rows(t, table)); got != want {
@@ -394,6 +411,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 		`INSERT INTO vision_items (user_id, title, position) SELECT $1, 'Vision', n FROM generate_series(1, 401) n`,
 		`INSERT INTO wishlist_items (user_id, title) SELECT $1, 'Wish' FROM generate_series(1, 401) n`,
 		`INSERT INTO tasks (user_id, title) SELECT $1, 'Task ' || n FROM generate_series(1, 401) n`,
+		`INSERT INTO calendar_events (user_id, title, start_date, end_date) SELECT $1, 'Event', '2027-01-07', '2027-01-07' FROM generate_series(1, 401) n`,
 		`INSERT INTO notes (user_id, title) SELECT $1, 'Note' FROM generate_series(1, 401) n`,
 		`INSERT INTO inbox_items (user_id, content) SELECT $1, 'Item ' || n FROM generate_series(1, 401) n`,
 		`INSERT INTO daily_logs (user_id, log_date) SELECT $1, DATE '2026-01-01' + n FROM generate_series(1, 401) n`,
@@ -406,7 +424,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 	}
 	d := a.download(t, token)
 	for table, want := range map[string]int{
-		"goalProgressEntries": 3 * count, "achievements": count, "affirmations": count, "visionItems": count, "wishlistItems": count, "tasks": count, "notes": count, "inboxItems": count, "dailyLogs": count,
+		"goalProgressEntries": 3 * count, "achievements": count, "affirmations": count, "visionItems": count, "wishlistItems": count, "tasks": count, "calendarEvents": count, "notes": count, "inboxItems": count, "dailyLogs": count,
 		"reviews": 2 * count, "timelineEvents": count,
 	} {
 		seen := map[any]bool{}
@@ -417,7 +435,7 @@ func TestExportReadsEveryPage(t *testing.T) {
 			t.Errorf("%s has %d different rows, want %d", table, len(seen), want)
 		}
 	}
-	for path, want := range map[string]int{"tasks/open.md": count, "inbox.md": count, "affirmations.md": count, "goals/Goal 1.md": count, "goals/Goal 3.md": count} {
+	for path, want := range map[string]int{"tasks/open.md": count, "events/once.md": count, "inbox.md": count, "affirmations.md": count, "goals/Goal 1.md": count, "goals/Goal 3.md": count} {
 		if got := strings.Count(d.files["markdown/"+path], "\n- "); got != want {
 			t.Errorf("%s has %d items, want %d", path, got, want)
 		}
