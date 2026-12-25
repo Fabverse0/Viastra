@@ -55,7 +55,7 @@
 		{#snippet children({ items, hasMore }: Loaded<typeof resource>)}
 			{#each groupEvents(items) as { day, events } (day)}
 				<section class="card mb-3.5">
-					<h2 class="text-group mb-3">
+					<h2 class="mb-3 text-group">
 						<time datetime={day}>{formatDay(day)}</time>
 					</h2>
 					<ol>
@@ -63,7 +63,7 @@
 							<li>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 								<a class="event" href={href(item)} id={'entry-' + item.id}>
-									<time class="text-ink-soft text-sm tabular-nums" datetime={item.occurredAt}>
+									<time class="text-sm text-ink-soft tabular-nums" datetime={item.occurredAt}>
 										{clock(item.occurredAt, timeZone)}
 									</time>
 									<span class="marker" aria-hidden="true">
@@ -71,7 +71,7 @@
 										{:else}<span class="dot"></span>{/if}
 									</span>
 									<span class="min-w-0 wrap-anywhere">
-										<span class="text-ink-soft block text-sm">{labels[item.type]()}</span>
+										<span class="block text-sm text-ink-soft">{labels[item.type]()}</span>
 										<span class="font-semibold">
 											{item.mood ? moods[item.mood - 1].label() : item.title}
 										</span>

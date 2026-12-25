@@ -5,6 +5,8 @@
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import NoteList from '#lib/components/notes/NoteList.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+	let { data }: PageProps = $props();
 	let archived = $state(false);
 	let query = $state('');
 	const q = $derived(query.trim());
@@ -43,6 +45,12 @@
 		bind:value={query}
 	/>
 	{#key JSON.stringify([q, archived])}
-		<NoteList {archived} {q} {clear} showActive={() => (archived = false)} />
+		<NoteList
+			timeZone={data.user.timeZone}
+			{archived}
+			{q}
+			{clear}
+			showActive={() => (archived = false)}
+		/>
 	{/key}
 </div>

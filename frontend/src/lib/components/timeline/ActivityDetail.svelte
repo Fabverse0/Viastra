@@ -17,7 +17,7 @@
 		{#snippet children(item: Loaded<typeof resource>)}
 			<PageHeader title={item.title} />
 			<section class="card">
-				<h2 class="text-heading mb-3">{item.subtitle}</h2>
+				<h2 class="mb-3 text-heading">{item.subtitle}</h2>
 				{#if item.archived}<span class="chip">{m.tasks_archived()}</span>{/if}
 				<Markdown source={item.body} targets={item.links.links.items} />
 				{#if item.goalId}

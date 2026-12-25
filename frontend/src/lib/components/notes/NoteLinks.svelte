@@ -17,13 +17,13 @@
 						class="flex min-h-12 flex-wrap items-baseline gap-x-2 py-3 wrap-anywhere"
 						href={itemHref(item)}
 					>
-						<span class="text-ink-soft text-sm">{itemType(item)}</span>
+						<span class="text-sm text-ink-soft">{itemType(item)}</span>
 						<span class="font-semibold underline underline-offset-4">{itemTitle(item)}</span>
 						{#if item.archived}<span class="chip">{m.tasks_archived()}</span>{/if}
 					</a>
 				</li>
 			{:else}
-				<li class="text-ink-soft text-sm">{m.note_no_links()}</li>
+				<li class="text-sm text-ink-soft">{m.note_no_links()}</li>
 			{/each}
 		</ul>
 		{#if list.hasMore}<p>{m.note_limited()}</p>{/if}

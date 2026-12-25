@@ -38,7 +38,7 @@
 							class="flex min-h-12 w-full flex-col items-start py-2 text-left wrap-anywhere"
 							onclick={() => onpick(item)}
 						>
-							<span class="text-ink-soft text-sm">{itemType(item)}</span>
+							<span class="text-sm text-ink-soft">{itemType(item)}</span>
 							<span class="font-semibold underline underline-offset-4">{itemTitle(item)}</span>
 						</button>
 					</li>

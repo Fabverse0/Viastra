@@ -122,7 +122,7 @@
 				{archived ? m.note_restore() : m.note_archive()}
 			</button>
 			{#if draft.changed}
-				<p id="note-archive-hint" class="text-ink-soft w-full text-sm">{m.note_save_first()}</p>
+				<p id="note-archive-hint" class="w-full text-sm text-ink-soft">{m.note_save_first()}</p>
 			{/if}
 		{/if}
 	{/snippet}
@@ -197,7 +197,7 @@
 			</div>
 			{#if wide.current || preview}
 				<section class="min-w-0">
-					<h2 class="text-heading mb-3">{m.note_preview()}</h2>
+					<h2 class="mb-3 text-heading">{m.note_preview()}</h2>
 					{#if draft.form.body}<Markdown
 							source={draft.form.body}
 							targets={[...inserted, ...targets]}

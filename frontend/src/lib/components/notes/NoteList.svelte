@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import { listNotes } from '#lib/api/notes.js';
 	import Loadable from '#lib/components/Loadable.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
@@ -11,17 +10,19 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
+		timeZone,
 		q,
 		archived,
 		clear,
 		showActive
-	}: { q: string; archived: boolean; clear: () => void; showActive: () => void } = $props();
+	}: { timeZone: string; q: string; archived: boolean; clear: () => void; showActive: () => void } =
+		$props();
 	const dates = $derived(
 		new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-GB' : 'id-ID', {
 			day: 'numeric',
 			month: 'short',
 			year: 'numeric',
-			timeZone: page.data.user?.timeZone
+			timeZone
 		})
 	);
 	const { resource, more } = usePages(
@@ -49,8 +50,8 @@
 								href={resolve('/(app)/notes/[id]', { id: item.id })}
 							>
 								<h2 class="text-heading">{item.title}</h2>
-								{#if item.excerpt}<p class="text-ink-soft mb-2">{item.excerpt}</p>{/if}
-								<time class="text-ink-soft mt-auto text-sm tabular-nums" datetime={item.updatedAt}>
+								{#if item.excerpt}<p class="mb-2 text-ink-soft">{item.excerpt}</p>{/if}
+								<time class="mt-auto text-sm text-ink-soft tabular-nums" datetime={item.updatedAt}>
 									{m.note_updated({ date: dates.format(new Date(item.updatedAt)) })}
 								</time>
 							</a>
@@ -70,7 +71,9 @@
 				<div class="card" role="status">
 					<EmptyState text={q ? m.note_none() : archived ? m.archive_empty() : m.note_empty()}>
 						{#if q}<button class="button" onclick={clear}>{m.note_clear()}</button>
-						{:else if archived}<button class="button" onclick={showActive}>{m.note_active()}</button>
+						{:else if archived}<button class="button" onclick={showActive}>
+								{m.note_active()}
+							</button>
 						{:else}<a class="button" href={resolve('/(app)/notes/[id]', { id: 'new' })}>
 								{m.note_write()}
 							</a>{/if}
