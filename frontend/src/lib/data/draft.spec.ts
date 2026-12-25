@@ -41,4 +41,21 @@ describe('Draft', () => {
 		expect(await draft.save(new Action(), () => Promise.reject(new Error('down')))).toBe(false);
 		expect(draft.changes).toEqual({ title: 'typed' });
 	});
+
+	it('shows changes from elsewhere in the fields that were not touched', () => {
+		const draft = start();
+		draft.form.title = 'typed';
+		draft.follow({ title: 'a', notes: 'from my phone' });
+		expect(draft.form).toEqual({ title: 'typed', notes: 'from my phone' });
+	});
+
+	it('keeps what was typed while saving', async () => {
+		const draft = start();
+		draft.form.title = 'typed';
+		await draft.save(new Action(), () => {
+			draft.form.notes = 'typed meanwhile';
+			return Promise.resolve({ title: 'typed', notes: '' });
+		});
+		expect(draft.changes).toEqual({ notes: 'typed meanwhile' });
+	});
 });
