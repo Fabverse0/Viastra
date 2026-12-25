@@ -54,9 +54,12 @@ export function forecast(goal: Goal, today: string): string | undefined {
 /** The goal that needs a look most comes first. */
 export function byAttention<G extends Goal>(goals: G[], today: string): G[] {
 	const weight = (goal: G) => {
-		if (!isRunning(goal, today)) return -200;
+		if (!isRunning(goal, today)) return -300;
+		const late = goal.endDate < today && goal.progress !== 100;
+		// Nothing to measure yet, so nothing that needs a look.
+		if (goal.progress === null && !late) return -200;
 		const behind = timePassed(goal, today) - (goal.progress ?? 0);
-		return goal.endDate < today && goal.progress !== 100 ? behind + 200 : behind;
+		return late ? behind + 200 : behind;
 	};
 	return goals.toSorted(
 		(one, other) => weight(other) - weight(one) || daysUntil(one.endDate, other.endDate)

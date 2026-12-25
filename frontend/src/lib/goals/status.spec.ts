@@ -106,6 +106,15 @@ describe('byAttention', () => {
 		expect(order({ progress: 0 }, { progress: 90, endDate: '2027-02-01' })).toEqual(['1', '0']);
 	});
 
+	it('puts a goal without anything to measure after those that say how far they are', () => {
+		expect(order({ progress: null }, { progress: 90 }, { startDate: '2027-04-01' })).toEqual([
+			'1',
+			'0',
+			'2'
+		]);
+		expect(order({ progress: 10 }, { progress: null, endDate: '2027-02-01' })).toEqual(['1', '0']);
+	});
+
 	it('takes the nearest end when nothing else differs, and what did not start last', () => {
 		expect(
 			order({ startDate: '2027-04-01' }, { progress: 60 }, { progress: 60, endDate: '2027-04-09' })

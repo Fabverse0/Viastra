@@ -4,15 +4,14 @@
 	import { getGoal, listGoals } from '#lib/api/goals.js';
 	import { listTasks, type Task } from '#lib/api/tasks.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
+	import GoalRing from '#lib/components/GoalRing.svelte';
 	import TaskLine from '#lib/components/TaskLine.svelte';
 	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
-	import Ring from '#lib/components/ui/Ring.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { useResource } from '#lib/data/resource.svelte.js';
 	import { formatDate, formatDayOfYear } from '#lib/dates.js';
-	import { describeProgress } from '#lib/goals/describe.js';
-	import { byAttention, planStatus, ringSegments, timePassed } from '#lib/goals/status.js';
+	import { byAttention, planStatus, timePassed } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Places, settling, withHeld } from '#lib/tasks/settling.svelte.js';
 
@@ -83,26 +82,12 @@
 				{const { goal, milestones, current, tasks } = $derived(detail.data)}
 				{const area = $derived(areas.find((one) => one.id === goal.areaId))}
 				{const status = $derived(planStatus(goal, date))}
-				{const finished = $derived(milestones.filter((one) => one.completedAt !== null).length)}
 				{const after = $derived(
 					milestones.filter((one) => one.completedAt === null && one.id !== current?.id).slice(0, 2)
 				)}
 				<div class="split">
 					<div class="flex flex-col items-center gap-3 text-center">
-						<Ring
-							progress={goal.progress}
-							segments={ringSegments(milestones)}
-							label={describeProgress(goal)}
-						>
-							{#if goal.progressType === 'auto' && milestones.length > 0}
-								<b class="number">{finished}</b>
-								<span class="mt-1 text-caption text-muted-foreground">
-									{m.goal_of_milestones({ total: milestones.length })}
-								</span>
-							{:else if goal.progress !== null}
-								<b class="number">{Math.round(goal.progress)}%</b>
-							{/if}
-						</Ring>
+						<GoalRing {goal} {milestones} />
 						{#if status}
 							<p class={status === 'behind' ? 'chip-late' : 'chip'}>
 								{status === 'behind' ? m.goal_behind() : m.goal_on_track()}
@@ -200,12 +185,6 @@
 	.split {
 		display: grid;
 		gap: 1.5rem;
-	}
-	.number {
-		font-size: 3.25rem;
-		font-weight: 750;
-		line-height: 1;
-		letter-spacing: -0.045em;
 	}
 	@container (width >= 34rem) {
 		.split {
