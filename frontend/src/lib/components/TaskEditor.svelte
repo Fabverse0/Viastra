@@ -32,6 +32,11 @@
 			: null
 	);
 
+	const id = $props.id();
+	const archivedArea = $derived(archivedAreas.find((area) => area.id === draft.stored.areaId));
+	/** A task cannot come back into an archived area. Empty for no area. */
+	let restoreTo = $state('');
+
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (!draft.changed || action.pending) return;
@@ -39,20 +44,34 @@
 		saved = await draft.save(action, (changes) => patchTask(task.id, changes));
 	}
 
-	function setArchived(archived: boolean) {
-		void action.run(() => patchTask(task.id, { archived }));
+	function archive() {
+		void action.run(() => patchTask(task.id, { archived: true }));
+	}
+
+	function restore() {
+		const area = archivedArea && { areaId: restoreTo || null };
+		void action.run(() => patchTask(task.id, { archived: false, ...area }));
 	}
 </script>
 
 <div class="card max-w-184 bg-paper-strong!">
 	{#if task.archivedAt !== null}
 		<p>{m.task_archived()}</p>
-		<button
-			type="button"
-			class="button mt-4"
-			aria-disabled={action.pending}
-			onclick={() => setArchived(false)}
-		>
+		{#if archivedArea}
+			<p id="{id}-why" class="mt-3 text-muted-foreground">
+				{m.task_restore_area({ name: archivedArea.name })}
+			</p>
+			<label for="{id}-area" class="mt-3 mb-1 block text-caption font-semibold">
+				{m.task_area()}
+			</label>
+			<select id="{id}-area" class="field" aria-describedby="{id}-why" bind:value={restoreTo}>
+				<option value="">{m.task_no_area()}</option>
+				{#each areas as area (area.id)}
+					<option value={area.id}>{area.name}</option>
+				{/each}
+			</select>
+		{/if}
+		<button type="button" class="button mt-4" aria-disabled={action.pending} onclick={restore}>
 			{m.restore()}
 		</button>
 	{:else}
@@ -60,7 +79,7 @@
 			<TaskFields
 				bind:form={draft.form}
 				{areas}
-				archivedArea={archivedAreas.find(({ id }) => id === draft.stored.areaId)}
+				{archivedArea}
 				linked={draft.stored.milestoneId !== null}
 				{customRule}
 				movedStart={movedStart(draft.stored, draft.form, today)}
@@ -69,12 +88,7 @@
 				<button class="button-solid max-md:flex-1" aria-disabled={action.pending || !draft.changed}>
 					{action.pending ? m.saving() : m.save()}
 				</button>
-				<button
-					type="button"
-					class="button-quiet"
-					aria-disabled={action.pending}
-					onclick={() => setArchived(true)}
-				>
+				<button type="button" class="button-quiet" aria-disabled={action.pending} onclick={archive}>
 					{m.archive()}
 				</button>
 				<p role="status" class="text-caption text-muted-foreground">

@@ -139,6 +139,7 @@
 	"task_create": "Buat tugas",
 	"task_title": "Judul",
 	"task_area": "Area",
+	"task_restore_area": "Area {name} sudah diarsipkan. Pilih area lain, atau tanpa area, untuk memulihkan tugas ini.",
 	"task_area_archived": "{name} (diarsipkan)",
 	"task_no_area": "Tanpa area",
 	"task_milestone_linked": "Tugas ini bagian dari sebuah milestone, jadi areanya mengikuti goal.",

@@ -139,6 +139,7 @@
 	"task_create": "Create task",
 	"task_title": "Title",
 	"task_area": "Area",
+	"task_restore_area": "The area {name} is archived. Choose another one, or no area, to restore this task.",
 	"task_area_archived": "{name} (archived)",
 	"task_no_area": "No area",
 	"task_milestone_linked": "This task belongs to a milestone, so its area follows the goal.",
