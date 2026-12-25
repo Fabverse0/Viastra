@@ -9,7 +9,7 @@
 
 <div class="space-y-4">
 	<div>
-		<label for="{id}-title">{m.task_title()}</label>
+		<label for="{id}-title" class="mb-1.5 block text-sm font-semibold">{m.task_title()}</label>
 		<input
 			id="{id}-title"
 			class="field"
@@ -20,7 +20,7 @@
 		/>
 	</div>
 	<div>
-		<label for="{id}-due">{m.task_due()}</label>
+		<label for="{id}-due" class="mb-1.5 block text-sm font-semibold">{m.task_due()}</label>
 		<input
 			id="{id}-due"
 			type="date"

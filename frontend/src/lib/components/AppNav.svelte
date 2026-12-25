@@ -19,7 +19,7 @@
 	import { currentState } from './shell/current.js';
 	import MoreDialog from './shell/MoreDialog.svelte';
 	import OfflineNote from './shell/OfflineNote.svelte';
-	import { more, pill, settings, tasks, today, type Place } from './shell/places.js';
+	import { goals, more, pill, settings, tasks, today, type Place } from './shell/places.js';
 	import Dialog from './ui/Dialog.svelte';
 
 	let {
@@ -148,6 +148,12 @@
 					</a>
 				</li>
 				<li>
+					<a href={resolve(goals.route)} aria-current={marked(goals)}>
+						<goals.icon weight="bold" aria-hidden="true" />
+						{goals.label()}
+					</a>
+				</li>
+				<li>
 					<button
 						type="button"
 						class="plus"
@@ -221,10 +227,10 @@
 	}
 	.dot {
 		position: absolute;
-		top: 0.625rem;
-		right: 0.6875rem;
-		width: 0.625rem;
-		height: 0.625rem;
+		top: 20%;
+		right: 22%;
+		width: 21%;
+		height: 21%;
 		border-radius: 50%;
 		background: var(--color-signal);
 		box-shadow: 0 0 0 2px var(--color-sheet);
@@ -259,7 +265,7 @@
 	}
 	.bottom ul {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		align-items: center;
 		min-height: 4.375rem;
 	}
@@ -274,14 +280,14 @@
 		min-height: 3.75rem;
 		padding: 0.5rem 0 0.4375rem;
 		border-radius: 1.875rem;
-		/* Grows with the text size of the phone, but never past its own quarter of the bar. */
+		/* Grows with the text size of the phone, but never past its own part of the bar. */
 		font-size: min(0.8125rem, 4.1vw);
 		font-weight: 600;
 		line-height: 1.2;
 	}
 	.bottom :global(svg) {
-		width: 1.5rem;
-		height: 1.5rem;
+		width: min(1.5rem, 7vw);
+		height: min(1.5rem, 7vw);
 	}
 	.bottom [aria-current] {
 		background: #fffffff0;
@@ -294,15 +300,16 @@
 		position: absolute;
 		top: 1px;
 		left: calc(50% + 5px);
-		min-width: 1.25rem;
-		height: 1.25rem;
+		min-width: min(1.25rem, 6.3vw);
+		height: min(1.25rem, 6.3vw);
+		font-size: inherit;
 	}
 	.plus {
 		display: grid;
 		justify-self: center;
 		place-items: center;
-		width: 3.125rem;
-		height: 3.125rem;
+		width: min(3.125rem, 14vw);
+		height: min(3.125rem, 14vw);
 		border-radius: 50%;
 		background: var(--color-ink);
 		color: var(--color-on-ink);
@@ -316,7 +323,7 @@
 	.brand {
 		display: none;
 		position: absolute;
-		top: 2rem;
+		top: 1.8125rem;
 		left: 7rem;
 		font-size: 1.4375rem;
 		font-weight: 780;
@@ -328,6 +335,7 @@
 		top: 0;
 		display: grid;
 		grid-template-columns: 1fr auto 1fr;
+		column-gap: 0.75rem;
 		align-items: center;
 		padding: calc(1.125rem + env(safe-area-inset-top)) 2rem 1rem 7rem;
 		pointer-events: none;
@@ -352,7 +360,7 @@
 		align-items: center;
 		gap: 0.5rem;
 		min-height: 2.875rem;
-		padding-inline: 0.8125rem;
+		padding-inline: 0.6875rem;
 		border-radius: 1.4375rem;
 		font-weight: 600;
 		white-space: nowrap;

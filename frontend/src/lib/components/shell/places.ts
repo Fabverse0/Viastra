@@ -26,7 +26,7 @@ export type Place = {
 
 export const today: Place = { route: '/(app)', label: m.nav_today, icon: SunIcon };
 export const tasks: Place = { route: '/(app)/tasks', label: m.nav_tasks, icon: CheckSquareIcon };
-const goals: Place = { route: '/(app)/goals', label: m.nav_goals, icon: TargetIcon };
+export const goals: Place = { route: '/(app)/goals', label: m.nav_goals, icon: TargetIcon };
 const timeline: Place = {
 	route: '/(app)/timeline',
 	label: m.nav_timeline,
@@ -43,4 +43,4 @@ export const settings: Place = {
 /** The pill at the top of a laptop. */
 export const pill = [today, tasks, goals, timeline, notes];
 /** What a phone keeps behind the last button of its bar. */
-export const more = [goals, timeline, notes, inbox, settings];
+export const more = [timeline, notes, inbox, settings];
