@@ -2,12 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { LinkedItem } from '#lib/api/links.js';
-	import {
-		getReview,
-		patchReview,
-		type PatchReviewInput,
-		type ReviewDetail
-	} from '#lib/api/reviews.js';
+	import { patchReview, type PatchReviewInput, type ReviewDetail } from '#lib/api/reviews.js';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import LinkResults from '#lib/components/notes/LinkResults.svelte';
@@ -90,17 +85,17 @@
 	const reading = $derived(review.completedAt !== null && !draft.changed);
 
 	async function send(changes: PatchReviewInput) {
-		const answer = await patchReview(kind, periodStart, changes);
+		const expectedUpdatedAt = draft.stored.updatedAt;
+		const answer = await patchReview(kind, periodStart, { ...changes, expectedUpdatedAt });
 		accept(answer);
 		return answer;
 	}
-	const fresh = () => getReview(kind, periodStart);
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (blocked || !draft.changed) return;
 		saved = false;
-		await draft.save(action, send, { fresh, saved: () => (saved = true) });
+		await draft.save(action, send, { saved: () => (saved = true) });
 	}
 
 	async function finish() {
@@ -109,13 +104,9 @@
 		// The button goes away at once, and the rest of the page takes a while to load again.
 		const restoreFocus = rememberFocus();
 		const focusNext = () => void restoreFocus();
-		if (draft.changed) {
-			const done = (changes: PatchReviewInput) => send({ ...changes, completed: true });
-			const sent = await draft.save(action, done, { fresh, saved: focusNext });
-			// Nothing was sent when the other device turned out to have the same text.
-			if (!sent || draft.stored.completedAt) return;
-		}
-		await action.run(() => send({ completed: true }), focusNext);
+		const done = (changes: PatchReviewInput) => send({ ...changes, completed: true });
+		if (draft.changed) await draft.save(action, done, { saved: focusNext });
+		else await action.run(() => done({}), focusNext);
 	}
 
 	function reopen() {
