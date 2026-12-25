@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { signOut, type User } from '#lib/api/auth.js';
+	import { getCurrentUser, signOut, type User } from '#lib/api/auth.js';
 	import { request } from '#lib/api/client.js';
 	import { getNotificationSettings } from '#lib/api/notifications.js';
 	import Loadable from '#lib/components/Loadable.svelte';
@@ -27,6 +27,14 @@
 	let schedule: { dirty: () => boolean };
 	let backup: { busy: () => boolean };
 	let leaving = false;
+
+	/** Tells every page about the new time zone. */
+	async function refreshUser() {
+		// Asks first: a load that fails would replace this page, and what is typed on it.
+		const user = await getCurrentUser().catch(() => null);
+		if (user) await invalidateAll();
+	}
+
 	let signingOut = $state(false);
 	let failed = $state(false);
 	const noticeKey = 'viastra-settings-saved';
@@ -80,7 +88,7 @@
 							!(areas?.dirty() || schedule?.dirty() || backup?.busy()) ||
 							confirm(m.settings_discard())}
 						switchTo={(locale: string) => reload(locale, 'profile')}
-						onsaved={() => void invalidateAll()}
+						onsaved={() => void refreshUser()}
 					/>
 				{/snippet}
 			</Loadable>
