@@ -1,0 +1,112 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Action, Resource, refreshAll, watch } from './resource.svelte';
+
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	let reject!: (error: unknown) => void;
+	const promise = new Promise<T>((yes, no) => {
+		resolve = yes;
+		reject = no;
+	});
+	return { promise, resolve, reject };
+}
+
+describe('Resource', () => {
+	it('keeps what is on screen when loading it again fails', async () => {
+		const load = vi.fn().mockResolvedValueOnce('first').mockRejectedValueOnce(new Error('down'));
+		const resource = new Resource<string>(load);
+		await resource.reload();
+		await resource.reload();
+		expect(resource.data).toBe('first');
+		expect(resource.error).toEqual(new Error('down'));
+	});
+
+	it('forgets the error once loading works again', async () => {
+		const load = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce('data');
+		const resource = new Resource<string>(load);
+		await resource.reload();
+		await resource.reload();
+		expect(resource.data).toBe('data');
+		expect(resource.error).toBeUndefined();
+	});
+
+	it('ignores the answer to an older request', async () => {
+		const [old, current] = [deferred<string>(), deferred<string>()];
+		const load = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+		const resource = new Resource<string>(load);
+		const reloads = [resource.reload(), resource.reload()];
+		current.resolve('current');
+		old.resolve('old');
+		await Promise.all(reloads);
+		expect(resource.data).toBe('current');
+	});
+
+	it('cancels its request and changes nothing after it was stopped', async () => {
+		const answer = deferred<string>();
+		let signal: AbortSignal | undefined;
+		const resource = new Resource((given) => {
+			signal = given;
+			return answer.promise;
+		});
+		const reload = resource.reload();
+		resource.stop();
+		answer.reject(new Error('aborted'));
+		await reload;
+		expect(signal?.aborted).toBe(true);
+		expect(resource.error).toBeUndefined();
+	});
+});
+
+describe('Action', () => {
+	it('loads what is on screen again before it is done', async () => {
+		const steps: string[] = [];
+		const stop = watch(() => {
+			steps.push('refresh');
+			return Promise.resolve();
+		});
+		const action = new Action();
+		const succeeded = await action.run(() => {
+			steps.push('save');
+			return Promise.resolve();
+		});
+		stop();
+		expect({ succeeded, steps }).toEqual({ succeeded: true, steps: ['save', 'refresh'] });
+		expect(action.pending).toBe(false);
+	});
+
+	it('also loads again after a failure, which may have reached the server', async () => {
+		const refresh = vi.fn(() => Promise.resolve());
+		const stop = watch(refresh);
+		const action = new Action();
+		const succeeded = await action.run(() => Promise.reject(new Error('timeout')));
+		stop();
+		expect(succeeded).toBe(false);
+		expect(action.error).toEqual(new Error('timeout'));
+		expect(refresh).toHaveBeenCalledOnce();
+	});
+
+	it('does not start twice', async () => {
+		const answer = deferred<void>();
+		const action = new Action();
+		const first = action.run(() => answer.promise);
+		const work = vi.fn(() => Promise.resolve());
+		expect(await action.run(work)).toBe(false);
+		expect(work).not.toHaveBeenCalled();
+		answer.resolve();
+		expect(await first).toBe(true);
+	});
+
+	it('clears the error of the previous attempt', async () => {
+		const action = new Action();
+		await action.run(() => Promise.reject(new Error('down')));
+		await action.run(() => Promise.resolve());
+		expect(action.error).toBeUndefined();
+	});
+});
+
+it('stops refreshing what is no longer on screen', async () => {
+	const refresh = vi.fn(() => Promise.resolve());
+	watch(refresh)();
+	await refreshAll();
+	expect(refresh).not.toHaveBeenCalled();
+});

@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import type { Goal, GoalEntry, Milestone } from '#lib/api/goals.js';
+import {
+	emptyGoalForm,
+	entryChanges,
+	entryForm,
+	goalChanges,
+	goalForm,
+	milestoneChanges,
+	milestoneForm,
+	moved,
+	newEntry,
+	newGoal,
+	newMilestone
+} from './form';
+
+const goal: Goal = {
+	id: 'g1',
+	areaId: 'a1',
+	title: 'Lari 500 km',
+	description: 'Pelan saja',
+	startDate: '2027-01-01',
+	endDate: '2027-12-31',
+	status: 'active',
+	progressType: 'target',
+	manualProgress: 0,
+	targetValue: 500,
+	unit: 'km',
+	currentValue: 120.5,
+	progress: 24,
+	completedAt: null,
+	archivedAt: null
+};
+
+describe('newGoal', () => {
+	const form = {
+		...emptyGoalForm('2026-12-25'),
+		areaId: 'a1',
+		title: ' Lari ',
+		endDate: '2027-12-31'
+	};
+
+	it('starts today and follows the milestones', () => {
+		expect(newGoal(form)).toEqual({
+			areaId: 'a1',
+			title: 'Lari',
+			description: '',
+			startDate: '2026-12-25',
+			endDate: '2027-12-31',
+			progressType: 'auto'
+		});
+	});
+
+	it('sends the target only for a goal with one', () => {
+		const target = { ...form, targetValue: 500, unit: ' km ' };
+		expect(newGoal(target)).not.toHaveProperty('targetValue');
+		expect(newGoal({ ...target, progressType: 'target' })).toMatchObject({
+			progressType: 'target',
+			targetValue: 500,
+			unit: 'km'
+		});
+	});
+});
+
+describe('goalChanges', () => {
+	it('is empty for an untouched form', () => {
+		expect(goalChanges(goal, goalForm(goal))).toEqual({});
+		const auto: Goal = { ...goal, progressType: 'auto', targetValue: null, unit: '' };
+		expect(goalChanges(auto, goalForm(auto))).toEqual({});
+	});
+
+	it('returns only what differs', () => {
+		const form = { ...goalForm(goal), title: ' Lari 600 km ', targetValue: 600 };
+		expect(goalChanges(goal, form)).toEqual({ title: 'Lari 600 km', targetValue: 600 });
+	});
+
+	it('leaves the target alone when the goal gets another type', () => {
+		expect(goalChanges(goal, { ...goalForm(goal), progressType: 'manual' })).toEqual({
+			progressType: 'manual'
+		});
+	});
+
+	it('sends the target together with the type', () => {
+		const auto: Goal = { ...goal, progressType: 'auto', targetValue: null, unit: '' };
+		const form = {
+			...goalForm(auto),
+			progressType: 'target' as const,
+			targetValue: 10,
+			unit: 'km'
+		};
+		expect(goalChanges(auto, form)).toEqual({
+			progressType: 'target',
+			targetValue: 10,
+			unit: 'km'
+		});
+	});
+
+	it('sends an emptied unit even when an older one may still be stored', () => {
+		const auto: Goal = { ...goal, progressType: 'auto', targetValue: null, unit: '' };
+		const form = { ...goalForm(auto), progressType: 'target' as const, targetValue: 10 };
+		expect(goalChanges(auto, form)).toEqual({ progressType: 'target', targetValue: 10, unit: '' });
+	});
+});
+
+describe('milestones', () => {
+	const milestone: Milestone = {
+		id: 'm1',
+		goalId: 'g1',
+		title: '100 km pertama',
+		dueDate: '2027-03-31',
+		position: 0,
+		celebrate: false,
+		completedAt: null,
+		archivedAt: null
+	};
+
+	it('sends no date for an empty one', () => {
+		expect(newMilestone({ title: ' Satu ', dueDate: '', celebrate: true })).toEqual({
+			title: 'Satu',
+			dueDate: null,
+			celebrate: true
+		});
+	});
+
+	it('returns only what differs', () => {
+		const form = milestoneForm(milestone);
+		expect(milestoneChanges(milestone, form)).toEqual({});
+		expect(milestoneChanges(milestone, { ...form, dueDate: '', celebrate: true })).toEqual({
+			dueDate: null,
+			celebrate: true
+		});
+	});
+});
+
+describe('entries', () => {
+	const entry: GoalEntry = {
+		id: 'e1',
+		goalId: 'g1',
+		value: 5.25,
+		note: 'Pagi',
+		date: '2027-01-02',
+		createdAt: '',
+		updatedAt: '',
+		archivedAt: null
+	};
+
+	it('returns only what differs', () => {
+		const form = entryForm(entry);
+		expect(entryChanges(entry, form)).toEqual({});
+		expect(entryChanges(entry, { ...form, value: 6, note: '' })).toEqual({ value: 6, note: '' });
+	});
+
+	it('does not send a value or date that is missing', () => {
+		expect(entryChanges(entry, { value: null, note: 'Pagi', date: '' })).toEqual({});
+	});
+
+	it('builds a new entry', () => {
+		expect(newEntry({ value: 5, note: 'x', date: '2027-01-02' })).toEqual({
+			value: 5,
+			note: 'x',
+			date: '2027-01-02'
+		});
+	});
+});
+
+describe('moved', () => {
+	it('moves one ID up or down', () => {
+		expect(moved(['a', 'b', 'c'], 'b', -1)).toEqual(['b', 'a', 'c']);
+		expect(moved(['a', 'b', 'c'], 'b', 1)).toEqual(['a', 'c', 'b']);
+	});
+
+	it('stops at the ends', () => {
+		expect(moved(['a', 'b'], 'a', -1)).toEqual(['a', 'b']);
+		expect(moved(['a', 'b'], 'b', 1)).toEqual(['a', 'b']);
+		expect(moved(['a', 'b'], 'x', 1)).toEqual(['a', 'b']);
+	});
+});
