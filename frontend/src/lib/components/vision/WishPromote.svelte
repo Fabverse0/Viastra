@@ -30,7 +30,6 @@
 
 	const action = new Action();
 	let open = $state(false);
-	let element = $state<HTMLFormElement>();
 	/** What the wish said when the form was filled. */
 	let start = $state.raw<GoalForm>();
 	// Outside the dialog, so that closing it does not lose what was typed.
@@ -48,6 +47,7 @@
 
 	async function promote(event: SubmitEvent) {
 		event.preventDefault();
+		const element = event.currentTarget as HTMLFormElement;
 		const sent = form;
 		const { id } = wish;
 		if (!sent) return;
@@ -55,7 +55,7 @@
 			() => promoteWish(id, newGoal(sent)),
 			(answer) => {
 				// Someone who closed the dialog meanwhile stays where they are.
-				const waiting = element?.isConnected;
+				const waiting = element.isConnected;
 				form = undefined;
 				open = false;
 				accept(answer);
@@ -72,7 +72,7 @@
 <Dialog bind:open title={m.wish_promote()}>
 	{#if form}
 		<p class="mb-4 text-ink-soft">{m.wish_promote_hint()}</p>
-		<form bind:this={element} onsubmit={promote}>
+		<form onsubmit={promote}>
 			<fieldset disabled={action.pending} class="min-w-0">
 				<GoalFields bind:form areas={choosableAreas(areas, '')} />
 			</fieldset>

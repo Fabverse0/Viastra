@@ -102,9 +102,9 @@
 </Loadable>
 
 <Archive
-	load={async (signal) => (await listWishlist({ archived: true }, { signal })).items}
-	restore={(id) => patchWish(id, { archived: false })}
-	name={({ title }) => title}
+	load={async (signal: AbortSignal) => (await listWishlist({ archived: true }, { signal })).items}
+	restore={(id: string) => patchWish(id, { archived: false })}
+	name={({ title }: Wish) => title}
 >
 	{#snippet row(wish: Wish)}
 		<a

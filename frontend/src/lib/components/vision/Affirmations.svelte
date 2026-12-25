@@ -106,9 +106,10 @@
 </Loadable>
 
 <Archive
-	load={async (signal) => (await listAffirmations({ archived: true }, { signal })).affirmations}
-	restore={(id) => patchAffirmation(id, { archived: false })}
-	name={({ content }) => content}
+	load={async (signal: AbortSignal) =>
+		(await listAffirmations({ archived: true }, { signal })).affirmations}
+	restore={(id: string) => patchAffirmation(id, { archived: false })}
+	name={({ content }: Affirmation) => content}
 >
 	{#snippet row({ content }: Affirmation)}
 		<p class="py-2 whitespace-pre-line">{content}</p>

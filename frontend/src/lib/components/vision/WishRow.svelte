@@ -57,7 +57,7 @@
 			<Tick
 				checked={state === 'fulfilled'}
 				label={m.wish_fulfil_name({ title: wish.title })}
-				onchange={(fulfilled) => fulfil(action, wish, fulfilled, accept)}
+				onchange={(fulfilled: boolean) => fulfil(action, wish, fulfilled, accept)}
 			/>
 		{/if}
 	</div>

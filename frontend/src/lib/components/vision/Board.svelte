@@ -137,9 +137,10 @@
 </Loadable>
 
 <Archive
-	load={async (signal) => (await listVisionItems({ archived: true }, { signal })).items}
-	restore={(id) => patchVisionItem(id, { archived: false })}
-	name={({ title }) => title}
+	load={async (signal: AbortSignal) =>
+		(await listVisionItems({ archived: true }, { signal })).items}
+	restore={(id: string) => patchVisionItem(id, { archived: false })}
+	name={({ title }: VisionItem) => title}
 >
 	{#snippet row(item: VisionItem)}
 		<a

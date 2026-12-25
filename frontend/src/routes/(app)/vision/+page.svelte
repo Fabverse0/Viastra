@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import SectionTabs from '#lib/components/shell/SectionTabs.svelte';
@@ -29,7 +29,7 @@
 	});
 	/** A tab stays after a visit, because it may hold text that is not saved yet. */
 	const visited = new SvelteSet<View>();
-	$effect.pre(() => {
+	afterNavigate(() => {
 		visited.add(view);
 	});
 	const adding = $state<Record<View, boolean>>({
@@ -69,15 +69,15 @@
 	{/snippet}
 </PageHeader>
 
-{#if visited.has('wishlist')}
+{#if view === 'wishlist' || visited.has('wishlist')}
 	<div hidden={view !== 'wishlist'}>
 		<Wishlist bind:adding={adding.wishlist} timeZone={data.user.timeZone} />
 	</div>
 {/if}
-{#if visited.has('board')}
+{#if view === 'board' || visited.has('board')}
 	<div hidden={view !== 'board'}><Board bind:adding={adding.board} /></div>
 {/if}
-{#if visited.has('affirmations')}
+{#if view === 'affirmations' || visited.has('affirmations')}
 	<div hidden={view !== 'affirmations'}>
 		<Affirmations bind:adding={adding.affirmations} />
 	</div>

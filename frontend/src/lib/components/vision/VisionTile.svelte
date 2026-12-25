@@ -30,14 +30,21 @@
 		<div class="picture"><Picture src={item.imageUrl} /></div>
 	{/if}
 	<div class="words">
-		<h2 class={first ? 'text-goal' : item.imageUrl === null ? 'text-group' : 'text-task'}>
-			<a class="link" href={resolve('/(app)/vision/board/[id]', { id: item.id })}>
-				{item.title}
-			</a>
-		</h2>
-		{#if item.imageUrl === null && words}
-			<p class="mt-2 line-clamp-5 wrap-anywhere text-ink-soft">{words}</p>
-		{/if}
+		<div class={item.imageUrl === null ? 'my-auto' : ''}>
+			<h2
+				class={[
+					'line-clamp-6',
+					first ? 'text-goal' : item.imageUrl === null ? 'text-group' : 'text-task'
+				]}
+			>
+				<a class="link" href={resolve('/(app)/vision/board/[id]', { id: item.id })}>
+					{item.title}
+				</a>
+			</h2>
+			{#if item.imageUrl === null && words}
+				<p class="mt-2 line-clamp-5 wrap-anywhere text-ink-soft">{words}</p>
+			{/if}
+		</div>
 		{#if area}
 			<p class="area">
 				<AreaIcon {area} size="1rem" />
@@ -73,7 +80,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.375rem;
-		margin-top: auto;
 		padding-top: 0.5rem;
 		color: var(--color-ink-soft);
 		font-size: 0.875rem;
