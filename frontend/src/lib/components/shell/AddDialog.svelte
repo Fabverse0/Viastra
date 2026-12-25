@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { createInboxItem, patchInboxItem } from '#lib/api/inbox.js';
+	import { patchTask, type Task } from '#lib/api/tasks.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import QuickTask from '#lib/components/QuickTask.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { Action, refreshAll, type Resource } from '#lib/data/resource.svelte.js';
+	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
 	import type { AddKind } from './add.js';
@@ -19,8 +21,22 @@
 
 	const id = $props.id();
 	const action = new Action();
-	/** Stays when the dialog closes, so that a wrong tap does not lose a thought. */
+	// Both stay when the dialog closes, so that a wrong tap does not lose anything.
+	let title = $state('');
 	let thought = $state('');
+	guardUnsaved(() => title.trim() !== '' || thought.trim() !== '', { keptInApp: true });
+
+	function added(task: Task) {
+		// Something was typed meanwhile.
+		if (title === '') open = false;
+		toast.show({
+			text: m.shell_task_added({ title: task.title }),
+			undo: async () => {
+				await patchTask(task.id, { archived: true });
+				await refreshAll();
+			}
+		});
+	}
 
 	async function capture(event: SubmitEvent) {
 		event.preventDefault();
@@ -62,7 +78,13 @@
 		{#if kind === 'task'}
 			{#if attention.data}
 				<div data-autofocus>
-					<QuickTask dueDate={attention.data.date} label={m.shell_task_today()} />
+					<QuickTask
+						dueDate={attention.data.date}
+						label={m.shell_task_today()}
+						bind:title
+						keptInApp
+						onadded={added}
+					/>
 				</div>
 				<p role="status" class="mt-3 text-caption text-ink-soft">
 					{m.shell_open_today({ count: attention.data.openToday })}

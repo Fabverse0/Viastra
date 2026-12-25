@@ -8,6 +8,16 @@ export const clientId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (
 	byte.toString(16).padStart(2, '0')
 ).join('');
 
+let writesBlocked = false;
+
+/**
+ * Refuses every write before it is sent, with the same error as a session that has ended. This
+ * page may belong to somebody else than the session the browser has now.
+ */
+export function blockWrites(blocked: boolean): void {
+	writesBlocked = blocked;
+}
+
 export type ApiOptions = {
 	fetchFn?: typeof fetch;
 	signal?: AbortSignal;
@@ -80,6 +90,7 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 	}
 	const fetchFn = options.fetchFn ?? fetch;
 	const method = options.method ?? 'GET';
+	if (writesBlocked && method !== 'GET') throw new ApiError('http', 401, 'session_ended');
 	const headers: Record<string, string> = {};
 	if (body !== undefined && !raw) headers['Content-Type'] = 'application/json';
 	if (method !== 'GET') headers['X-Client-Id'] = clientId;

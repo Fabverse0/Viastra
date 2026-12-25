@@ -23,8 +23,7 @@
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
-	import { Action, refreshAll, useResource } from '#lib/data/resource.svelte.js';
-	import { watchDay } from '#lib/data/watch-day.js';
+	import { Action, useResource } from '#lib/data/resource.svelte.js';
 	import { addDays, currentDay, formatDate, formatWeekday } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { planDay, withFocus } from '#lib/tasks/day.js';
@@ -47,13 +46,6 @@
 		);
 		return day;
 	});
-	$effect(() =>
-		watchDay(
-			data.user.timeZone,
-			() => today.data?.date,
-			() => void refreshAll()
-		)
-	);
 	const extras = useResource(async (signal) => {
 		const [{ areas }, archived, { affirmation }, { week }] = await Promise.all([
 			listAreas({}, { signal }),

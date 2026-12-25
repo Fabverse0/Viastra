@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onDestroy, type Snippet } from 'svelte';
 	import BellIcon from 'phosphor-svelte/lib/BellIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
@@ -8,9 +8,11 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { User } from '#lib/api/auth.js';
-	import { useResource } from '#lib/data/resource.svelte.js';
+	import { refreshAll, useResource } from '#lib/data/resource.svelte.js';
+	import { watchDay } from '#lib/data/watch-day.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import SearchBox from '#lib/search/SearchBox.svelte';
+	import { toast } from '#lib/ui/toast.svelte.js';
 	import AccountMenu from './shell/AccountMenu.svelte';
 	import type { AddKind } from './shell/add.js';
 	import AddDialog from './shell/AddDialog.svelte';
@@ -40,6 +42,18 @@
 	let showingMore = $state(false);
 	let adding = $state(false);
 	let addKind = $state<AddKind>('task');
+
+	// Every page may show today, so all of them follow when the day changes at 03:00.
+	$effect(() =>
+		watchDay(
+			user.timeZone,
+			() => attention.data?.date,
+			() => void refreshAll()
+		)
+	);
+
+	// A message may name a task, and the login page is for everyone.
+	onDestroy(toast.hide);
 
 	const marked = (place: Place) => currentState(place.route, page.route.id);
 

@@ -1,9 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { signOut } from '#lib/api/auth.js';
+	import { leaveAccount } from '#lib/data/sign-out.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { clearPush } from '#lib/push.js';
 
 	let { everywhere = false }: { everywhere?: boolean } = $props();
 
@@ -14,9 +11,7 @@
 		pending = true;
 		failed = false;
 		try {
-			await signOut({ everywhere });
-			await clearPush();
-			await goto(resolve('/login'), { invalidateAll: true });
+			await leaveAccount({ everywhere });
 		} catch {
 			failed = true;
 		} finally {

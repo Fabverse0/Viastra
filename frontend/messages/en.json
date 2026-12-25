@@ -619,5 +619,7 @@
 	"data_inbox": "Inbox",
 	"data_logs": "Daily logs",
 	"data_reviews": "Reviews",
-	"data_timeline": "Timeline events"
+	"data_timeline": "Timeline events",
+	"shell_task_added": "{title} added for today",
+	"shell_sign_out_confirm": "Text that is not saved will be lost. Sign out anyway?"
 }
