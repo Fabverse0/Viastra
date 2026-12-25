@@ -48,7 +48,7 @@ const proposal: AiProposal = {
 };
 
 function answering(body: unknown, status = 200) {
-	return vi.fn<typeof fetch>().mockImplementation(async () => Response.json(body, { status }));
+	return vi.fn<typeof fetch>().mockResolvedValue(Response.json(body, { status }));
 }
 
 it('lists tokens and creates one', async () => {
