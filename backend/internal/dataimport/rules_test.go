@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
 )
@@ -50,7 +51,11 @@ func (f file) find(table string, n int) (int, row) {
 func TestImportChecksEveryRule(t *testing.T) {
 	t.Parallel()
 	a := newTestApp(t)
-	owner, target := a.signIn(t, "owner"), a.signIn(t, "other")
+	// Some rules are about tomorrow, so this import runs at a fixed time.
+	owner, target := a.signIn(t, "owner"), a.signIn(t, "other").importing(Targets(), func(h *Handler) {
+		h.service.now = func() time.Time { return testNow }
+	})
+	a.exec(t, "UPDATE users SET created_at = $1, updated_at = $1", testNow)
 	owner.seed(t)
 	_, data := owner.export(t)
 	const secret = "zebra-secret"
