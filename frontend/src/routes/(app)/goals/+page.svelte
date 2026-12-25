@@ -119,7 +119,7 @@
 					{describeProgress(goal)}, {m.goal_until({ date: formatShortDay(goal.endDate) })}
 				</span>
 				{#if view === 'archived' || planStatus(goal, today)}
-					<span class="mt-1.5 block"><GoalStatus {goal} {today} brief /></span>
+					<span class="mt-1 block"><GoalStatus {goal} {today} brief /></span>
 				{/if}
 			</span>
 		</a>
@@ -162,23 +162,15 @@
 					</EmptyState>
 				</div>
 			{:else}
-				<div class="grid items-start gap-3.5 md:grid-cols-12">
+				<div class="grid gap-3.5">
 					{#if front}
-						<div
-							class={[
-								'min-w-0',
-								groups.length > 0 ? 'xl:col-span-7' : 'xl:col-span-8',
-								'md:col-span-12'
-							]}
-						>
-							<GoalFront goal={front} area={areas.find(({ id }) => id === front.areaId)} {today} />
-						</div>
+						<GoalFront goal={front} area={areas.find(({ id }) => id === front.areaId)} {today} />
 					{/if}
 					{#if groups.length > 0}
 						<div
 							class={[
-								'card grid min-w-0 gap-x-10 gap-y-6 md:col-span-12',
-								front ? 'xl:col-span-5' : 'md:grid-cols-2'
+								'card grid min-w-0 gap-x-10 gap-y-6 md:grid-cols-2',
+								groups.length > 2 && 'xl:grid-cols-3'
 							]}
 						>
 							{#each groups as { area, goals } (area?.id)}

@@ -5,7 +5,7 @@
 	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatShortDay } from '#lib/dates.js';
-	import { describeProgress, isOpen } from '#lib/goals/describe.js';
+	import { isOpen } from '#lib/goals/describe.js';
 	import { percentChanges, percentForm } from '#lib/goals/form.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorNote from './ErrorNote.svelte';
@@ -67,9 +67,6 @@
 	<div class="my-5 grid justify-items-center"><GoalRing {goal} {milestones} /></div>
 	<div role="status">
 		<GoalStatus {goal} {today} />
-		{#if goal.progressType === 'target'}
-			<p class="mt-1 wrap-anywhere text-ink-soft">{describeProgress(goal)}</p>
-		{/if}
 	</div>
 
 	{#if byHand}

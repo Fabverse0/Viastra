@@ -130,7 +130,11 @@
 		</p>
 	{/if}
 	{#if pending}
-		<div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="{m.inbox_sort_as()}: {name}">
+		<div
+			class="mt-3 grid grid-cols-2 gap-2 md:flex"
+			role="group"
+			aria-label="{m.inbox_sort_as()}: {name}"
+		>
 			{#each Object.entries(types) as [type, label] (type)}
 				{const active = $derived(sorting && draft.form.type === type)}
 				<button

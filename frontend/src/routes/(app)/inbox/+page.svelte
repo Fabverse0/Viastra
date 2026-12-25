@@ -14,9 +14,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Status = NonNullable<InboxFilters['status']>;
-	const views: { status: Status; label: () => string }[] = [
+	const views: { status: Status; label: () => string; tab?: () => string }[] = [
 		{ status: 'pending', label: m.inbox_pending },
-		{ status: 'processed', label: m.inbox_processed },
+		{ status: 'processed', label: m.inbox_processed, tab: m.inbox_processed_short },
 		{ status: 'archived', label: m.tasks_archived }
 	];
 	const view = $derived(
@@ -53,8 +53,8 @@
 
 <PageHeader title={m.nav_inbox()} />
 
-<div class="grid max-w-3xl gap-3.5">
-	<form onsubmit={add} class="card">
+<div class="grid items-start gap-3.5 lg:grid-cols-12">
+	<form onsubmit={add} class="card lg:col-span-5">
 		<label for="inbox-new" class="mb-2 block text-heading">{m.inbox_new()}</label>
 		<textarea id="inbox-new" class="field" rows="2" required maxlength="10000" bind:value={content}
 		></textarea>
@@ -68,28 +68,30 @@
 		<ErrorNote error={action.error} />
 	</form>
 
-	<Tabs
-		items={views.map(({ status, label }) => ({ value: status, label: label() }))}
-		value={view.status}
-		label={m.tasks_filter_status()}
-		size="small"
-		fill
-		onchange={show}
-	/>
+	<div class="grid min-w-0 gap-3.5 lg:col-span-7">
+		<Tabs
+			items={views.map(({ status, label, tab = label }) => ({ value: status, label: tab() }))}
+			value={view.status}
+			label={m.tasks_filter_status()}
+			size="small"
+			fill
+			onchange={show}
+		/>
 
-	<section class="card" aria-labelledby="inbox-list">
-		<h2 id="inbox-list" class="sr-only">{view.label()}</h2>
-		{#each views as { status } (status)}
-			{#if visited.has(status)}
-				<!-- Hidden instead of removed, because a row may hold text that is not saved yet. -->
-				<div hidden={status !== view.status}>
-					<PagedList load={load(status)} empty={m.inbox_empty()}>
-						{#snippet row(item: InboxItem)}
-							<InboxRow {item} />
-						{/snippet}
-					</PagedList>
-				</div>
-			{/if}
-		{/each}
-	</section>
+		<section class="card" aria-labelledby="inbox-list">
+			<h2 id="inbox-list" class="sr-only">{view.label()}</h2>
+			{#each views as { status } (status)}
+				{#if visited.has(status)}
+					<!-- Hidden instead of removed, because a row may hold text that is not saved yet. -->
+					<div hidden={status !== view.status}>
+						<PagedList load={load(status)} empty={m.inbox_empty()}>
+							{#snippet row(item: InboxItem)}
+								<InboxRow {item} />
+							{/snippet}
+						</PagedList>
+					</div>
+				{/if}
+			{/each}
+		</section>
+	</div>
 </div>

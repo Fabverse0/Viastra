@@ -37,6 +37,7 @@
 	let showDone = $state(false);
 	let showAll = $state(false);
 	let archived = $state(false);
+	let ordering = $state(false);
 	let announcement = $state('');
 	let fields = $state<HTMLElement>();
 	guardUnsaved(() => form.title.trim() !== '');
@@ -163,7 +164,7 @@
 					{rememberPlace}
 				>
 					{#snippet order()}
-						{#if index >= 0 && open.length > 1}
+						{#if ordering && index >= 0 && open.length > 1}
 							{const { title } = $derived(milestone)}
 							{@render moveButton(milestone, -1, m.milestone_up({ title }), index === 0)}
 							{@render moveButton(
@@ -183,7 +184,14 @@
 					{m.milestone_show_more({ count: more })}
 				</button>
 			{/if}
-			{#if editable}{@render addButton()}{/if}
+			{#if editable}
+				{@render addButton()}
+				{#if open.length > 1}
+					<button type="button" class="button-quiet" onclick={() => (ordering = !ordering)}>
+						{ordering ? m.milestone_order_done() : m.milestone_order()}
+					</button>
+				{/if}
+			{/if}
 		</div>
 	{/if}
 	{#if old.length > 0 || archived}

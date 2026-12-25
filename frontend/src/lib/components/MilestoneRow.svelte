@@ -167,6 +167,7 @@
 			</button>
 		{/if}
 	</div>
+	<div class="flex gap-2 not-empty:pb-2">{@render order?.()}</div>
 	{#if !editing}<ErrorNote error={action.error} />{/if}
 	{#if milestone.archivedAt === null}
 		<div id="{id}-more" hidden={!expanded} class="pb-4">
@@ -174,12 +175,9 @@
 			after that, because it may hold a task that is still being typed. -->
 			{#if opened}<MilestoneTasks milestoneId={milestone.id} {editable} />{/if}
 			{#if editable}
-				<div class="mt-3 flex flex-wrap gap-2">
-					<button type="button" class="button" onclick={() => (editing = true)}>
-						{m.edit()}<span class="sr-only">: {milestone.title}</span>
-					</button>
-					{@render order?.()}
-				</div>
+				<button type="button" class="button-quiet mt-1 -ml-3" onclick={() => (editing = true)}>
+					{m.edit()}<span class="sr-only">: {milestone.title}</span>
+				</button>
 			{/if}
 		</div>
 	{/if}

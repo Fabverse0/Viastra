@@ -160,7 +160,7 @@
 				{dryRun ? m.import_step_check() : m.import_step_done()}
 			</h2>
 			<p class="mt-1.5 text-pretty text-ink-soft">
-				{m.import_summary({
+				{(summary.goalsSkipped > 0 ? m.import_summary : m.import_summary_new)({
 					goals: summary.goalsCreated,
 					milestones: summary.milestonesCreated,
 					areas: summary.areasCreated,
