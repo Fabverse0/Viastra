@@ -1,7 +1,8 @@
 <script lang="ts" generics="Item extends { id: string }">
 	import { tick, untrack, type Snippet } from 'svelte';
+	import { watchRows, withKept } from '#lib/data/kept.js';
 	import { collectPages } from '#lib/data/pages.js';
-	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
+	import { useResource, type Loaded, type Resource } from '#lib/data/resource.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import Loadable from './Loadable.svelte';
 
@@ -24,7 +25,9 @@
 	let adding = $state(false);
 	let list = $state<HTMLUListElement>();
 
-	const resource = useResource((signal) =>
+	const isKept = watchRows();
+
+	const resource: Resource<{ items: Item[]; hasMore: boolean }> = useResource((signal) =>
 		untrack(async () => {
 			const { items, hasMore } = await collectPages(
 				pages,
@@ -32,20 +35,23 @@
 				(page) => page.items
 			);
 			// An item that got another place between two requests is on both pages.
-			return { items: [...new Map(items.map((item) => [item.id, item])).values()], hasMore };
+			const loaded = [...new Map(items.map((item) => [item.id, item])).values()];
+			// A row can leave because of another device, or because new ones push it off the page.
+			return { items: withKept(resource.data?.items ?? [], loaded, isKept), hasMore };
 		})
 	);
 
 	async function addPage() {
 		if (adding) return;
-		const before = resource.data?.items.length ?? 0;
+		const before = (resource.data?.items ?? []).map(({ id }) => id);
 		adding = true;
 		pages++;
 		await resource.reload();
 		if (resource.error !== undefined) pages--;
 		adding = false;
 		await tick();
-		const first = list?.children[before];
+		const added = resource.data?.items.findIndex(({ id }) => !before.includes(id)) ?? -1;
+		const first = list?.children[added];
 		if (!(first instanceof HTMLElement)) return;
 		// The button moves down or goes away, so continue at the first item that is new.
 		first.tabIndex = -1;

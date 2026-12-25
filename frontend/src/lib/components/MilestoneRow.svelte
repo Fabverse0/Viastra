@@ -1,14 +1,14 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 	import type { AreaColor } from '#lib/api/areas.js';
 	import { patchMilestone, type Milestone, type PatchMilestoneInput } from '#lib/api/goals.js';
 	import { useDraft } from '#lib/data/draft.svelte.js';
+	import { keepWhile } from '#lib/data/kept.js';
 	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
-	import { formatShortDay } from '#lib/dates.js';
+	import { daysBetween, formatShortDay } from '#lib/dates.js';
 	import { milestoneChanges, milestoneForm } from '#lib/goals/form.js';
-	import { daysUntil } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
 	import ErrorNote from './ErrorNote.svelte';
@@ -55,13 +55,18 @@
 	// Opens by itself when it becomes the current one.
 	let expanded = $derived(now);
 	let opened = $state(false);
+	let discarded = $state(false);
 	guardUnsaved(() => draft.changed);
+	keepWhile(
+		untrack(() => milestone.id),
+		() => draft.changed && !discarded
+	);
 	$effect(() => {
 		if (expanded && !hidden) opened = true;
 	});
 
 	const done = $derived(milestone.completedAt !== null);
-	const days = $derived(milestone.dueDate === null ? 0 : daysUntil(milestone.dueDate, today));
+	const days = $derived(milestone.dueDate === null ? 0 : daysBetween(today, milestone.dueDate));
 	const due = $derived.by(() => {
 		if (milestone.dueDate === null) return undefined;
 		const date = formatShortDay(milestone.dueDate);
@@ -94,7 +99,11 @@
 		if (draft.changed && !confirm(m.goal_archive_unsaved())) return;
 		const { id: milestoneId, title } = milestone;
 		const putBack = rememberPlace?.();
-		if (!(await action.run(() => send({ archived: true })))) return;
+		discarded = true;
+		if (!(await action.run(() => send({ archived: true })))) {
+			discarded = false;
+			return;
+		}
 		editing = false;
 		toast.show({
 			text: m.goal_put_away({ title }),

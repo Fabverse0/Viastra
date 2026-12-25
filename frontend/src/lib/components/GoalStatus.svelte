@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import type { User } from '#lib/api/auth.js';
 	import type { Goal } from '#lib/api/goals.js';
 	import { formatShortDay } from '#lib/dates.js';
-	import { describeCurrent, statusLabels } from '#lib/goals/describe.js';
-	import { forecast, planStatus, timePassed } from '#lib/goals/status.js';
+	import { describeCurrent, planLabels, planReason, statusLabels } from '#lib/goals/describe.js';
+	import { forecast, planStatus } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -16,22 +18,17 @@
 		brief?: boolean;
 	} = $props();
 
-	const plan = $derived(planStatus(goal, today));
+	const { timeZone } = $derived(page.data.user as User);
+	const plan = $derived(planStatus(goal, today, timeZone));
 	const done = $derived(forecast(goal, today));
 	const amount = $derived(describeCurrent(goal));
-	const reason = $derived.by(() => {
-		if (goal.status !== 'active' || goal.archivedAt !== null) return undefined;
-		if (goal.startDate > today) return m.goal_starts({ date: formatShortDay(goal.startDate) });
-		if (goal.endDate < today) return m.goal_end_passed();
-		if (goal.progress === null) return undefined;
-		return m.goal_pace({ percent: goal.progress, time: timePassed(goal, today) });
-	});
+	const reason = $derived(planReason(goal, today, timeZone));
 </script>
 
-{#if plan === 'behind'}
-	<span class="chip-late">{m.goal_behind()}</span>
-{:else if plan === 'on_track'}
-	<span class={brief ? 'text-caption text-ink-soft' : 'chip'}>{m.goal_on_track()}</span>
+{#if plan}
+	<span class={brief && plan === 'on_track' ? 'text-caption text-ink-soft' : planLabels[plan].chip}>
+		{planLabels[plan].label()}
+	</span>
 {:else if goal.status !== 'active' || goal.archivedAt !== null || !brief}
 	<span class="chip">{statusLabels[goal.status]()}</span>
 {/if}

@@ -21,8 +21,13 @@
 	let markdown = $state('');
 	/** The text as it came from a file, which can be opened again. */
 	let opened = $state('');
-	/** Belongs to the text as it is now, because editing the text removes it. */
-	let result = $state.raw<GoalImportResult>();
+	/** The text that was checked or imported last. Its answer says nothing about another text. */
+	let sent = $state('');
+	let answer = $state.raw<GoalImportResult>();
+	const result = $derived(sent === markdown ? answer : undefined);
+	const error = $derived(sent === markdown ? action.error : undefined);
+	let reading = $state(false);
+	const busy = $derived(action.pending || reading);
 	let fileError = $state<() => string>();
 	let heading = $state<HTMLElement>();
 
@@ -32,13 +37,11 @@
 	);
 	guardUnsaved(() => unsaved);
 
-	const problems = $derived(
-		hasGoalImportProblems(action.error) ? action.error.details.problems : undefined
-	);
+	const problems = $derived(hasGoalImportProblems(error) ? error.details.problems : undefined);
 
 	function edit(text: string) {
 		markdown = text;
-		result = undefined;
+		answer = undefined;
 		action.error = undefined;
 	}
 
@@ -50,6 +53,7 @@
 		if (file.size > maxBytes) {
 			fileError = m.error_document_size;
 		} else {
+			reading = true;
 			try {
 				const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
 				if (!unsaved || markdown === opened || confirm(m.import_replace())) {
@@ -58,6 +62,8 @@
 				}
 			} catch {
 				fileError = m.import_file_unreadable;
+			} finally {
+				reading = false;
 			}
 		}
 		// So that the same file can be chosen again after it was corrected.
@@ -66,11 +72,13 @@
 
 	/** A failed import keeps its preview, so that it can be sent again. */
 	async function send(dryRun: boolean) {
+		if (busy) return;
+		const text = (sent = markdown);
 		const succeeded = await action.run(async () => {
-			result = await importGoals({ markdown, dryRun });
+			answer = await importGoals({ markdown: text, dryRun });
 		});
 		if (!succeeded) {
-			if (dryRun) result = undefined;
+			if (dryRun) answer = undefined;
 			return;
 		}
 		await tick();
@@ -105,7 +113,7 @@
 		<h2 id="import-document" class="text-heading">{m.import_step_document()}</h2>
 		<p class="mt-1.5 text-pretty text-ink-soft">{m.import_intro()}</p>
 		<form onsubmit={check} class="mt-5">
-			<fieldset disabled={action.pending} class="min-w-0 space-y-4">
+			<fieldset disabled={busy} class="min-w-0 space-y-4">
 				<div>
 					<label for="import-file" class="mb-1.5 block text-sm font-semibold">
 						{m.import_file()}
@@ -139,9 +147,9 @@
 					result?.dryRun && result.summary.goalsCreated > 0 ? 'button' : 'button-solid',
 					'mt-4 w-full'
 				]}
-				aria-disabled={action.pending}
+				aria-disabled={busy}
 			>
-				{action.pending ? m.loading() : m.import_check()}
+				{busy ? m.loading() : m.import_check()}
 			</button>
 		</form>
 		<div role="alert">
@@ -150,7 +158,7 @@
 				{@render issues(problems)}
 			{/if}
 		</div>
-		{#if !problems}<ErrorNote error={action.error} />{/if}
+		{#if !problems}<ErrorNote {error} />{/if}
 	</section>
 
 	{#if result}
@@ -172,7 +180,7 @@
 					<button
 						type="button"
 						class="button-solid mt-4 w-full"
-						aria-disabled={action.pending}
+						aria-disabled={busy}
 						onclick={() => void send(false)}
 					>
 						{m.import_save()}

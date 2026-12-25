@@ -12,6 +12,7 @@
 		type Milestone,
 		type PatchMilestoneInput
 	} from '#lib/api/goals.js';
+	import { watchRows } from '#lib/data/kept.js';
 	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { movedWithin, newMilestone, type MilestoneForm } from '#lib/goals/form.js';
@@ -45,8 +46,13 @@
 	// Holds the answer to a change until the goal is loaded again, which may fail.
 	let milestones = $derived(goal.milestones);
 	const editable = $derived(goal.archivedAt === null);
-	const current = $derived(milestones.filter(({ archivedAt }) => archivedAt === null));
-	const old = $derived(milestones.filter(({ archivedAt }) => archivedAt !== null));
+	const isKept = watchRows();
+	const active = $derived(milestones.filter(({ archivedAt }) => archivedAt === null));
+	// One that another device archived stays here for as long as its row holds changes.
+	const current = $derived(
+		milestones.filter(({ id, archivedAt }) => archivedAt === null || isKept(id))
+	);
+	const old = $derived(milestones.filter((one) => !current.includes(one)));
 	const done = $derived(current.filter(({ completedAt }) => completedAt !== null));
 	const open = $derived(current.filter(({ completedAt }) => completedAt === null));
 	const more = $derived(open.length - SHOWN);
@@ -62,7 +68,7 @@
 	/** A restored milestone comes last, so undoing also needs the order as it is now. */
 	function rememberPlace() {
 		const goalId = goal.id;
-		const order = current.map((one) => one.id);
+		const order = active.map((one) => one.id);
 		// The list may have changed meanwhile. The milestone is back then, only at the end.
 		return () => reorderMilestones(goalId, order).catch(() => undefined);
 	}
@@ -81,16 +87,16 @@
 	}
 
 	async function move({ id: milestoneId, title }: Milestone, places: number) {
-		const ids = current.map((milestone) => milestone.id);
-		const among = open.map((milestone) => milestone.id);
+		const ids = active.map((milestone) => milestone.id);
+		const among = active.filter((one) => one.completedAt === null).map((one) => one.id);
 		const order = movedWithin(ids, among, milestoneId, places);
 		if (order.join() === ids.join()) return;
 		announcement = '';
 		const succeeded = await orderAction.run(async () => {
 			await reorderMilestones(goal.id, order);
 			milestones = [
-				...current.toSorted((one, other) => order.indexOf(one.id) - order.indexOf(other.id)),
-				...old
+				...active.toSorted((one, other) => order.indexOf(one.id) - order.indexOf(other.id)),
+				...milestones.filter((one) => !active.includes(one))
 			];
 		});
 		if (succeeded) {

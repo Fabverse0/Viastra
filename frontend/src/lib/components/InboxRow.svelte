@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon';
 	import { resolve } from '$app/paths';
 	import {
@@ -8,6 +9,7 @@
 		type InboxResultType
 	} from '#lib/api/inbox.js';
 	import { useDraft } from '#lib/data/draft.svelte.js';
+	import { keepWhile } from '#lib/data/kept.js';
 	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatMoment } from '#lib/dates.js';
@@ -46,6 +48,10 @@
 		)
 	);
 	guardUnsaved(() => typed);
+	keepWhile(
+		untrack(() => item.id),
+		() => typed
+	);
 
 	function choose(type: InboxResultType) {
 		sorting = !sorting || draft.form.type !== type;

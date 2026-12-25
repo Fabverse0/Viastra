@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import type { User } from '#lib/api/auth.js';
 	import type { Area } from '#lib/api/areas.js';
 	import { getGoal, listGoals } from '#lib/api/goals.js';
 	import { listTasks, type Task } from '#lib/api/tasks.js';
@@ -11,17 +13,19 @@
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { useResource } from '#lib/data/resource.svelte.js';
 	import { formatDate, formatDayOfYear } from '#lib/dates.js';
-	import { byAttention, planStatus, timePassed } from '#lib/goals/status.js';
+	import { planLabels, planReason } from '#lib/goals/describe.js';
+	import { byAttention, planStatus } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Places, settling, withHeld } from '#lib/tasks/settling.svelte.js';
 
 	let { date, areas }: { date: string; areas: Area[] } = $props();
 
+	const { timeZone } = $derived(page.data.user as User);
 	let chosen = $state<string>();
 	const goals = useResource(
 		async (signal) => (await listGoals({ status: 'active' }, { signal })).goals
 	);
-	const ordered = $derived(byAttention(goals.data ?? [], date));
+	const ordered = $derived(byAttention(goals.data ?? [], date, timeZone));
 	const id = $derived((ordered.find((goal) => goal.id === chosen) ?? ordered[0])?.id);
 
 	const detail = useResource(
@@ -81,7 +85,7 @@
 			{#if detail.data}
 				{const { goal, milestones, current, tasks } = $derived(detail.data)}
 				{const area = $derived(areas.find((one) => one.id === goal.areaId))}
-				{const status = $derived(planStatus(goal, date))}
+				{const status = $derived(planStatus(goal, date, timeZone))}
 				{const after = $derived(
 					milestones.filter((one) => one.completedAt === null && one.id !== current?.id).slice(0, 2)
 				)}
@@ -89,13 +93,9 @@
 					<div class="flex flex-col items-center gap-3 text-center">
 						<GoalRing {goal} {milestones} />
 						{#if status}
-							<p class={status === 'behind' ? 'chip-late' : 'chip'}>
-								{status === 'behind' ? m.goal_behind() : m.goal_on_track()}
-							</p>
+							<p class={planLabels[status].chip}>{planLabels[status].label()}</p>
 							<p class="max-w-60 text-caption text-balance text-muted-foreground">
-								{goal.endDate < date
-									? m.goal_end_passed()
-									: m.goal_pace({ percent: goal.progress ?? 0, time: timePassed(goal, date) })}
+								{planReason(goal, date, timeZone)}
 							</p>
 						{/if}
 					</div>

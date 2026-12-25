@@ -31,6 +31,7 @@ const goal: Goal = {
 	unit: 'km',
 	currentValue: 120.5,
 	progress: 24,
+	lastProgressAt: null,
 	completedAt: null,
 	archivedAt: null
 };
@@ -132,6 +133,7 @@ describe('milestones', () => {
 		title: '100 km pertama',
 		dueDate: '2027-03-31',
 		position: 0,
+		progress: 0,
 		celebrate: false,
 		completedAt: null,
 		archivedAt: null
