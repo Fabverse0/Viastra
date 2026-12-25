@@ -1,5 +1,6 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import Toaster from '#lib/components/ui/Toaster.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 	import './layout.css';
@@ -16,3 +17,4 @@
 </header>
 
 {@render children()}
+<Toaster />
