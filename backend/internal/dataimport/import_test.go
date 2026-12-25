@@ -297,7 +297,7 @@ func TestFailureLeavesNothing(t *testing.T) {
 
 	broken := errors.New("disk full")
 	for i := range len(Targets()) + 1 {
-		service := NewService(a.areas, writing(i, func(context.Context, pgx.Tx) error { return broken }), func() time.Time { return testNow })
+		service := NewService(a.areas, writing(i, func(context.Context, pgx.Tx) error { return broken }), time.Now)
 		if _, err := service.run(t.Context(), target.user, zipped, false); !errors.Is(err, broken) {
 			t.Errorf("after %d modules: %v", i, err)
 		}
@@ -307,14 +307,14 @@ func TestFailureLeavesNothing(t *testing.T) {
 		_, err := tx.Exec(ctx, "INSERT INTO areas SELECT * FROM areas WHERE user_id = $1", target.user)
 		return err
 	})
-	_, err := NewService(a.areas, twice, func() time.Time { return testNow }).run(t.Context(), target.user, zipped, false)
+	_, err := NewService(a.areas, twice, time.Now).run(t.Context(), target.user, zipped, false)
 	if invalid, ok := errors.AsType[invalidFile](err); !ok || invalid.problems[0].Code != "refused_by_database" {
 		t.Errorf("error = %v", err)
 	}
 	// A module that nobody calls makes its tables unknown.
 	for i := range Targets() {
 		targets := append(Targets()[:i:i], Targets()[i+1:]...)
-		_, err := NewService(a.areas, targets, func() time.Time { return testNow }).run(t.Context(), target.user, zipped, false)
+		_, err := NewService(a.areas, targets, time.Now).run(t.Context(), target.user, zipped, false)
 		invalid, ok := errors.AsType[invalidFile](err)
 		if !ok || invalid.problems[len(invalid.problems)-1].Code != "unknown_table" {
 			t.Errorf("without module %d: %v", i, err)
