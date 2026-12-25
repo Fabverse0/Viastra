@@ -28,7 +28,7 @@
 		<h3 class="text-task">
 			<a
 				id={'entry-' + achievement.id}
-				class="flex min-h-11 items-center wrap-anywhere underline-offset-4 pointer-fine:hover:underline"
+				class="flex min-h-11 items-center py-1.5 wrap-anywhere underline-offset-4 pointer-fine:hover:underline"
 				href={resolve('/(app)/achievements/[id]', { id: achievement.id })}
 			>
 				<span class="min-w-0">{achievement.title}</span>

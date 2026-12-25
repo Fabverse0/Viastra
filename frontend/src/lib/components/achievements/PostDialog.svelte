@@ -36,6 +36,12 @@
 	const changed = $derived(text !== built);
 	guardUnsaved(() => changed && text !== copied);
 
+	function show() {
+		// Left over from the buttons on the page, which share the action.
+		action.error = undefined;
+		open = true;
+	}
+
 	function write(value: string) {
 		typed = value;
 		replaced = undefined;
@@ -53,7 +59,7 @@
 	}
 </script>
 
-<button type="button" class="button-solid" onclick={() => (open = true)}>
+<button type="button" class="button-solid" onclick={show}>
 	{m.achievement_draft()}
 </button>
 <Dialog

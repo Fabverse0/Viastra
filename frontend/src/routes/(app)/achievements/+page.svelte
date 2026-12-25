@@ -39,6 +39,10 @@
 		void goto(`${resolve('/(app)/achievements')}${next}`, { replace: true, reset: false });
 	}
 
+	function remember(seen: string[]) {
+		for (const year of seen) years.add(year);
+	}
+
 	function clear() {
 		show(noFilters);
 		document.getElementById('achievement-view')?.focus();
@@ -78,7 +82,7 @@
 			value={filters.year}
 			onchange={(event) => show({ year: event.currentTarget.value })}
 		>
-			<option value="">{m.achievement_year_all()}</option>
+			<option value="">{m.achievement_filter_all()}</option>
 			{#each yearOptions(today.date.slice(0, 4), [...years, filters.year]) as year (year)}
 				<option value={year}>{year}</option>
 			{/each}
@@ -91,7 +95,7 @@
 			value={filters.area}
 			onchange={(event) => show({ area: event.currentTarget.value })}
 		>
-			<option value="">{m.achievement_area_all()}</option>
+			<option value="">{m.achievement_filter_all()}</option>
 			{#each areas.data ?? [] as area (area.id)}
 				<option value={area.id}>{areaLabel(area)}</option>
 			{/each}
@@ -105,6 +109,6 @@
 		areas={areas.data ?? []}
 		add={() => (adding = true)}
 		{clear}
-		onyears={(seen) => seen.forEach((year) => years.add(year))}
+		onyears={remember}
 	/>
 {/key}
