@@ -356,6 +356,7 @@ func docsPlanning(t *testing.T, p docsPerson, days docsDays) {
 
 	docsMilestonesAndEntries(t, p, days, auto, target)
 	docsTasks(t, p, days, area, oldArea, auto)
+	docsCalendar(t, p, days, area, oldArea, auto)
 
 	// The wishlist, with rewards in every state.
 	achieved := p.add(t, "/api/goals", `{"areaId":%q,"title":"Sleep early",%s,"progressType":"manual","manualProgress":100}`, area, period)
@@ -498,6 +499,8 @@ func docsTasks(t *testing.T, p docsPerson, days docsDays, area, oldArea, goal st
 	p.refused(t, 422, "invalid_range", "GET", "/api/focus", "")
 	p.ok(t, "GET", "/api/tasks/day/"+days.at(0), "")
 
+	docsPlans(t, p, days, task, milestone)
+
 	p.ok(t, "GET", tasks+"/"+task, "")
 	p.pages(t, tasks+"?")
 	p.ok(t, "GET", tasks+"?archived=true", "")
@@ -506,7 +509,7 @@ func docsTasks(t *testing.T, p docsPerson, days docsDays, area, oldArea, goal st
 	p.ok(t, "GET", tasks+"?milestoneId="+milestone, "")
 	for _, c := range [][2]string{
 		{"invalid_area_id", "areaId=x"}, {"invalid_milestone_id", "milestoneId=x"}, {"invalid_archived", "archived=x"},
-		{"invalid_status", "status=x"}, {"invalid_limit", "limit=101"}, {"invalid_cursor", "cursor=x"},
+		{"invalid_status", "status=x"}, {"invalid_limit", "limit=101"}, {"invalid_cursor", "cursor=x"}, {"invalid_unscheduled", "unscheduled=x"},
 	} {
 		p.refused(t, 422, c[0], "GET", tasks+"?"+c[1], "")
 	}
@@ -523,12 +526,109 @@ func docsTasks(t *testing.T, p docsPerson, days docsDays, area, oldArea, goal st
 			{"invalid_date", `"title":"A","dueDate":"1999-01-01"`},
 			{"invalid_recurrence_rule", `"title":"A","recurrenceRule":"x"`},
 			{"invalid_recurrence", `"title":"A","recurrenceRule":"FREQ=DAILY"`},
+			{"invalid_plan", `"title":"A","plan":{"date":"2027-01-07","startTime":"08:00","endTime":"08:00"}`},
 		} {
 			p.refused(t, 422, c[0], target[0], target[1], "{"+c[1]+"}")
 		}
 		p.refused(t, 404, "not_found", target[0], target[1], `{"title":"A","areaId":"`+docsNoSuchID+`"}`)
 		p.refused(t, 409, "area_archived", target[0], target[1], `{"title":"A","areaId":"`+oldArea+`"}`)
 		p.refused(t, 409, "milestone_archived", target[0], target[1], `{"title":"A","areaId":null,"milestoneId":"`+oldMilestone+`"}`)
+	}
+}
+
+// docsPlans covers when the user means to do a task, and occurrences on another day.
+func docsPlans(t *testing.T, p docsPerson, days docsDays, task, milestone string) {
+	const tasks = "/api/tasks"
+	p.ok(t, "PATCH", tasks+"/"+task, fmt.Sprintf(`{"plan":{"date":%q,"startTime":"19:00","endTime":"20:30"}}`, days.at(0)))
+	p.add(t, tasks, `{"title":"Read","milestoneId":%q,"plan":{"date":%q,"startTime":"23:00","endTime":"01:00"}}`, milestone, days.at(0))
+	p.ok(t, "GET", tasks+"?unscheduled=true", "")
+	p.ok(t, "PATCH", tasks+"/"+p.add(t, tasks, `{"title":"Someday","plan":null}`), `{"plan":null}`)
+
+	weekday := strings.ToUpper(days.today.Weekday().String()[:2])
+	weekly := p.add(t, tasks, `{"title":"Call home","recurrenceRule":"FREQ=WEEKLY;BYDAY=%s","recurrenceStart":%q}`, weekday, days.at(-14))
+	occurrence := func(days string) string { return tasks + "/" + weekly + "/occurrences/" + days }
+	plan := func(date string) string { return fmt.Sprintf(`{"plan":{"date":%q}}`, date) }
+	p.ok(t, "PATCH", occurrence(days.at(0)), fmt.Sprintf(`{"plan":{"date":%q,"startTime":"18:00","endTime":"18:30"}}`, days.at(1)))
+	p.refused(t, 409, "occurrence_exists", "PATCH", occurrence(days.at(7)), plan(days.at(1)))
+	p.ok(t, "PATCH", occurrence(days.at(0)), `{"plan":null}`)
+	p.ok(t, "PATCH", occurrence(days.at(0)), `{}`)
+	p.ok(t, "PATCH", occurrence(days.at(7)), plan(days.at(8)))
+	p.ok(t, "PATCH", occurrence(days.at(-7)), fmt.Sprintf(`{"plan":{"date":%q,"startTime":null,"endTime":null}}`, days.at(-1)))
+	p.ok(t, "PUT", occurrence(days.at(-7)), `{"status":"done"}`)
+	p.refused(t, 422, "date_in_future", "PATCH", occurrence(days.at(-7)), plan(days.at(1)))
+	p.refused(t, 422, "invalid_plan", "PATCH", occurrence(days.at(0)), plan("1999-01-01"))
+	p.refused(t, 422, "invalid_occurrence", "PATCH", occurrence(days.at(1)), plan(days.at(2)))
+	hidden := p.add(t, tasks, `{"title":"Hidden","recurrenceRule":"FREQ=DAILY","recurrenceStart":%q}`, days.at(0))
+	p.ok(t, "PATCH", tasks+"/"+hidden, `{"archived":true}`)
+	p.refused(t, 409, "task_archived", "PATCH", tasks+"/"+hidden+"/occurrences/"+days.at(0), `{"plan":null}`)
+	p.ok(t, "GET", "/api/tasks/day/"+days.at(0), "")
+}
+
+// docsCalendar covers events, and the calendar with everything that docsTasks added.
+func docsCalendar(t *testing.T, p docsPerson, days docsDays, area, oldArea, goal string) {
+	const events = "/api/calendar/events"
+	p.add(t, "/api/goals/"+goal+"/milestones", `{"title":"Soon","dueDate":%q}`, days.at(4))
+	meeting := p.add(t, events, `{"title":"Meeting","notes":"Bring *laptop*","areaId":%q,"allDay":false,"startDate":%q,"startTime":"15:00","endDate":%q,"endTime":"16:00","recurrenceRule":null}`, area, days.at(0), days.at(0))
+	camp := p.add(t, events, `{"title":"Camp","allDay":true,"startDate":%q}`, days.at(1))
+	lecture := p.add(t, events, `{"title":"Lecture","startDate":%q,"startTime":"08:00","endTime":"09:40","recurrenceRule":"FREQ=WEEKLY"}`, days.at(0))
+	duty := p.add(t, events, `{"title":"Duty","allDay":true,"startDate":%q,"recurrenceRule":"FREQ=WEEKLY"}`, days.at(0))
+
+	occurrence := func(event string, day int) string { return events + "/" + event + "/occurrences/" + days.at(day) }
+	p.ok(t, "PATCH", occurrence(lecture, 7), fmt.Sprintf(`{"move":{"startDate":%q,"startTime":"10:00","endDate":%q,"endTime":"11:40"}}`, days.at(8), days.at(8)))
+	p.ok(t, "PATCH", occurrence(lecture, 7), `{"move":{"startTime":"10:15"}}`)
+	p.ok(t, "PATCH", occurrence(lecture, 7), fmt.Sprintf(`{"move":{"endDate":%q}}`, days.at(8)))
+	p.ok(t, "PATCH", occurrence(lecture, 14), `{"cancelled":true}`)
+	p.ok(t, "PATCH", occurrence(duty, 7), fmt.Sprintf(`{"move":{"startDate":%q,"startTime":null,"endDate":%q,"endTime":null}}`, days.at(8), days.at(9)))
+	p.refused(t, 422, "invalid_occurrence", "PATCH", occurrence(lecture, 1), `{"cancelled":true}`)
+	p.refused(t, 422, "invalid_date", "PATCH", occurrence(lecture, 7), `{"move":{"startDate":"x"}}`)
+	p.refused(t, 422, "invalid_time", "PATCH", occurrence(lecture, 7), `{"move":{"startTime":"x"}}`)
+	p.refused(t, 422, "invalid_schedule", "PATCH", occurrence(lecture, 7), `{"move":{"endTime":"09:00"}}`)
+	p.ok(t, "GET", "/api/calendar?from="+days.at(-3)+"&to="+days.at(20), "")
+	p.refused(t, 422, "invalid_range", "GET", "/api/calendar", "")
+
+	p.ok(t, "GET", events+"/"+lecture, "")
+	p.ok(t, "GET", events+"/"+camp, "")
+	p.ok(t, "GET", events+"/"+duty, "")
+	p.ok(t, "PATCH", occurrence(lecture, 7), `{"move":null}`)
+	p.ok(t, "PATCH", events+"/"+meeting, fmt.Sprintf(`{"title":"Big meeting","notes":"","areaId":null,"allDay":true,"startDate":%q,"startTime":null,"endDate":%q,"endTime":null,"recurrenceRule":null}`, days.at(1), days.at(2)))
+	p.ok(t, "PATCH", events+"/"+meeting, `{"allDay":false,"startTime":"15:00","endTime":"16:00","recurrenceRule":"FREQ=DAILY"}`)
+	p.pages(t, events+"?")
+	p.ok(t, "PATCH", events+"/"+lecture, `{"archived":true}`)
+	p.refused(t, 409, "event_archived", "PATCH", occurrence(lecture, 7), `{"cancelled":true}`)
+	p.ok(t, "GET", events+"?archived=true", "")
+	for _, c := range [][2]string{{"invalid_archived", "archived=x"}, {"invalid_limit", "limit=x"}, {"invalid_cursor", "cursor=x"}} {
+		p.refused(t, 422, c[0], "GET", events+"?"+c[1], "")
+	}
+	p.ok(t, "GET", "/api/links/event/"+camp, "")
+	p.ok(t, "GET", "/api/search?q=camp&types=event", "")
+
+	for _, target := range [][2]string{{"POST", events}, {"PATCH", events + "/" + camp}} {
+		for _, c := range [][2]string{
+			{"invalid_title", `"title":""`},
+			{"invalid_notes", `"title":"A","notes":"\u0000"`},
+			{"invalid_area_id", `"title":"A","areaId":"x"`},
+			{"invalid_date", `"title":"A","startDate":"x"`},
+			{"invalid_time", `"title":"A","startTime":"x"`},
+			{"invalid_schedule", `"title":"A","endTime":"07:00"`},
+			{"invalid_recurrence_rule", `"title":"A","recurrenceRule":"x"`},
+			{"invalid_recurrence", `"title":"A","recurrenceRule":"FREQ=DAILY;UNTIL=20000101"`},
+		} {
+			fields := map[string]any{}
+			body := fmt.Sprintf(`{"allDay":false,"startDate":%q,"startTime":"08:00","endDate":%q,"endTime":"09:00"}`, days.at(1), days.at(1))
+			for _, text := range []string{body, "{" + c[1] + "}"} {
+				if err := json.Unmarshal([]byte(text), &fields); err != nil {
+					t.Fatal(err)
+				}
+			}
+			merged, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.refused(t, 422, c[0], target[0], target[1], string(merged))
+		}
+		whole := fmt.Sprintf(`{"title":"A","allDay":true,"startDate":%q,"endDate":%q,"areaId":"`, days.at(1), days.at(1))
+		p.refused(t, 404, "not_found", target[0], target[1], whole+docsNoSuchID+`"}`)
+		p.refused(t, 409, "area_archived", target[0], target[1], whole+oldArea+`"}`)
 	}
 }
 

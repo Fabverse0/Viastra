@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
 )
 
@@ -28,6 +29,9 @@ type exportedTask struct {
 	CreatedAt       pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt       pgtype.Timestamptz `json:"updatedAt"`
 	ArchivedAt      pgtype.Timestamptz `json:"archivedAt"`
+	PlannedDate     pgtype.Date        `json:"plannedDate"`
+	PlannedStart    pgtype.Time        `json:"plannedStart"`
+	PlannedEnd      pgtype.Time        `json:"plannedEnd"`
 }
 
 type exportedOccurrence struct {
@@ -38,6 +42,9 @@ type exportedOccurrence struct {
 	CompletedAt    pgtype.Timestamptz `json:"completedAt"`
 	CreatedAt      pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt      pgtype.Timestamptz `json:"updatedAt"`
+	PlannedDate    pgtype.Date        `json:"plannedDate"`
+	PlannedStart   pgtype.Time        `json:"plannedStart"`
+	PlannedEnd     pgtype.Time        `json:"plannedEnd"`
 }
 
 type exportedFocus struct {
@@ -46,6 +53,17 @@ type exportedFocus struct {
 	Position  int16              `json:"position"`
 	TaskID    pgtype.UUID        `json:"taskId"`
 	CreatedAt pgtype.Timestamptz `json:"createdAt"`
+}
+
+// plannedDates is not a status, but is listed below them.
+const plannedDates = "planned"
+
+func (p plan) text() string {
+	text := p.date.Time.Format(time.DateOnly)
+	if p.start.Valid {
+		text += " " + day.FormatClock(clockOf(p.start)) + " to " + day.FormatClock(clockOf(p.end))
+	}
+	return text
 }
 
 // Export writes the user's tasks, stored occurrences and focus lists, with one
@@ -74,7 +92,11 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 		if dates[row.TaskID] == nil {
 			dates[row.TaskID] = map[string][]string{}
 		}
-		dates[row.TaskID][row.Status] = append(dates[row.TaskID][row.Status], row.OccurrenceDate.Time.Format(time.DateOnly))
+		date := row.OccurrenceDate.Time.Format(time.DateOnly)
+		dates[row.TaskID][row.Status] = append(dates[row.TaskID][row.Status], date)
+		if planned := occurrencePlan(row); planned.date.Valid {
+			dates[row.TaskID][plannedDates] = append(dates[row.TaskID][plannedDates], date+" for "+planned.text())
+		}
 	}
 
 	if err := out.Table("tasks"); err != nil {
@@ -128,6 +150,9 @@ func taskItem(out *archive.Archive, row tasksdb.ExportTasksRow, dates map[string
 	if due := archive.Date(row.DueDate); due != nil {
 		b.WriteString(" · due " + *due)
 	}
+	if planned := (plan{row.PlannedDate, row.PlannedStart, row.PlannedEnd}); planned.date.Valid {
+		b.WriteString(" · planned " + planned.text())
+	}
 	if row.RecurrenceRule.Valid {
 		fmt.Fprintf(&b, " · repeats %s from %s", row.RecurrenceRule.String, *archive.Date(row.RecurrenceStart))
 	}
@@ -138,7 +163,7 @@ func taskItem(out *archive.Archive, row tasksdb.ExportTasksRow, dates map[string
 		b.WriteString(" · archived " + out.ShortTime(row.ArchivedAt))
 	}
 	b.WriteString("\n")
-	for _, status := range []struct{ name, label string }{{"done", "Done"}, {"skipped", "Skipped"}, {"open", "Reopened"}} {
+	for _, status := range []struct{ name, label string }{{"done", "Done"}, {"skipped", "Skipped"}, {"open", "Reopened"}, {plannedDates, "Planned"}} {
 		if len(dates[status.name]) > 0 {
 			fmt.Fprintf(&b, "  - %s: %s\n", status.label, strings.Join(dates[status.name], ", "))
 		}

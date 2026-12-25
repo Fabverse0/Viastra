@@ -34,7 +34,9 @@ export type SearchResult =
 	| Result<'affirmation', { title: null }>
 	| Result<'vision_item', { title: string }>
 	/** Completed means fulfilled. */
-	| Result<'wishlist_item', { title: string }>;
+	| Result<'wishlist_item', { title: string }>
+	/** The date is its first day. */
+	| Result<'event', { title: string; date: string }>;
 
 export type SearchType = SearchResult['type'];
 export type SearchFilters = { q: string; types?: SearchType[]; limit?: number };

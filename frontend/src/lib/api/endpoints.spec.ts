@@ -35,6 +35,7 @@ import {
 	getTaskDay,
 	listTasks,
 	patchTask,
+	planOccurrence,
 	setFocus,
 	setOccurrenceStatus,
 	type Consistency,
@@ -100,6 +101,7 @@ const task: Task = {
 	dueDate: null,
 	recurrenceRule: null,
 	recurrenceStart: null,
+	plan: { date, startTime: '19:00', endTime: '20:00' },
 	completedAt: null,
 	archivedAt: null,
 	createdAt: timestamp,
@@ -168,7 +170,7 @@ const consistency: Consistency = {
 	days: [{ date, done: 0, scheduled: 0 }],
 	tasks: []
 };
-const occurrence = { task, date, status: 'skipped', completedAt: null };
+const occurrence = { task, date, status: 'skipped', plan: null, completedAt: null };
 const areaInput = { name: area.name, color: area.color, icon: area.icon };
 const noteInput = { title: note.title, body: note.body, frontmatter: note.frontmatter };
 const importInput = { markdown: '---\nformat: viastra-goals/v1\nperiod: 2027\n---', dryRun: true };
@@ -276,6 +278,12 @@ const cases: EndpointCase[] = [
 			),
 		{ tasks: [task], nextCursor: 'next' }
 	],
+	[
+		'GET',
+		'/tasks?unscheduled=true',
+		(fetchFn) => listTasks({ unscheduled: true }, { fetchFn }),
+		{ tasks: [task], nextCursor: null }
+	],
 	['GET', '/tasks/a%2Fb%3Fc', (fetchFn) => getTask(pathId, { fetchFn }), task],
 	[
 		'POST',
@@ -295,7 +303,14 @@ const cases: EndpointCase[] = [
 		'GET',
 		'/tasks/day/2027-01-01%2Fextra%3Fdate',
 		(fetchFn) => getTaskDay(pathDate, { fetchFn }),
-		{ ...focus, dueTasks: [], overdueTasks: [], completedTasks: [], occurrences: [occurrence] }
+		{
+			...focus,
+			dueTasks: [],
+			plannedTasks: [task],
+			overdueTasks: [],
+			completedTasks: [],
+			occurrences: [occurrence]
+		}
 	],
 	['GET', '/tasks/consistency', (fetchFn) => getConsistency({}, { fetchFn }), consistency],
 	[
@@ -310,6 +325,20 @@ const cases: EndpointCase[] = [
 		(fetchFn) => setOccurrenceStatus(pathId, pathDate, 'skipped', { fetchFn }),
 		occurrence,
 		{ status: 'skipped' }
+	],
+	[
+		'PATCH',
+		'/tasks/a%2Fb%3Fc/occurrences/2027-01-01%2Fextra%3Fdate',
+		(fetchFn) => planOccurrence(pathId, pathDate, { date }, { fetchFn }),
+		{ ...occurrence, plan: { date, startTime: null, endTime: null } },
+		{ plan: { date } }
+	],
+	[
+		'PATCH',
+		'/tasks/a%2Fb%3Fc',
+		(fetchFn) => patchTask(pathId, { plan: null }, { fetchFn }),
+		{ ...task, plan: null },
+		{ plan: null }
 	],
 	[
 		'GET',
