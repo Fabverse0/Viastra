@@ -7,6 +7,7 @@
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Areas from '#lib/components/settings/Areas.svelte';
 	import Backup from '#lib/components/settings/Backup.svelte';
+	import NotionImport from '#lib/components/settings/NotionImport.svelte';
 	import TimeLanguage from '#lib/components/settings/TimeLanguage.svelte';
 	import Schedule from '#lib/components/settings/Schedule.svelte';
 	import PushDevices from '#lib/components/settings/PushDevices.svelte';
@@ -25,6 +26,7 @@
 	let time: { dirty: () => boolean };
 	let schedule: { dirty: () => boolean };
 	let backup: { busy: () => boolean };
+	let notion: { busy: () => boolean };
 	let leaving = false;
 
 	/** Tells every page about the new time zone. */
@@ -41,7 +43,7 @@
 	sessionStorage.removeItem(noticeKey);
 
 	function unsaved() {
-		return areas?.dirty() || time?.dirty() || schedule?.dirty() || backup?.busy();
+		return areas?.dirty() || time?.dirty() || schedule?.dirty() || backup?.busy() || notion?.busy();
 	}
 	guardUnsaved(() => !leaving && unsaved());
 
@@ -80,7 +82,7 @@
 						bind:this={time}
 						justSaved={notice === 'profile'}
 						canSwitch={() =>
-							!(areas?.dirty() || schedule?.dirty() || backup?.busy()) ||
+							!(areas?.dirty() || schedule?.dirty() || backup?.busy() || notion?.busy()) ||
 							confirm(m.settings_discard())}
 						switchTo={(locale: string) => reload(locale, 'profile')}
 						onsaved={() => void refreshUser()}
@@ -108,6 +110,7 @@
 				reload(profile.data?.locale ?? data.user.locale, 'restore');
 			}}
 		/>
+		<NotionImport bind:this={notion} />
 		<section class="card min-w-0">
 			<h2 class="mb-3 text-heading">{m.account_heading()}</h2>
 			<p class="font-semibold">{data.user.name}</p>
