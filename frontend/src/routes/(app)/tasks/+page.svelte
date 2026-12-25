@@ -7,6 +7,7 @@
 	import { createTask, listTasks, type TaskFilters } from '#lib/api/tasks.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import Loadable from '#lib/components/Loadable.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import TaskFields from '#lib/components/TaskFields.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
@@ -28,16 +29,25 @@
 		return Object.hasOwn(views, name) ? name : 'open';
 	});
 	const areaId = $derived(page.url.searchParams.get('area') ?? '');
-	let pages = $state(1);
-
-	const tasks = useResource((signal) => {
-		const query = { ...views[view].query, areaId: areaId || undefined, limit: 50 };
-		return collectPages(
-			pages,
-			(cursor) => listTasks({ ...query, cursor }, { signal }),
-			(one) => one.tasks
-		);
+	// Starts again for every list that is chosen, also when the browser goes back to one.
+	const filters = $derived(`${view} ${areaId}`);
+	let pages = $derived.by(() => {
+		void filters;
+		return 1;
 	});
+	let list = $state<HTMLElement>();
+
+	const tasks = useResource(
+		(signal) => {
+			const query = { ...views[view].query, areaId: areaId || undefined, limit: 50 };
+			return collectPages(
+				pages,
+				(cursor) => listTasks({ ...query, cursor }, { signal }),
+				(one) => one.tasks
+			);
+		},
+		() => filters
+	);
 	const options = useResource(async (signal) => {
 		const [{ areas }, { date }] = await Promise.all([
 			listAreas({}, { signal }),
@@ -51,32 +61,31 @@
 	let created = $state(false);
 	guardUnsaved(() => !!form && (form.title.trim() !== '' || form.notes.trim() !== ''));
 
-	function filter(name: 'view' | 'area', value: string) {
-		pages = 1;
-		const query = new URLSearchParams({ view, area: areaId, [name]: value });
+	async function filter(name: 'view' | 'area', select: HTMLSelectElement) {
+		const query = new URLSearchParams({ view, area: areaId, [name]: select.value });
 		// The path is resolved; only the query string is added to it.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(`${resolve('/(app)/tasks')}?${query}`, { replace: true, reset: false });
+		await goto(`${resolve('/(app)/tasks')}?${query}`, { replace: true, reset: false });
+		// The browser has already changed the select, also when the page did not follow.
+		select.value = name === 'view' ? view : areaId;
 	}
 
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
-		const sent = form;
-		if (!sent) return;
+		if (!form || action.pending) return;
+		const sent = $state.snapshot(form);
 		created = false;
 		created = await action.run(() => createTask(newTask(sent)));
-		if (created && options.data) form = emptyTaskForm(options.data.today);
+		// Keeps what was typed meanwhile.
+		const untouched = JSON.stringify(form) === JSON.stringify(sent);
+		if (created && untouched && options.data) form = emptyTaskForm(options.data.today);
 	}
 </script>
 
 <div class="max-w-2xl">
 	<PageTitle title={m.nav_tasks()} />
 
-	<ErrorNote
-		error={options.error}
-		stale={options.data !== undefined}
-		onretry={() => void options.reload()}
-	/>
+	<ErrorNote error={options.error} stale={options.data !== undefined} onretry={options.reload} />
 	{#if options.data}
 		{const { areas, today } = $derived(options.data)}
 		<details
@@ -88,12 +97,10 @@
 			<summary class="min-h-11 py-2 font-semibold">{m.task_new()}</summary>
 			{#if form}
 				<form onsubmit={create} class="border-b pb-6">
-					<fieldset disabled={action.pending} class="min-w-0">
-						<TaskFields bind:form {areas} />
-						<button class="button mt-4">
-							{action.pending ? m.saving() : m.task_create()}
-						</button>
-					</fieldset>
+					<TaskFields bind:form {areas} />
+					<button class="button mt-4" aria-disabled={action.pending}>
+						{action.pending ? m.saving() : m.task_create()}
+					</button>
 					<p role="status" class="mt-2">{created ? m.saved() : ''}</p>
 					<ErrorNote error={action.error} />
 				</form>
@@ -108,7 +115,7 @@
 				id="tasks-view"
 				class="field"
 				value={view}
-				onchange={(event) => filter('view', event.currentTarget.value)}
+				onchange={(event) => filter('view', event.currentTarget)}
 			>
 				{#each Object.entries(views) as [name, { label }] (name)}
 					<option value={name}>{label()}</option>
@@ -121,7 +128,7 @@
 				id="tasks-area"
 				class="field"
 				value={areaId}
-				onchange={(event) => filter('area', event.currentTarget.value)}
+				onchange={(event) => filter('area', event.currentTarget)}
 			>
 				<option value="">{m.tasks_all_areas()}</option>
 				{#each options.data?.areas ?? [] as area (area.id)}
@@ -130,12 +137,15 @@
 			</select>
 		</div>
 	</div>
+	{#if areaId}
+		<p class="mt-2 text-sm text-muted-foreground">{m.task_filter_milestones()}</p>
+	{/if}
 
 	<section class="mt-6">
 		<h2 class="sr-only">{views[view].label()}</h2>
 		<Loadable resource={tasks}>
 			{#snippet children({ items, hasMore }: Loaded<typeof tasks>)}
-				<ul aria-busy={tasks.loading}>
+				<ul bind:this={list} aria-busy={tasks.loading}>
 					{#each items as task (task.id)}
 						<TaskRow
 							item={{ task, occurrenceDate: null, status: task.completedAt ? 'done' : 'open' }}
@@ -146,14 +156,7 @@
 					{/each}
 				</ul>
 				{#if hasMore}
-					<button
-						type="button"
-						class="button mt-4"
-						disabled={tasks.loading}
-						onclick={() => pages++}
-					>
-						{m.load_more()}
-					</button>
+					<div class="mt-4"><LoadMore resource={tasks} {list} onmore={() => pages++} /></div>
 				{/if}
 			{/snippet}
 		</Loadable>

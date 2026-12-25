@@ -21,9 +21,11 @@
 		<button
 			type="button"
 			aria-pressed={value === mood.value}
-			{disabled}
-			onclick={() => onchoose(value === mood.value ? null : mood.value)}
-			class="flex min-h-14 flex-col items-center justify-center rounded-md border text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-60 aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-semibold"
+			aria-disabled={disabled}
+			onclick={() => {
+				if (!disabled) onchoose(value === mood.value ? null : mood.value);
+			}}
+			class="flex min-h-14 flex-col items-center justify-center rounded-md border text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-semibold"
 		>
 			<span class="text-xl" aria-hidden="true">{mood.emoji}</span>
 			{mood.label()}
