@@ -15,6 +15,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
+	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 	"github.com/Fabverse0/viastra/backend/internal/reviews/reviewsdb"
 )
 
@@ -114,7 +115,7 @@ func (s *Service) reviewAt(ctx context.Context, user auth.User, kind string, dat
 	} else {
 		params.UserID, params.Kind, params.PeriodStart = user.ID, kind, pgDate(p.start)
 		var saved reviewsdb.UpsertReviewRow
-		saved, err = s.save(ctx, params)
+		saved, err = s.save(ctx, params, input.ExpectedUpdatedAt)
 		row = reviewsdb.GetReviewRow(saved)
 	}
 	if err != nil {
@@ -126,14 +127,31 @@ func (s *Service) reviewAt(ctx context.Context, user auth.User, kind string, dat
 
 // save stores a review together with its links. Under read committed, a save that
 // waited for another one sees what that one stored.
-func (s *Service) save(ctx context.Context, params reviewsdb.UpsertReviewParams) (reviewsdb.UpsertReviewRow, error) {
+// save stores the review together with its links. Under read committed, a save that waited for
+// another one sees what that one stored.
+func (s *Service) save(ctx context.Context, params reviewsdb.UpsertReviewParams, expected request.Nullable[time.Time]) (reviewsdb.UpsertReviewRow, error) {
 	var row reviewsdb.UpsertReviewRow
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		err := auth.HoldOffImport(ctx, tx, params.UserID)
 		if err != nil {
 			return err
 		}
-		row, err = s.queries.WithTx(tx).UpsertReview(ctx, params)
+		q := s.queries.WithTx(tx)
+		// Serialize writes even when the review does not exist yet.
+		if err := q.LockReview(ctx, reviewsdb.LockReviewParams{UserID: params.UserID, Kind: params.Kind, PeriodStart: params.PeriodStart}); err != nil {
+			return err
+		}
+		if expected.Set {
+			current, err := q.GetReview(ctx, reviewsdb.GetReviewParams{UserID: params.UserID, Kind: params.Kind, PeriodStart: params.PeriodStart})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			stored := current.UpdatedAt
+			if stored.Valid != (expected.Value != nil) || (stored.Valid && !stored.Time.Equal(*expected.Value)) {
+				return errStaleEdit
+			}
+		}
+		row, err = q.UpsertReview(ctx, params)
 		if err != nil || !params.SetContent {
 			return err
 		}
