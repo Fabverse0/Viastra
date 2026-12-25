@@ -58,10 +58,7 @@
 		<label for="inbox-new" class="mb-2 block text-heading">{m.inbox_new()}</label>
 		<textarea id="inbox-new" class="field" rows="2" required maxlength="10000" bind:value={content}
 		></textarea>
-		<button
-			class="button-solid mt-2.5 max-md:w-full"
-			aria-disabled={action.pending}
-		>
+		<button class="button-solid mt-2.5 max-md:w-full" aria-disabled={action.pending}>
 			{action.pending ? m.saving() : m.inbox_add()}
 		</button>
 		<p role="status" class="mt-2 empty:hidden">{saved && content === '' ? m.saved() : ''}</p>

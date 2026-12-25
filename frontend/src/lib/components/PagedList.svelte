@@ -63,12 +63,7 @@
 			{/each}
 		</ul>
 		{#if hasMore}
-			<button
-				type="button"
-				class="button mt-4"
-				aria-disabled={adding}
-				onclick={addPage}
-			>
+			<button type="button" class="button mt-4" aria-disabled={adding} onclick={addPage}>
 				{m.load_more()}
 			</button>
 		{/if}

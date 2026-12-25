@@ -102,10 +102,7 @@
 		<fieldset disabled={action.pending} class="min-w-0" data-autofocus>
 			<EntryFields bind:form unit={goal.unit} {today} />
 		</fieldset>
-		<button
-			class="button-solid mt-5 w-full"
-			aria-disabled={action.pending}
-		>
+		<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>
 			{action.pending ? m.saving() : m.entry_add()}
 		</button>
 		<ErrorNote error={action.error} />

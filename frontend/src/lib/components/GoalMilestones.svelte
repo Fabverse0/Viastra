@@ -216,10 +216,7 @@
 		<fieldset bind:this={fields} disabled={addAction.pending} class="min-w-0" data-autofocus>
 			<MilestoneFields bind:form />
 		</fieldset>
-		<button
-			class="button-solid mt-5 w-full"
-			aria-disabled={addAction.pending}
-		>
+		<button class="button-solid mt-5 w-full" aria-disabled={addAction.pending}>
 			{addAction.pending ? m.saving() : m.milestone_add()}
 		</button>
 		<p role="status" class="mt-2">{saved && form.title === '' ? m.saved() : ''}</p>

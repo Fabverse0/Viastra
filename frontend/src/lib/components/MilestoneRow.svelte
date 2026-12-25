@@ -187,18 +187,10 @@
 				<MilestoneFields bind:form={draft.form} />
 			</fieldset>
 			<div class="mt-5 flex flex-wrap gap-2">
-				<button
-					class="button-solid flex-1"
-					aria-disabled={action.pending || !draft.changed}
-				>
+				<button class="button-solid flex-1" aria-disabled={action.pending || !draft.changed}>
 					{m.save()}
 				</button>
-				<button
-					type="button"
-					class="button"
-					aria-disabled={action.pending}
-					onclick={archive}
-				>
+				<button type="button" class="button" aria-disabled={action.pending} onclick={archive}>
 					{m.archive()}
 				</button>
 			</div>

@@ -109,12 +109,7 @@
 				<ArchiveIcon weight="bold" size="1.25rem" aria-hidden="true" />
 			</button>
 		{:else}
-			<button
-				type="button"
-				class="button"
-				aria-disabled={action.pending}
-				onclick={restore}
-			>
+			<button type="button" class="button" aria-disabled={action.pending} onclick={restore}>
 				{m.restore()}<span class="sr-only">: {name}</span>
 			</button>
 		{/if}
@@ -139,10 +134,7 @@
 				{const active = $derived(sorting && draft.form.type === type)}
 				<button
 					type="button"
-					class={[
-						active ? 'button-solid' : 'button',
-						'min-h-11 px-3.5 text-[0.9375rem]'
-					]}
+					class={[active ? 'button-solid' : 'button', 'min-h-11 px-3.5 text-[0.9375rem]']}
 					aria-pressed={active}
 					aria-disabled={action.pending}
 					onclick={() => {
@@ -180,10 +172,7 @@
 						bind:value={draft.form.content}></textarea>
 				</div>
 			</fieldset>
-			<button
-				class="button-solid mt-3.5 max-md:w-full"
-				aria-disabled={action.pending}
-			>
+			<button class="button-solid mt-3.5 max-md:w-full" aria-disabled={action.pending}>
 				{action.pending ? m.saving() : m.inbox_save_as({ type: types[draft.form.type]() })}
 			</button>
 		</form>

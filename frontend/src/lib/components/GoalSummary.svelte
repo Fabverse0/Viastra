@@ -85,10 +85,7 @@
 					required
 					readonly={action.pending}
 				/>
-				<button
-					class="button"
-					aria-disabled={action.pending || !percent.changed}
-				>
+				<button class="button" aria-disabled={action.pending || !percent.changed}>
 					{m.save()}
 				</button>
 			</div>

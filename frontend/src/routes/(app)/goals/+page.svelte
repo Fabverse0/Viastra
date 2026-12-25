@@ -201,10 +201,7 @@
 			<fieldset disabled={action.pending} class="min-w-0" data-autofocus>
 				<GoalFields bind:form areas={choosableAreas(list.data?.areas ?? [], '')} />
 			</fieldset>
-			<button
-				class="button-solid mt-5 w-full"
-				aria-disabled={action.pending}
-			>
+			<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>
 				{action.pending ? m.saving() : m.goal_create()}
 			</button>
 			<ErrorNote error={action.error} />
