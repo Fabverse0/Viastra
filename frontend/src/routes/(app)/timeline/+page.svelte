@@ -31,11 +31,7 @@
 	const period = $derived<Period>(picking ? 'custom' : periodOf(range, today));
 
 	function show(next: Range) {
-		void goto(resolve('/(app)/timeline') + rangeSearch(next), {
-			replaceState: true,
-			keepFocus: true,
-			noScroll: true
-		});
+		void goto(`${resolve('/(app)/timeline')}${rangeSearch(next)}`, { replace: true, reset: false });
 	}
 
 	function choose(next: Period) {

@@ -22,7 +22,7 @@ export function monthOf(month: string): Range {
 	return { from: `${month}-01`, to: addDays(`${shiftMonth(month, 1)}-01`, -1) };
 }
 
-export function readRange(params: URLSearchParams): Range {
+export function readRange(params: Pick<URLSearchParams, 'get'>): Range {
 	const read = (name: string) => {
 		const day = params.get(name) ?? '';
 		return isDay(day) ? day : '';

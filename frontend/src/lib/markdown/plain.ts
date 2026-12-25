@@ -1,4 +1,4 @@
-import type { Token } from 'marked';
+import type { Token, Tokens } from 'marked';
 import { lex, nodes } from './lexer';
 
 /** The words that Markdown shows, on one line, for a short preview of a text. */
@@ -33,9 +33,11 @@ function words(tokens: Token[]): string {
 				case 'def':
 				case 'checkbox':
 					return ' ';
-				default:
-					if ('tokens' in node && node.tokens?.length) return words(node.tokens);
-					return 'text' in node ? node.text : node.raw;
+				default: {
+					// What is left is inline: emphasis, links, images, code and plain text.
+					const inline = node as Tokens.Generic;
+					return inline.tokens?.length ? words(inline.tokens) : String(inline.text ?? inline.raw);
+				}
 			}
 		})
 		.join('');
