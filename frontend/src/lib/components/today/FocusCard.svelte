@@ -51,9 +51,18 @@
 	{:else}
 		{#if !lead}
 			<div class="mt-2 flex items-start justify-between gap-4">
-				<p class="min-w-0 text-focus text-balance">
-					{stamped ? m.today_focus_all() : m.today_focus_closed()}
-				</p>
+				<div class="min-w-0">
+					<p class="text-focus text-balance">
+						{stamped ? m.today_focus_all() : m.today_focus_closed()}
+					</p>
+					<button
+						type="button"
+						class="button-quiet -ml-3 text-left!"
+						onclick={() => onarrange('tomorrow')}
+					>
+						{m.today_plan_tomorrow()}
+					</button>
+				</div>
 				{#if stamped}<span class="w-30 shrink-0"><Stamp {date} {landing} /></span>{/if}
 			</div>
 		{/if}
@@ -75,21 +84,15 @@
 				</li>
 			{/each}
 		</ul>
-		<div class="-ml-3 flex flex-wrap">
-			{#if !lead}
-				<button type="button" class="button-quiet" onclick={() => onarrange('tomorrow')}>
-					{m.today_plan_tomorrow()}
-				</button>
-			{:else}
-				<button
-					type="button"
-					class={['button-quiet', items.length >= MAX_FOCUS && 'md:hidden']}
-					onclick={() => onarrange('today')}
-				>
-					{m.today_arrange()}
-				</button>
-			{/if}
-		</div>
+		{#if lead}
+			<button
+				type="button"
+				class={['button-quiet -ml-3 self-start', items.length >= MAX_FOCUS && 'md:hidden']}
+				onclick={() => onarrange('today')}
+			>
+				{m.today_arrange()}
+			</button>
+		{/if}
 	{/if}
 </section>
 

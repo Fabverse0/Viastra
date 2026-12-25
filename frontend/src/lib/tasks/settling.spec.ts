@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DayItem } from './day';
-import { Settling, withHeld } from './settling.svelte';
+import { Places, Settling, withHeld } from './settling.svelte';
 
 const item = { task: { id: 'a' }, occurrenceDate: null, status: 'open' } as DayItem;
 const [from, to] = [{ left: 0, top: 10 } as DOMRect, { left: 0, top: 60 } as DOMRect];
@@ -40,4 +40,22 @@ it('keeps a ticked task that the server no longer lists, once', () => {
 	expect(ids(['b'])).toEqual(['b', 'a']);
 	expect(ids(['a', 'b'])).toEqual(['a', 'b']);
 	expect(ids(['b'], false)).toEqual(['b']);
+});
+
+it('keeps a ticked task in its place, although the server lists it last or not at all', () => {
+	const places = new Places();
+	const show = (ids: string[], held: string[] = []) =>
+		places
+			.keep(
+				ids.map((id) => ({ id })),
+				({ id }) => id,
+				(id) => held.includes(id)
+			)
+			.map(({ id }) => id)
+			.join();
+	expect(show(['a', 'b', 'c'])).toBe('a,b,c');
+	expect(show(['b', 'c', 'a'], ['a'])).toBe('a,b,c');
+	expect(show(['c', 'b', 'a'], ['a', 'b'])).toBe('a,b,c');
+	expect(show(['c', 'b', 'a'])).toBe('c,b,a');
+	expect(show(['c', 'new'], ['new'])).toBe('c,new');
 });

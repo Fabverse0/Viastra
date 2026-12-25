@@ -57,3 +57,19 @@ export function withHeld<Item extends { id: string }>(
 		...held.filter((item) => belongs(item) && !listed.has(item.task.id)).map(({ task }) => task)
 	];
 }
+
+/** Remembers the order of a list, so that new data does not move a task that is being held. */
+export class Places {
+	#before: string[] = [];
+
+	keep<Item>(items: Item[], idOf: (item: Item) => string, isHeld: (id: string) => boolean): Item[] {
+		const placeOf = (item: Item) => this.#before.indexOf(idOf(item));
+		const kept = items.filter((item) => isHeld(idOf(item)) && placeOf(item) >= 0);
+		const result = items.filter((item) => !kept.includes(item));
+		for (const item of kept.sort((one, other) => placeOf(one) - placeOf(other))) {
+			result.splice(placeOf(item), 0, item);
+		}
+		this.#before = result.map(idOf);
+		return result;
+	}
+}

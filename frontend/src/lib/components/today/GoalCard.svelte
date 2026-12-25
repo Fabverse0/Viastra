@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import type { Area } from '#lib/api/areas.js';
 	import { getGoal, listGoals } from '#lib/api/goals.js';
-	import { listTasks } from '#lib/api/tasks.js';
+	import { listTasks, type Task } from '#lib/api/tasks.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import TaskLine from '#lib/components/TaskLine.svelte';
 	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
@@ -14,7 +14,7 @@
 	import { describeProgress } from '#lib/goals/describe.js';
 	import { byAttention, planStatus, ringSegments, timePassed } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { settling, withHeld } from '#lib/tasks/settling.svelte.js';
+	import { Places, settling, withHeld } from '#lib/tasks/settling.svelte.js';
 
 	let { date, areas }: { date: string; areas: Area[] } = $props();
 
@@ -39,6 +39,15 @@
 		},
 		() => id ?? ''
 	);
+
+	const places = new Places();
+	function openTasks(tasks: Task[], milestoneId: string): Task[] {
+		const all = withHeld(tasks, settling.items, ({ task }) => task.milestoneId === milestoneId);
+		const byDate = all.sort((one, other) =>
+			(one.dueDate ?? '9999').localeCompare(other.dueDate ?? '9999')
+		);
+		return places.keep(byDate, ({ id }) => id, settling.has);
+	}
 
 	const short = (title: string) => (title.length > 28 ? `${title.slice(0, 27).trimEnd()}…` : title);
 </script>
@@ -120,15 +129,7 @@
 							</span>
 						</div>
 						{#if current}
-							{const items = $derived(
-								withHeld(
-									tasks,
-									settling.items,
-									({ task }) => task.milestoneId === current.id
-								).toSorted((one, other) =>
-									(one.dueDate ?? '9999').localeCompare(other.dueDate ?? '9999')
-								)
-							)}
+							{const items = $derived(openTasks(tasks, current.id))}
 							<div class="mt-5 border-t border-hairline pt-4">
 								<div class="flex flex-wrap items-baseline justify-between gap-x-3">
 									<h4 class="text-heading wrap-anywhere">{current.title}</h4>

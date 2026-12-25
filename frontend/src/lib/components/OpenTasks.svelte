@@ -8,7 +8,7 @@
 	import type { DayItem } from '#lib/tasks/day.js';
 	import { GoalLookup } from '#lib/tasks/goal-lookup.svelte.js';
 	import { groupByDate } from '#lib/tasks/groups.js';
-	import { settling, withHeld } from '#lib/tasks/settling.svelte.js';
+	import { Places, settling, withHeld } from '#lib/tasks/settling.svelte.js';
 	import Loadable from './Loadable.svelte';
 	import LoadMore from './LoadMore.svelte';
 	import ShowMore from './ShowMore.svelte';
@@ -28,6 +28,7 @@
 	} = $props();
 
 	const lookup = new GoalLookup();
+	const places = new Places();
 	let pages = $state(1);
 	let list = $state<HTMLElement>();
 
@@ -59,7 +60,10 @@
 		const occurrences = day.occurrences.map((one) =>
 			settling.has(one.task.id) ? { ...one, status: 'open' as const } : one
 		);
-		return groupByDate(held, { ...day, occurrences });
+		return groupByDate(
+			places.keep(held, ({ id }) => id, settling.has),
+			{ ...day, occurrences }
+		);
 	}
 
 	function detailsOf(task: Task, focus: Task[]): string[] {

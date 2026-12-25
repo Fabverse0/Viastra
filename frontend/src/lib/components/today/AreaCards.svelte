@@ -6,7 +6,7 @@
 	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
 	import type { DayItem } from '#lib/tasks/day.js';
 	import { groupByArea, pairShort } from '#lib/tasks/groups.js';
-	import { settling } from '#lib/tasks/settling.svelte.js';
+	import { Places, settling } from '#lib/tasks/settling.svelte.js';
 
 	let {
 		items,
@@ -21,7 +21,9 @@
 	} = $props();
 
 	const isOpen = ({ task, status }: DayItem) => status === 'open' || settling.has(task.id);
-	const groups = $derived(groupByArea(items, areas, areaOf, isOpen));
+	const places = new Places();
+	const ordered = $derived(places.keep(items, ({ task }) => task.id, settling.has));
+	const groups = $derived(groupByArea(ordered, areas, areaOf, isOpen));
 	const half = $derived(pairShort(groups));
 	/** On a very full day every area shows less, so that the rest of the page stays in reach. */
 	const limit = $derived(items.length > 12 ? 3 : 6);
