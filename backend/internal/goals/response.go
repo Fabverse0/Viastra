@@ -39,6 +39,7 @@ type Milestone struct {
 	DueDate     *string     `json:"dueDate"`
 	Position    int32       `json:"position"`
 	Celebrate   bool        `json:"celebrate"`
+	Progress    int         `json:"progress"`
 	CompletedAt *time.Time  `json:"completedAt"`
 	ArchivedAt  *time.Time  `json:"archivedAt"`
 }
@@ -62,9 +63,10 @@ func goalFromRow(row goalsdb.Goal, seen activity, target goalsdb.TargetProgressR
 	return goal
 }
 
-func milestoneFromRow(row goalsdb.Milestone) Milestone {
+func milestoneFromRow(row goalsdb.Milestone, tasks TaskCounts) Milestone {
 	milestone := Milestone{
 		ID: row.ID, GoalID: row.GoalID, Title: row.Title, Position: row.Position, Celebrate: row.Celebrate,
+		Progress:    milestoneShare(row.CompletedAt.Valid, tasks),
 		CompletedAt: timestamp(row.CompletedAt), ArchivedAt: timestamp(row.ArchivedAt),
 	}
 	if row.DueDate.Valid {

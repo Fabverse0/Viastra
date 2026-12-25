@@ -104,17 +104,25 @@ func (s *Service) detail(ctx context.Context, userID, id pgtype.UUID) (goalDetai
 		if err != nil {
 			return err
 		}
+		ids := make([]pgtype.UUID, 0, len(milestones))
+		for _, milestone := range milestones {
+			ids = append(ids, milestone.ID)
+		}
+		counts, err := s.taskCounts(ctx, tx, userID, ids)
+		if err != nil {
+			return err
+		}
 		active := make([]goalsdb.ListActiveMilestoneCompletionRow, 0, len(milestones))
 		detail.Milestones = make([]Milestone, 0, len(milestones))
 		for _, milestone := range milestones {
-			detail.Milestones = append(detail.Milestones, milestoneFromRow(milestone))
+			detail.Milestones = append(detail.Milestones, milestoneFromRow(milestone, counts[milestone.ID]))
 			if !milestone.ArchivedAt.Valid {
 				active = append(active, goalsdb.ListActiveMilestoneCompletionRow{
 					ID: milestone.ID, GoalID: id, CompletedAt: milestone.CompletedAt,
 				})
 			}
 		}
-		activities, err := s.activities(ctx, tx, userID, []pgtype.UUID{id}, active)
+		activities, err := s.activities(ctx, tx, userID, []pgtype.UUID{id}, active, counts)
 		if err != nil {
 			return err
 		}
@@ -294,26 +302,30 @@ func (s *Service) loadActivity(ctx context.Context, tx pgx.Tx, userID pgtype.UUI
 	if err != nil {
 		return nil, err
 	}
-	return s.activities(ctx, tx, userID, ids, rows)
+	milestones := make([]pgtype.UUID, 0, len(rows))
+	for _, row := range rows {
+		milestones = append(milestones, row.ID)
+	}
+	counts, err := s.taskCounts(ctx, tx, userID, milestones)
+	if err != nil {
+		return nil, err
+	}
+	return s.activities(ctx, tx, userID, ids, rows, counts)
+}
+
+func (s *Service) taskCounts(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, milestones []pgtype.UUID) (map[pgtype.UUID]TaskCounts, error) {
+	if len(milestones) == 0 || s.countTasks == nil {
+		return nil, nil
+	}
+	return s.countTasks(ctx, tx, userID, milestones)
 }
 
 // activities joins the active milestones of these goals with their tasks and the
 // goals' entries.
 func (s *Service) activities(
 	ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID, rows []goalsdb.ListActiveMilestoneCompletionRow,
+	counts map[pgtype.UUID]TaskCounts,
 ) (map[pgtype.UUID]activity, error) {
-	milestones := make([]pgtype.UUID, 0, len(rows))
-	for _, row := range rows {
-		milestones = append(milestones, row.ID)
-	}
-	var counts map[pgtype.UUID]TaskCounts
-	if len(milestones) > 0 && s.countTasks != nil {
-		var err error
-		counts, err = s.countTasks(ctx, tx, userID, milestones)
-		if err != nil {
-			return nil, err
-		}
-	}
 	entries, err := goalsdb.New(tx).LastEntryTimes(ctx, goalsdb.LastEntryTimesParams{UserID: userID, GoalIds: ids})
 	if err != nil {
 		return nil, err

@@ -87,6 +87,7 @@ const milestone: Milestone = {
 	dueDate: null,
 	position: 1,
 	celebrate: false,
+	progress: 0,
 	completedAt: null,
 	archivedAt: null
 };

@@ -3272,7 +3272,7 @@ components:
         celebrate: {type: boolean, description: Whether the app celebrates when it is completed.}
     Milestone:
       type: object
-      required: [id, goalId, title, dueDate, position, celebrate, completedAt, archivedAt]
+      required: [id, goalId, title, dueDate, position, celebrate, progress, completedAt, archivedAt]
       additionalProperties: false
       properties:
         id: {type: string, format: uuid}
@@ -3281,6 +3281,14 @@ components:
         dueDate: {type: [string, "null"], format: date}
         position: {type: integer}
         celebrate: {type: boolean}
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: |
+            Percent: 100 when completed, otherwise the done share of its one-off tasks that are not
+            archived, rounded down, and 0 without such tasks. An `auto` goal averages the milestones
+            that are not archived.
         completedAt: {type: [string, "null"], format: date-time}
         archivedAt: {type: [string, "null"], format: date-time}
     GoalEntryInputFields:

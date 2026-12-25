@@ -68,6 +68,8 @@ export type Milestone = Required<CreateMilestoneInput> & {
 	id: string;
 	goalId: string;
 	position: number;
+	/** 0 to 100, the share this milestone adds to an automatic goal. */
+	progress: number;
 	completedAt: string | null;
 	archivedAt: string | null;
 };
