@@ -155,13 +155,14 @@ func TestCalendarDayBoundary(t *testing.T) {
 // Around both clock changes every event and plan is there once for the whole period, and
 // on no day that it does not touch.
 func TestCalendarAcrossClockChanges(t *testing.T) {
-	for _, tc := range []struct{ zone, change string }{
+	app := newApp(t)
+	for i, tc := range []struct{ zone, change string }{
 		{"America/New_York", "2027-03-14"}, {"America/New_York", "2027-11-07"},
 		{"Europe/Berlin", "2027-03-28"}, {"Europe/Berlin", "2027-10-31"},
 		{"Australia/Lord_Howe", "2027-10-03"},
 	} {
 		t.Run(tc.zone+" "+tc.change, func(t *testing.T) {
-			a := newApp(t).signIn(t, "owner", tc.zone)
+			a := app.signIn(t, fmt.Sprintf("user%d", i), tc.zone)
 			change, err := time.Parse(time.DateOnly, tc.change)
 			if err != nil {
 				t.Fatal(err)

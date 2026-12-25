@@ -39,9 +39,14 @@ type testApp struct {
 // newApp starts at Tuesday, January 5, 2027 at 10:00 in Jakarta, the zone of new users.
 func newApp(t *testing.T) *testApp {
 	t.Helper()
+	t.Parallel()
 	pool, queries := counted(t, dbtest.New(t))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	authService := auth.NewService(pool, []string{"owner@example.com", "other@example.com"})
+	emails := []string{"owner@example.com", "other@example.com"}
+	for i := range 20 {
+		emails = append(emails, fmt.Sprintf("user%d@example.com", i))
+	}
+	authService := auth.NewService(pool, emails)
 	guard := auth.NewHandler(authService, nil, "http://localhost:5173", logger).RequireUser
 	areaService := areas.NewService(pool, goals.HasOpenGoals)
 	app := &testApp{

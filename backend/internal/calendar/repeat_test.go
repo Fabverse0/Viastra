@@ -195,13 +195,16 @@ func TestRepeatsKeepTheLocalHour(t *testing.T) {
 // Every night around both clock changes has its occurrence, with a length, in the period
 // and on some single day.
 func TestNightlyRepeatsAcrossClockChanges(t *testing.T) {
+	app := newApp(t)
+	users := 0
 	for _, tc := range []struct{ zone, change string }{
 		{"America/New_York", "2027-03-14"}, {"America/New_York", "2027-11-07"},
 		{"Europe/Berlin", "2027-03-28"}, {"Europe/Berlin", "2027-10-31"}, {"Australia/Lord_Howe", "2027-10-03"},
 	} {
 		for _, hours := range [][2]string{{"02:10", "02:40"}, {"01:30", "02:30"}, {"02:30", "03:30"}, {"22:00", "06:00"}} {
 			t.Run(tc.zone+" "+tc.change+" "+hours[0], func(t *testing.T) {
-				a := newApp(t).signIn(t, "owner", tc.zone)
+				a := app.signIn(t, fmt.Sprintf("user%d", users), tc.zone)
+				users++
 				change, err := time.Parse(time.DateOnly, tc.change)
 				if err != nil {
 					t.Fatal(err)
