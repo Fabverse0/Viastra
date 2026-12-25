@@ -65,6 +65,7 @@ const goal: Goal = {
 	unit: '',
 	currentValue: null,
 	progress: null,
+	lastProgressAt: null,
 	completedAt: null,
 	archivedAt: null
 };

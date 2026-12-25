@@ -69,17 +69,15 @@ func (s *Service) ListOpen(ctx context.Context, userID pgtype.UUID, areaIDs []pg
 }
 
 func (s *Service) withProgress(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, rows []goalsdb.Goal) ([]Goal, error) {
-	autoIDs := make([]pgtype.UUID, 0, len(rows))
+	ids := make([]pgtype.UUID, 0, len(rows))
 	var targetIDs []pgtype.UUID
 	for _, row := range rows {
-		switch row.ProgressType {
-		case "auto":
-			autoIDs = append(autoIDs, row.ID)
-		case "target":
+		ids = append(ids, row.ID)
+		if row.ProgressType == "target" {
 			targetIDs = append(targetIDs, row.ID)
 		}
 	}
-	shares, err := s.loadShares(ctx, tx, userID, autoIDs)
+	activities, err := s.loadActivity(ctx, tx, userID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +87,7 @@ func (s *Service) withProgress(ctx context.Context, tx pgx.Tx, userID pgtype.UUI
 	}
 	goals := make([]Goal, 0, len(rows))
 	for _, row := range rows {
-		goals = append(goals, goalFromRow(row, shares[row.ID], targets[row.ID]))
+		goals = append(goals, goalFromRow(row, activities[row.ID], targets[row.ID]))
 	}
 	return goals, nil
 }
@@ -110,17 +108,17 @@ func (s *Service) detail(ctx context.Context, userID, id pgtype.UUID) (goalDetai
 		detail.Milestones = make([]Milestone, 0, len(milestones))
 		for _, milestone := range milestones {
 			detail.Milestones = append(detail.Milestones, milestoneFromRow(milestone))
-			if row.ProgressType == "auto" && !milestone.ArchivedAt.Valid {
+			if !milestone.ArchivedAt.Valid {
 				active = append(active, goalsdb.ListActiveMilestoneCompletionRow{
 					ID: milestone.ID, GoalID: id, CompletedAt: milestone.CompletedAt,
 				})
 			}
 		}
-		shares, err := s.milestoneShares(ctx, tx, userID, active)
+		activities, err := s.activities(ctx, tx, userID, []pgtype.UUID{id}, active)
 		if err != nil {
 			return err
 		}
-		detail.Goal, err = goalWithTargets(ctx, q, row, shares[id])
+		detail.Goal, err = goalWithTargets(ctx, q, row, activities[id])
 		return err
 	})
 	return detail, err
@@ -157,7 +155,7 @@ func (s *Service) create(ctx context.Context, userID pgtype.UUID, input goalFiel
 		if err != nil {
 			return err
 		}
-		goal, err = goalWithTargets(ctx, q, row, nil)
+		goal, err = goalWithTargets(ctx, q, row, activity{})
 		return err
 	})
 	return goal, err
@@ -196,15 +194,11 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, inp
 		if err != nil {
 			return err
 		}
-		var shares []int
-		if row.ProgressType == "auto" {
-			byGoal, err := s.loadShares(ctx, tx, user.ID, []pgtype.UUID{id})
-			if err != nil {
-				return err
-			}
-			shares = byGoal[id]
+		activities, err := s.loadActivity(ctx, tx, user.ID, []pgtype.UUID{id})
+		if err != nil {
+			return err
 		}
-		goal, err = goalWithTargets(ctx, q, row, shares)
+		goal, err = goalWithTargets(ctx, q, row, activities[id])
 		if err != nil {
 			return err
 		}
@@ -256,7 +250,7 @@ func (s *Service) readSnapshot(ctx context.Context, read func(pgx.Tx) error) err
 	return pgx.BeginTxFunc(ctx, s.pool, opts, read)
 }
 
-func goalWithTargets(ctx context.Context, q *goalsdb.Queries, row goalsdb.Goal, shares []int) (Goal, error) {
+func goalWithTargets(ctx context.Context, q *goalsdb.Queries, row goalsdb.Goal, seen activity) (Goal, error) {
 	var target goalsdb.TargetProgressRow
 	if row.ProgressType == "target" {
 		targets, err := loadTargets(ctx, q, row.UserID, []pgtype.UUID{row.ID})
@@ -265,7 +259,7 @@ func goalWithTargets(ctx context.Context, q *goalsdb.Queries, row goalsdb.Goal, 
 		}
 		target = targets[row.ID]
 	}
-	return goalFromRow(row, shares, target), nil
+	return goalFromRow(row, seen, target), nil
 }
 
 func loadTargets(ctx context.Context, q *goalsdb.Queries, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]goalsdb.TargetProgressRow, error) {
@@ -291,7 +285,8 @@ func getGoal(ctx context.Context, q *goalsdb.Queries, userID, id pgtype.UUID) (g
 	return row, err
 }
 
-func (s *Service) loadShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID][]int, error) {
+// loadActivity reads in a fixed number of queries, however many goals there are.
+func (s *Service) loadActivity(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]activity, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -299,27 +294,42 @@ func (s *Service) loadShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID,
 	if err != nil {
 		return nil, err
 	}
-	return s.milestoneShares(ctx, tx, userID, rows)
+	return s.activities(ctx, tx, userID, ids, rows)
 }
 
-func (s *Service) milestoneShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, rows []goalsdb.ListActiveMilestoneCompletionRow) (map[pgtype.UUID][]int, error) {
-	incomplete := make([]pgtype.UUID, 0, len(rows))
+// activities joins the active milestones of these goals with their tasks and the
+// goals' entries.
+func (s *Service) activities(
+	ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID, rows []goalsdb.ListActiveMilestoneCompletionRow,
+) (map[pgtype.UUID]activity, error) {
+	milestones := make([]pgtype.UUID, 0, len(rows))
 	for _, row := range rows {
-		if !row.CompletedAt.Valid {
-			incomplete = append(incomplete, row.ID)
-		}
+		milestones = append(milestones, row.ID)
 	}
 	var counts map[pgtype.UUID]TaskCounts
-	if len(incomplete) > 0 && s.countTasks != nil {
+	if len(milestones) > 0 && s.countTasks != nil {
 		var err error
-		counts, err = s.countTasks(ctx, tx, userID, incomplete)
+		counts, err = s.countTasks(ctx, tx, userID, milestones)
 		if err != nil {
 			return nil, err
 		}
 	}
-	shares := make(map[pgtype.UUID][]int)
-	for _, row := range rows {
-		shares[row.GoalID] = append(shares[row.GoalID], milestoneShare(row.CompletedAt.Valid, counts[row.ID]))
+	entries, err := goalsdb.New(tx).LastEntryTimes(ctx, goalsdb.LastEntryTimesParams{UserID: userID, GoalIds: ids})
+	if err != nil {
+		return nil, err
 	}
-	return shares, nil
+	seen := make(map[pgtype.UUID]activity, len(ids))
+	for _, row := range rows {
+		goal := seen[row.GoalID]
+		goal.shares = append(goal.shares, milestoneShare(row.CompletedAt.Valid, counts[row.ID]))
+		goal.progressed(row.CompletedAt)
+		goal.progressed(counts[row.ID].LastDoneAt)
+		seen[row.GoalID] = goal
+	}
+	for _, entry := range entries {
+		goal := seen[entry.GoalID]
+		goal.progressed(entry.LastAddedAt)
+		seen[entry.GoalID] = goal
+	}
+	return seen, nil
 }

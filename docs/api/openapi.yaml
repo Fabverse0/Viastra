@@ -3211,7 +3211,7 @@ components:
       type: object
       required:
         [id, areaId, title, description, startDate, endDate, status, progressType, manualProgress,
-         targetValue, unit, currentValue, progress, completedAt, archivedAt]
+         targetValue, unit, currentValue, progress, lastProgressAt, completedAt, archivedAt]
       properties:
         id: {type: string, format: uuid}
         areaId: {type: string, format: uuid}
@@ -3236,6 +3236,20 @@ components:
           minimum: 0
           maximum: 100
           description: Percent. Null for an `auto` goal without milestones.
+        lastProgressAt:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the goal last moved forward, or null if it never did. The newest of these, for every
+            `progressType`:
+
+            - a milestone was completed;
+            - a task of a milestone was done, a one-off task or one occurrence of a recurring one;
+            - an entry was added (the moment it was added, not its `date`).
+
+            Only what still stands counts: nothing reopened, skipped or archived, and nothing under an
+            archived milestone. A change of `manualProgress` does **not** count, because its moment is
+            not stored, so a `manual` goal that is only rated by hand stays null.
         completedAt: {type: [string, "null"], format: date-time}
         archivedAt: {type: [string, "null"], format: date-time}
     Goal:

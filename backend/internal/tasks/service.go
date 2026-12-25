@@ -179,7 +179,8 @@ func userLocation(user auth.User) (*time.Location, error) {
 	return loc, nil
 }
 
-// CountMilestoneTasks supplies goal progress with counts of active one-off tasks.
+// CountMilestoneTasks supplies goal progress with the counts of active one-off
+// tasks, and with the last time any task of the milestone was done.
 func CountMilestoneTasks(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]goals.TaskCounts, error) {
 	rows, err := tasksdb.New(tx).CountMilestoneTasks(ctx, tasksdb.CountMilestoneTasksParams{UserID: userID, MilestoneIds: ids})
 	if err != nil {
@@ -187,7 +188,7 @@ func CountMilestoneTasks(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, ids
 	}
 	counts := make(map[pgtype.UUID]goals.TaskCounts, len(rows))
 	for _, row := range rows {
-		counts[row.MilestoneID] = goals.TaskCounts{Done: row.Done, Total: row.Total}
+		counts[row.MilestoneID] = goals.TaskCounts{Done: row.Done, Total: row.Total, LastDoneAt: row.LastDoneAt}
 	}
 	return counts, nil
 }

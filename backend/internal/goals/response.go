@@ -22,6 +22,7 @@ type Goal struct {
 	Unit           string         `json:"unit"`
 	CurrentValue   pgtype.Numeric `json:"currentValue"`
 	Progress       *int           `json:"progress"`
+	LastProgressAt *time.Time     `json:"lastProgressAt"`
 	CompletedAt    *time.Time     `json:"completedAt"`
 	ArchivedAt     *time.Time     `json:"archivedAt"`
 }
@@ -42,13 +43,14 @@ type Milestone struct {
 	ArchivedAt  *time.Time  `json:"archivedAt"`
 }
 
-func goalFromRow(row goalsdb.Goal, shares []int, target goalsdb.TargetProgressRow) Goal {
+func goalFromRow(row goalsdb.Goal, seen activity, target goalsdb.TargetProgressRow) Goal {
 	goal := Goal{
 		ID: row.ID, AreaID: row.AreaID, Title: row.Title, Description: row.Description,
 		StartDate: row.StartDate.Time.Format(time.DateOnly), EndDate: row.EndDate.Time.Format(time.DateOnly),
 		Status: row.Status, ProgressType: row.ProgressType, ManualProgress: row.ManualProgress,
-		Progress:    calculateProgress(row.ProgressType, row.ManualProgress, shares),
-		CompletedAt: timestamp(row.CompletedAt), ArchivedAt: timestamp(row.ArchivedAt),
+		Progress:       calculateProgress(row.ProgressType, row.ManualProgress, seen.shares),
+		LastProgressAt: timestamp(seen.lastProgressAt),
+		CompletedAt:    timestamp(row.CompletedAt), ArchivedAt: timestamp(row.ArchivedAt),
 	}
 	if row.ProgressType == "target" {
 		progress := int(target.Progress)
