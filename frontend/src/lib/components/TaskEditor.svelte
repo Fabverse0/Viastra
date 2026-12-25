@@ -61,7 +61,7 @@
 		disabled={action.pending}
 		onclick={() => setArchived(false)}
 	>
-		{m.task_restore()}
+		{m.restore()}
 	</button>
 {:else}
 	<form onsubmit={save} class="mt-4">
@@ -72,7 +72,7 @@
 					{action.pending ? m.saving() : m.save()}
 				</button>
 				<button type="button" class="button" onclick={() => setArchived(true)}>
-					{m.task_archive()}
+					{m.archive()}
 				</button>
 			</div>
 		</fieldset>

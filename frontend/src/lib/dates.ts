@@ -45,3 +45,14 @@ export function weekdayName(index: number, locale: Locale = getLocale()): string
 	// 4 January 2027 is a Monday.
 	return new Intl.DateTimeFormat(locale, options).format(new Date(Date.UTC(2027, 0, 4 + index)));
 }
+
+/** For example "4 Jan 2027, 09.30", in the time zone of the device. */
+export function formatMoment(moment: string, locale: Locale = getLocale()): string {
+	return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit'
+	}).format(new Date(moment));
+}

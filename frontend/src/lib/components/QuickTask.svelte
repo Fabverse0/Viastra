@@ -4,7 +4,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorNote from './ErrorNote.svelte';
 
-	let { dueDate, label }: { dueDate: string; label: string } = $props();
+	let {
+		dueDate = null,
+		milestoneId = null,
+		label
+	}: { dueDate?: string | null; milestoneId?: string | null; label: string } = $props();
 
 	const id = $props.id();
 	const action = new Action();
@@ -13,7 +17,7 @@
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
 		const sent = title;
-		const added = await action.run(() => createTask({ title: sent.trim(), dueDate }));
+		const added = await action.run(() => createTask({ title: sent.trim(), dueDate, milestoneId }));
 		// Keeps what was typed meanwhile.
 		if (added && title === sent) title = '';
 	}

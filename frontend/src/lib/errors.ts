@@ -17,7 +17,22 @@ const byCode: Record<string, () => string> = {
 	invalid_focus_date: m.error_focus,
 	invalid_mood_tags: m.error_mood_tags,
 	invalid_note: m.error_log_note,
-	invalid_gratitude: m.error_gratitude
+	invalid_gratitude: m.error_gratitude,
+	invalid_area_id: m.error_area,
+	invalid_description: m.error_description,
+	invalid_date_range: m.error_date_range,
+	invalid_target_value: m.error_amount,
+	invalid_entry_value: m.error_amount,
+	invalid_manual_progress: m.error_manual_progress,
+	invalid_unit: m.error_unit,
+	invalid_entry_note: m.error_entry_note,
+	future_entry_date: m.error_future,
+	goal_not_loggable: m.error_not_loggable,
+	order_outdated: m.error_order,
+	invalid_content: m.error_inbox_content,
+	already_processed: m.error_processed,
+	item_archived: m.error_inbox_archived,
+	document_too_large: m.error_document_size
 };
 
 /** Says what went wrong in the user's language, and what to do about it. */
