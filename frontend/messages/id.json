@@ -714,7 +714,7 @@
 	"review_next_goals_empty": "Goal untuk {year} belum disusun.",
 	"review_next_goals_open": "Susun di halaman Goal",
 	"review_months": "Bulan demi bulan",
-	"review_months_hint": "Batangnya menunjukkan jumlah tugas selesai. Ketuk bulannya untuk membuka review bulan itu.",
+	"review_months_hint": "Batangnya menunjukkan jumlah tugas selesai. Pilih bulannya untuk membuka review bulan itu.",
 	"review_month_tasks": "Tugas selesai: {count}",
 	"review_month_mood": "Mood: {mood}",
 	"review_month_achievements": "Pencapaian: {count}",

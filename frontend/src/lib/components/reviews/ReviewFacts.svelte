@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ReviewSummary } from '#lib/api/reviews.js';
+	import { moods } from '#lib/moods.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isQuiet, moodOf } from '#lib/reviews/summary.js';
 
@@ -34,9 +35,13 @@
 			</div>
 			<div class="min-w-0">
 				<dt class="text-caption text-muted-foreground">{m.review_mood()}</dt>
-				{#if word && mood.average !== null}
+				{#if word}
 					<dd class="value flex items-end gap-2">
-						<i aria-hidden="true" style:height="{0.125 + mood.average * 0.375}rem"></i>
+						<span aria-hidden="true" class="bars">
+							{#each moods as { value } (value)}
+								<i class:chosen={value === word.value} style:height="{0.25 + value * 0.25}rem"></i>
+							{/each}
+						</span>
 						{word.label()}
 					</dd>
 					<dd class="text-caption text-muted-foreground">
@@ -75,10 +80,18 @@
 		line-height: 2.125rem;
 		font-variant-numeric: tabular-nums;
 	}
+	.bars {
+		display: flex;
+		align-items: flex-end;
+		gap: 0.1875rem;
+		padding-bottom: 0.375rem;
+	}
 	i {
-		width: 1rem;
-		margin-bottom: 0.3125rem;
-		border-radius: 0.3125rem;
+		width: 0.375rem;
+		border-radius: 0.1875rem;
+		background: #1111112e;
+	}
+	.chosen {
 		background: var(--color-ink);
 	}
 </style>

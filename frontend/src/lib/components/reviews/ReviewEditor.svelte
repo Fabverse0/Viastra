@@ -168,7 +168,7 @@
 	{:else}
 		<form onsubmit={save}>
 			<details class="mt-2" open={startsEmpty}>
-				<summary class="py-2.5 text-caption font-semibold">{m.review_prompts()}</summary>
+				<summary class="min-h-11 py-3 text-caption font-semibold">{m.review_prompts()}</summary>
 				<ul class="list-disc pl-5 text-muted-foreground">
 					{#each labels.prompts as prompt (prompt)}<li class="py-0.5">{prompt()}</li>{/each}
 				</ul>
@@ -258,13 +258,13 @@
 			<div class="mt-5 flex flex-wrap items-center gap-2.5">
 				<button
 					type="button"
-					class="button-solid max-md:flex-1"
+					class="button-solid max-md:flex-auto"
 					aria-disabled={blocked}
 					onclick={finish}
 				>
 					{draft.changed ? m.review_save_finish() : m.review_finish()}
 				</button>
-				<button class="button max-md:flex-1" aria-disabled={blocked || !draft.changed}>
+				<button class="button max-md:flex-auto" aria-disabled={blocked || !draft.changed}>
 					{action.pending
 						? m.saving()
 						: draft.conflicts.length > 0

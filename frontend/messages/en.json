@@ -746,5 +746,5 @@
 	"review_save_finish": "Save and mark as done",
 	"review_reopen": "Reopen",
 	"review_done_on": "Marked as done {moment}",
-	"review_focus_source": "Open last week’s review"
+	"review_focus_source": "Open last week's review"
 }

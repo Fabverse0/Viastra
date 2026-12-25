@@ -144,7 +144,7 @@
 			{const { summary } = $derived(review)}
 			<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-12">
 				<div class="grid min-w-0 gap-3.5 lg:col-span-5">
-					{#if detail.error === undefined}
+					{#if before.error !== undefined && detail.error === undefined}
 						<ErrorNote
 							error={before.error}
 							stale={before.data !== undefined}
@@ -204,7 +204,11 @@
 							<ReviewYearGoals goals={summary.year.nextGoals} {areas} past={false} />
 						</section>
 					{/if}
-					<ErrorNote error={links.error} stale={!!links.data} onretry={links.reload} />
+					{#if links.error !== undefined}<ErrorNote
+							error={links.error}
+							stale={!!links.data}
+							onretry={links.reload}
+						/>{/if}
 					{#if hasLinks && links.data}<NoteLinks data={links.data} />{/if}
 				</div>
 			</div>

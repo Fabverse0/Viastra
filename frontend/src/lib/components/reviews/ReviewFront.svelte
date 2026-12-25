@@ -47,13 +47,13 @@
 			{/if}
 			<div class="mt-5 flex flex-wrap gap-2.5">
 				<a
-					class="button-solid max-md:flex-1"
+					class="button-solid max-md:flex-auto"
 					href={resolve('/(app)/reviews/[kind]/[date]', { kind, date: period.from })}
 				>
 					{openLabels[state]()}
 				</a>
 				<a
-					class="button max-md:flex-1"
+					class="button max-md:flex-auto"
 					href={resolve('/(app)/reviews/[kind]/[date]', {
 						kind,
 						date: stepPeriod(kind, today, -1).from
