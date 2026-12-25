@@ -145,6 +145,23 @@ func TestTokensAndSessionsDoNotMix(t *testing.T) {
 	if w := a.rpc(secret, nil, aiListTools+strings.Repeat(" ", 128<<10)); w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a large request = %d, want 413", w.Code)
 	}
+	// A subscription would stay open for as long as the client likes.
+	for _, method := range []string{"subscriptions/listen", "resources/list", "prompts/list", "logging/setLevel", "x"} {
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			answered <- a.rpc(secret, http.Header{"Mcp-Protocol-Version": {"2026-07-28"}, "Mcp-Method": {method}}, fmt.Sprintf(
+				`{"jsonrpc":"2.0","id":1,"method":%q,"params":{"notifications":{"toolsListChanged":true},"level":"info","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`, method))
+		}()
+		select {
+		case w := <-answered:
+			if !strings.Contains(w.Body.String(), `"error"`) {
+				t.Errorf("%s = %d %s, want an error", method, w.Code, w.Body)
+			}
+			t.Logf("%s = %d %s", method, w.Code, w.Body)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s is still open after 5 seconds", method)
+		}
+	}
 	for _, method := range []string{"GET", "DELETE"} {
 		r := httptest.NewRequestWithContext(t.Context(), method, "/api/mcp", nil)
 		r.Header.Set("Authorization", "Bearer "+secret)

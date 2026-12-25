@@ -10,12 +10,14 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Fabverse0/viastra/backend/internal/mcp/mcpdb"
@@ -180,6 +182,10 @@ type record struct {
 
 type recordKey struct{}
 
+// methods are what clients need besides tools/call. The SDK knows more, such as
+// subscriptions/listen, which would hold a request open forever.
+var methods = []string{"initialize", "ping", "server/discover", "tools/list"}
+
 const (
 	tooManyCalls = "Too many calls. Wait a minute before the next one."
 	notAnswered  = "Viastra could not answer. This is not caused by the input. Try again later."
@@ -191,6 +197,9 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 	return func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 			if method != "tools/call" {
+				if !slices.Contains(methods, method) && !strings.HasPrefix(method, "notifications/") {
+					return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "this server only has tools"}
+				}
 				return next(ctx, method, req)
 			}
 			seen := &record{tool: toolName(req), kinds: []string{}}

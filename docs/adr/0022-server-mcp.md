@@ -72,7 +72,7 @@ Pengguna ingin program AI yang sudah ia pakai (Claude Code dan Codex) bisa memba
 ### Teknis
 
 31. **SDK Go resmi** `github.com/modelcontextprotocol/go-sdk` v1.9.1. Lisensinya Apache-2.0, dengan sebagian kode lama MIT. Dirawat aktif dan mendukung protokol sampai 2026-07-28.
-32. **Streamable HTTP di `POST /api/mcp`, tanpa sesi**, dengan jawaban JSON biasa. Server gratis boleh tidur atau diganti di antara dua permintaan. `GET` dan `DELETE` dijawab 405, seperti yang diizinkan protokol.
+32. **Streamable HTTP di `POST /api/mcp`, tanpa sesi**, dengan jawaban JSON biasa. Server gratis boleh tidur atau diganti di antara dua permintaan. `GET` dan `DELETE` dijawab 405, seperti yang diizinkan protokol. Hanya metode yang dibutuhkan tool yang dilayani. Langganan (`subscriptions/listen`) ditolak, karena menahan permintaan tanpa batas dan server ini tidak punya kabar untuk dikirim.
 33. **Server MCP dibuat per permintaan** untuk satu token, dengan skema tool yang disimpan di memori. Tidak ada keadaan yang bisa tertukar antar token.
 34. **Hanya `Authorization: Bearer`.** Hash token dicari lewat indeks unik, lalu dibandingkan sekali lagi dengan waktu konstan. `RequireUser` hanya membaca cookie, jadi token tidak bisa membuka API biasa.
 35. **Batas**: isi permintaan 128 KiB, 10 detik untuk mengirimnya, 15 detik per panggilan, dua panggilan berjalan bersamaan di seluruh server, 60 panggilan dan 120 permintaan HTTP per menit per token. Panggilan dihitung satu per satu, karena protokol lama boleh menggabungkan beberapa panggilan dalam satu permintaan.
