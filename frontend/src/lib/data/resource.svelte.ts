@@ -98,22 +98,37 @@ export class Action {
 	pending = $state(false);
 	error = $state.raw<unknown>();
 
-	/** Resolves to whether the work succeeded, once the screen shows the result. */
-	async run(work: () => Promise<unknown>): Promise<boolean> {
+	/**
+	 * Resolves to whether the work succeeded, once the screen shows the result. That can take a
+	 * while, so `saved` is called as soon as the work is done, and the controls are free from then on.
+	 */
+	async run<Result>(
+		work: () => Promise<Result>,
+		saved?: (result: Result) => void
+	): Promise<boolean> {
 		if (this.pending) return false;
 		const restoreFocus = rememberFocus();
 		this.pending = true;
 		this.error = undefined;
+		let succeeded = false;
+		let freed = false;
 		try {
-			await work();
+			const result = await work();
+			succeeded = true;
+			if (saved) {
+				freed = true;
+				this.pending = false;
+				saved(result);
+			}
 		} catch (error) {
 			this.error = error;
 			noteSignedOut(error);
 		}
 		// Also after a failure: a request that timed out may still have been carried out.
 		await refreshAll();
-		this.pending = false;
+		// By now another run may have taken over the controls.
+		if (!freed) this.pending = false;
 		await restoreFocus();
-		return this.error === undefined;
+		return succeeded;
 	}
 }

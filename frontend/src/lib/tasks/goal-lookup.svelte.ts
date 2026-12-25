@@ -4,7 +4,7 @@ import type { Task } from '#lib/api/tasks.js';
 
 /**
  * Finds the goal of a task that belongs to a milestone. Its area follows that goal, but the API
- * only gives the milestone. Loaded once, and only when such a task is on screen.
+ * only gives the milestone. Do not wait for it: the tasks matter more than these names.
  */
 export class GoalLookup {
 	#goals = new SvelteMap<string, Goal | undefined>();
@@ -15,20 +15,25 @@ export class GoalLookup {
 	areaIdOf = (task: Task): string | undefined =>
 		task.areaId ?? this.goalOf(task)?.areaId ?? undefined;
 
-	/** Never fails: without an answer the task is shown without an area. */
+	/** Whether the goal of the task is still to come. */
+	isLoading = ({ milestoneId }: Task): boolean =>
+		milestoneId !== null && !this.#goals.has(milestoneId);
+
+	/** Loads again every time, because a goal can move to another area. Never fails. */
 	async load(tasks: Task[], signal: AbortSignal): Promise<void> {
 		const wanted = tasks.flatMap(({ milestoneId }) => milestoneId ?? []);
-		if (wanted.every((id) => this.#goals.has(id))) return;
+		if (wanted.length === 0) return;
 		try {
 			const { goals } = await listGoals({}, { signal });
 			const details = await Promise.all(goals.map(({ id }) => getGoal(id, { signal })));
 			for (const goal of details) {
 				for (const { id } of goal.milestones) this.#goals.set(id, goal);
 			}
-			// Of a goal in the archive. Asking again would not find it either.
-			for (const id of wanted) if (!this.#goals.has(id)) this.#goals.set(id, undefined);
 		} catch {
-			// The next reload tries again.
+			// What was known stays. The next reload tries again.
 		}
+		if (signal.aborted) return;
+		// Of a goal in the archive, or the request failed. The task is shown without an area then.
+		for (const id of wanted) if (!this.#goals.has(id)) this.#goals.set(id, undefined);
 	}
 }

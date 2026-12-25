@@ -132,6 +132,43 @@ describe('Action', () => {
 		expect(resource.data).toBe('current');
 	});
 
+	it('is free again once the work is saved, but ends with fresh data', async () => {
+		const answer = deferred<void>();
+		const stop = watch(() => answer.promise);
+		const action = new Action();
+		const saved = vi.fn();
+		let ended = false;
+		const run = action.run(() => Promise.resolve('result'), saved).then((ok) => (ended = ok));
+		await vi.waitFor(() => expect(saved).toHaveBeenCalledWith('result'));
+		expect([action.pending, ended]).toEqual([false, false]);
+		answer.resolve();
+		await run;
+		stop();
+		expect(ended).toBe(true);
+	});
+
+	it('keeps the state of a second run that starts before the first has fresh data', async () => {
+		const [refresh, work] = [deferred<void>(), deferred<void>()];
+		const stop = watch(() => refresh.promise);
+		const action = new Action();
+		const saved = vi.fn();
+		const first = action.run(() => Promise.resolve(), saved);
+		await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+		const second = action.run(() => work.promise);
+		refresh.resolve();
+		expect(await first).toBe(true);
+		expect(action.pending).toBe(true);
+		work.reject(new Error('down'));
+		expect(await second).toBe(false);
+		stop();
+	});
+
+	it('does not say that failed work is saved', async () => {
+		const saved = vi.fn();
+		await new Action().run(() => Promise.reject(new Error('down')), saved);
+		expect(saved).not.toHaveBeenCalled();
+	});
+
 	it('does not start twice', async () => {
 		const answer = deferred<void>();
 		const action = new Action();

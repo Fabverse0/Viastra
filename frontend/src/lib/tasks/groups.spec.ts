@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Area } from '#lib/api/areas.js';
 import type { Task, TaskDay } from '#lib/api/tasks.js';
 import type { DayItem } from './day';
-import { groupByArea, groupByDate, pairShort } from './groups';
+import { groupByArea, groupByDate, pairShort, withDay } from './groups';
 
 const today = '2026-12-25';
 const task = (id: string, fields: Partial<Task> = {}): Task => ({
@@ -113,4 +113,29 @@ describe('groupByDate', () => {
 	it('shows a recurring task today only while it is open today', () => {
 		expect(show([run, read])).toEqual([['Hari ini: run'], ['Berulang: read']]);
 	});
+});
+
+it('adds what belongs to today when the list does not reach that far', () => {
+	const run = task('run', { recurrenceRule: 'FREQ=DAILY', recurrenceStart: today });
+	const day: TaskDay = {
+		date: today,
+		focus: [],
+		dueTasks: [task('due', { dueDate: today }), task('done', { dueDate: today, completedAt: '' })],
+		occurrences: [
+			{ task: run, date: today, status: 'open', completedAt: null },
+			{ task: task('skipped'), date: today, status: 'skipped', completedAt: null }
+		],
+		completedTasks: [],
+		overdueTasks: [
+			task('late', { dueDate: '2026-12-01' }),
+			task('other', { dueDate: '2026-12-01' })
+		]
+	};
+	const ids = (listed: string[]) =>
+		withDay(
+			listed.map((id) => task(id)),
+			day,
+			({ id }) => id !== 'other'
+		).map(({ id }) => id);
+	expect(ids(['a', 'due'])).toEqual(['a', 'due', 'late', 'run']);
 });
