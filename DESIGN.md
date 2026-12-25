@@ -156,7 +156,7 @@ Kartu memakai garis dalam `inset 0 0 0 1px #ffffffe6` dan satu bayangan pendek `
 - Tinggi bar 70, jarak dari tepi 12, dari bawah 14 ditambah `safe-area-inset-bottom`. Tombol tambah 50.
 - Cari dan "Perlu dilihat" ada di kanan atas halaman.
 
-Menu hanya memuat halaman yang sudah ada. Kalender baru muncul di menu setelah halamannya jadi.
+Menu hanya memuat halaman yang sudah ada. Kalender baru muncul di menu setelah halamannya jadi. Sebelum itu, tempatnya di bar HP dipakai Goal supaya tombol tambah tetap di tengah.
 
 ---
 
@@ -323,3 +323,4 @@ Cadra, Corbel, Welvy, dan sebuah dashboard HR dipakai sebagai inspirasi susunan.
 | Tanggal | Perubahan |
 | --- | --- |
 | 2026-12-25 | Versi pertama, dari konsep yang disetujui. |
+| 2026-12-25 | Tempat Kalender di bar HP dipakai Goal dulu sampai halaman Kalender jadi. |

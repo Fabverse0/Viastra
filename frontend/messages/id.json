@@ -184,8 +184,8 @@
 	"error_not_loggable": "Angka hanya bisa dicatat di goal yang aktif atau dijeda.",
 	"error_order": "Daftarnya sudah berubah. Lihat urutan yang baru, lalu coba lagi.",
 	"error_inbox_content": "Isinya wajib ada dan paling panjang 10.000 karakter.",
-	"error_processed": "Ini sudah diurutkan, mungkin di perangkat lain.",
-	"error_inbox_archived": "Ini sudah diarsipkan. Pulihkan dulu sebelum mengurutkannya.",
+	"error_processed": "Ini sudah dipilah, mungkin di perangkat lain.",
+	"error_inbox_archived": "Ini sudah diarsipkan. Pulihkan dulu sebelum memilahnya.",
 	"error_document_size": "Dokumennya terlalu besar. Batasnya 200 KiB.",
 	"goal_active": "Aktif",
 	"goal_paused": "Dijeda",
@@ -247,8 +247,8 @@
 	"milestone_task_add": "Tambah tugas",
 	"inbox_new": "Apa yang ada di pikiranmu?",
 	"inbox_add": "Simpan ke inbox",
-	"inbox_pending": "Belum diurutkan",
-	"inbox_processed": "Sudah diurutkan",
+	"inbox_pending": "Belum dipilah",
+	"inbox_processed": "Sudah dipilah",
 	"inbox_empty": "Tidak ada apa-apa di sini.",
 	"inbox_sort": "Urutkan",
 	"inbox_sort_as": "Simpan sebagai",
@@ -317,7 +317,7 @@
 	"shell_nothing": "Tidak ada yang perlu dilihat sekarang.",
 	"shell_late": "Terlambat",
 	"shell_late_since": "Terlambat, seharusnya {date}",
-	"shell_inbox_count": "{count} belum diurutkan",
+	"shell_inbox_count": "{count} belum dipilah",
 	"shell_open_today": "{count} tugas belum selesai hari ini",
 	"shell_add_task": "Tambah tugas",
 	"shell_capture": "Catat cepat ke Inbox",
@@ -346,5 +346,5 @@
 	"search_log": "Log harian",
 	"search_due": "batas {date}",
 	"search_done": "selesai",
-	"search_sorted": "sudah diurutkan"
+	"search_sorted": "sudah dipilah"
 }

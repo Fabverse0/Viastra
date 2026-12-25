@@ -19,7 +19,7 @@
 	import { currentState } from './shell/current.js';
 	import MoreDialog from './shell/MoreDialog.svelte';
 	import OfflineNote from './shell/OfflineNote.svelte';
-	import { more, pill, settings, tasks, today, type Place } from './shell/places.js';
+	import { goals, more, pill, settings, tasks, today, type Place } from './shell/places.js';
 	import Dialog from './ui/Dialog.svelte';
 
 	let {
@@ -148,6 +148,12 @@
 					</a>
 				</li>
 				<li>
+					<a href={resolve(goals.route)} aria-current={marked(goals)}>
+						<goals.icon weight="bold" aria-hidden="true" />
+						{goals.label()}
+					</a>
+				</li>
+				<li>
 					<button
 						type="button"
 						class="plus"
@@ -259,7 +265,7 @@
 	}
 	.bottom ul {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		align-items: center;
 		min-height: 4.375rem;
 	}
@@ -274,7 +280,7 @@
 		min-height: 3.75rem;
 		padding: 0.5rem 0 0.4375rem;
 		border-radius: 1.875rem;
-		/* Grows with the text size of the phone, but never past its own quarter of the bar. */
+		/* Grows with the text size of the phone, but never past its own part of the bar. */
 		font-size: min(0.8125rem, 4.1vw);
 		font-weight: 600;
 		line-height: 1.2;
