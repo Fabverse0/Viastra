@@ -24,8 +24,10 @@ import (
 )
 
 const (
-	notePartChars  = 8000
-	textChars      = 4000
+	notePartChars = 8000
+	// A page has at most 8 times two texts, 40000 characters. Above 50000, Claude Code
+	// puts an answer into a file on the computer of the user.
+	textChars      = 2500
 	textsPerPage   = 8
 	maxSearchSkip  = 200
 	completedItems = 20

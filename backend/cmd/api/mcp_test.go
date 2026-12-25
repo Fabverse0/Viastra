@@ -445,7 +445,7 @@ func TestPagesOfLongAnswers(t *testing.T) {
 	for i := range 20 {
 		text := fmt.Sprintf("Day %d", i)
 		if i == 3 {
-			text = strings.Repeat("x", 4001)
+			text = strings.Repeat("x", 2501)
 		}
 		date := today.AddDate(0, 0, -i).Format(time.DateOnly)
 		a.call("PATCH", "/api/daily-logs/"+date, session, fmt.Sprintf(`{"note":%q}`, text), 200)
