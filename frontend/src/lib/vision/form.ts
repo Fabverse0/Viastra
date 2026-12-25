@@ -11,6 +11,7 @@ import type {
 import { formatNumber } from '#lib/numbers.js';
 
 const HIGHEST_PRICE = 999_999_999_999.99;
+const LONGEST_ADDRESS = 2000;
 
 /** A textarea writes every line break as \n, also in text that was stored with \r\n. */
 const lines = (text: string) => text.replace(/\r\n?/g, '\n');
@@ -30,13 +31,22 @@ export function parsePrice(text: string): number | null | undefined {
 	return price > 0 && price <= HIGHEST_PRICE ? price : undefined;
 }
 
+/**
+ * A browser opens "promo-50%-off", but the backend only takes a percent sign that is written as %25.
+ * It does not mind one in the query, so that part stays as it was stored.
+ */
+function encodePercents(address: string): string {
+	return address.replace(/^[^?#]*|#.*$/g, (part) => part.replace(/%(?![\da-f]{2})/gi, '%25'));
+}
+
 /** Null when empty, undefined when the backend would refuse it. "toko.com/a" gets https:// first. */
 export function webAddress(text: string): string | null | undefined {
 	const typed = text.trim();
 	if (!typed) return null;
 	const complete = /^https?:\/\//i.test(typed);
-	const address = complete ? typed : `https://${typed}`;
+	const address = encodePercents(complete ? typed : `https://${typed}`);
 	if (/\s/.test(typed) || !URL.canParse(address)) return undefined;
+	if ([...address].length > LONGEST_ADDRESS) return undefined;
 	const { hostname, username, password } = new URL(address);
 	if (username || password || (!complete && !hostname.includes('.'))) return undefined;
 	return address;

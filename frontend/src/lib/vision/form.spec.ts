@@ -81,6 +81,20 @@ describe('webAddress', () => {
 		(text) => expect(webAddress(text)).toBeUndefined()
 	);
 
+	it('makes a stray percent sign readable, but leaves the query as it is stored', () => {
+		expect(webAddress('https://toko.example/promo-50%-off#5%')).toBe(
+			'https://toko.example/promo-50%25-off#5%25'
+		);
+		const stored = 'https://toko.example/a%20b?diskon=50%&x=1#c%25';
+		expect(webAddress(stored)).toBe(stored);
+	});
+
+	it('refuses more than the 2,000 characters that are stored', () => {
+		const start = 'https://a.example/';
+		expect(webAddress(start + 'a'.repeat(2000 - start.length))).toHaveLength(2000);
+		expect(webAddress(start + 'a'.repeat(2001 - start.length))).toBeUndefined();
+	});
+
 	it('refuses spaces and passwords, which the backend does not store', () => {
 		expect(webAddress('https://a.example/a b')).toBeUndefined();
 		expect(webAddress('https://me:secret@a.example')).toBeUndefined();
