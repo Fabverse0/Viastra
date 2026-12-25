@@ -142,6 +142,12 @@
 }
 
 @layer base {
+	/* Keeps a title such as "Pengaturan" on one line beside the buttons in the corner. */
+	@media (width < 22.5rem) {
+		:root {
+			--text-page: 1.9375rem;
+		}
+	}
 	@media (width >= 48rem) {
 		:root {
 			--radius-card: 1.75rem;
@@ -158,12 +164,9 @@
 		background: var(--color-ground);
 		-webkit-tap-highlight-color: transparent;
 		-webkit-text-size-adjust: 100%;
-		scrollbar-gutter: stable;
+		scrollbar-color: var(--color-line) transparent;
 		/* Stops the floating menus from covering whatever receives focus. */
 		@apply max-md:scroll-pb-32 md:scroll-pt-28;
-	}
-	html:has(dialog:modal) {
-		overflow: hidden;
 	}
 	body {
 		@apply flex min-h-dvh flex-col font-sans text-foreground;
@@ -289,11 +292,13 @@
 	.icon-button {
 		position: relative;
 		flex: none;
-		width: 3rem;
+		/* With larger text on a phone the buttons must leave room for the title beside them. */
+		width: min(3rem, 14vw);
+		min-height: min(3rem, 14vw);
 		border-radius: 50%;
 		background: var(--color-sheet);
 		color: var(--color-ink);
-		font-size: 1.4375rem;
+		font-size: min(1.4375rem, 7vw);
 		box-shadow:
 			inset 0 0 0 1px #ffffff,
 			0 8px 18px -12px #00000040;
