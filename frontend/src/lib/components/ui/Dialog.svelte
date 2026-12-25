@@ -99,6 +99,9 @@
 	}
 	dialog::backdrop {
 		background: #11111155;
+		/* Keeps the page behind it still. */
+		overflow: hidden;
+		overscroll-behavior: contain;
 	}
 	.content {
 		max-height: inherit;

@@ -51,7 +51,8 @@
 		} catch {
 			// Without storage it may land more than once a day, which does no harm.
 		}
-		navigator.vibrate?.(14);
+		// Browsers refuse, with an error in the console, until someone has touched the page.
+		if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(14);
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		svg.animate(
 			[

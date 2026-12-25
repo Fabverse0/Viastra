@@ -27,7 +27,7 @@
 	const cap = $derived(compact || segments.length > 10 ? 'butt' : 'round');
 </script>
 
-<div class={['ring', compact && 'compact']} role="img" aria-label={label}>
+<div class={['goal-ring', compact && 'compact']} role="img" aria-label={label}>
 	<svg viewBox="0 0 200 200" aria-hidden="true">
 		<g transform="rotate(-90 100 100)">
 			{#each arcs as { from, to, tone }, index (index)}
@@ -57,7 +57,7 @@
 </div>
 
 <style>
-	.ring {
+	.goal-ring {
 		position: relative;
 		flex: none;
 		width: 13.25rem;
@@ -96,7 +96,7 @@
 		letter-spacing: -0.045em;
 	}
 	@media (width >= 48rem) {
-		.ring:not(.compact) {
+		.goal-ring:not(.compact) {
 			width: 14.75rem;
 		}
 	}
