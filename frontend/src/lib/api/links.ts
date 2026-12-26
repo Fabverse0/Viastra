@@ -28,13 +28,9 @@ export type LinkedItem =
 	/** The date is the day of the log. */
 	| Item<'daily_log', { title: null; date: string }>
 	/** The date is the start of the period. */
-	| Item<'review', { title: null; date: string; kind: ReviewKind }>;
-
-/**
- * Texts can link to events as [[event:id]], and the API returns them too. Not in LinkedItem while
- * the pages have no name and address for one. The date is the first day of the event.
- */
-export type LinkedEvent = Item<'event', { title: string; date: string }>;
+	| Item<'review', { title: null; date: string; kind: ReviewKind }>
+	/** The date is its first day. */
+	| Item<'event', { title: string; date: string }>;
 
 export type LinkType = LinkedItem['type'];
 export type LinkList = { items: LinkedItem[]; hasMore: boolean };
@@ -46,16 +42,12 @@ export type ItemLinks = {
 };
 
 /** Links to items that do not exist are left out. Each list holds at most 100 items. */
-export async function getLinks(
-	type: LinkType | LinkedEvent['type'],
-	id: string,
-	options?: ApiOptions
-) {
+export async function getLinks(type: LinkType, id: string, options?: ApiOptions) {
 	return request<ItemLinks>(`/links/${pathSegment(type)}/${pathSegment(id)}`, options);
 }
 
 /** Markdown for a link. It keeps working when the item gets a new title. */
-export function linkMarkdown(type: LinkType | LinkedEvent['type'], id: string, label = '') {
+export function linkMarkdown(type: LinkType, id: string, label = '') {
 	const text = label
 		.replace(/\s+/g, ' ')
 		.replaceAll('[', '(')

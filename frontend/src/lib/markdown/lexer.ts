@@ -53,7 +53,7 @@ export function destination(href: string) {
 	if (!href.startsWith('/') || href.startsWith('//')) return;
 	const path = new URL(href, 'https://local.invalid').pathname;
 	if (
-		/^\/(?:(?:tasks|notes|goals|log|achievements)(?:\/[\w-]+)?|(?:reviews|vision)(?:\/[\w-]+\/[\w-]+)?|timeline|settings|inbox)?\/?$/.test(
+		/^\/(?:(?:tasks|notes|goals|log|achievements)(?:\/[\w-]+)?|(?:reviews|vision)(?:\/[\w-]+\/[\w-]+)?|timeline|settings|inbox|calendar)?\/?$/.test(
 			path
 		)
 	) {
