@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addLink,
+	isTooLong,
 	linkHref,
 	moveLink,
 	newLink,
@@ -41,6 +42,16 @@ describe('webAddress', () => {
 			expect(webAddress(text), text).toBeUndefined();
 		}
 	});
+});
+
+it('tells an address that is too long from one that is wrong', () => {
+	const rest = 'a.test/' + 'x'.repeat(1985);
+	expect(isTooLong(` https://${rest} `)).toBe(false);
+	expect(isTooLong(`https://${rest}x`)).toBe(true);
+	// It is stored with https in front.
+	expect(isTooLong(rest)).toBe(false);
+	expect(isTooLong(`${rest}x`)).toBe(true);
+	expect(isTooLong('sertifikat')).toBe(false);
 });
 
 it('only links to http and https', () => {

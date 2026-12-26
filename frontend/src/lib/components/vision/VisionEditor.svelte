@@ -5,12 +5,13 @@
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import { useDraft } from '#lib/data/draft.svelte.js';
-	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
+	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { choosableAreas } from '#lib/goals/areas.js';
 	import { areaLabel } from '#lib/goals/describe.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
+	import { archiveVisionItem } from '#lib/vision/change.js';
 	import { visionChanges, visionForm, type VisionForm } from '#lib/vision/form.js';
 	import VisionError from './VisionError.svelte';
 	import VisionFields from './VisionFields.svelte';
@@ -65,19 +66,9 @@
 
 	async function archive() {
 		if (draft.changed && !confirm(m.goal_archive_unsaved())) return;
-		const { id, title } = item;
-		const done = await action.run(async () =>
-			accept(await patchVisionItem(id, { archived: true }))
-		);
-		if (!done) return;
+		if (!(await archiveVisionItem(action, item, accept))) return;
+		draft.discard();
 		open = false;
-		toast.show({
-			text: m.vision_put_away({ title }),
-			undo: async () => {
-				await patchVisionItem(id, { archived: false });
-				await refreshAll();
-			}
-		});
 	}
 </script>
 

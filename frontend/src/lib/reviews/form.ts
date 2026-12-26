@@ -19,9 +19,12 @@ export function reviewChanges(stored: Stored, form: ReviewForm): PatchReviewInpu
 	return changes;
 }
 
-/** Turns pasted lines into one, and leaves the space that someone is typing. */
+/**
+ * Turns pasted lines into one, and leaves the space that someone is typing. The backend refuses
+ * control characters, which nobody can see.
+ */
 export function oneLine(text: string): string {
-	return text.replace(/[\t\r\n]+/g, ' ');
+	return text.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ');
 }
 
 export type ReviewState = 'empty' | 'started' | 'done';

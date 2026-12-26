@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 import type { IconComponentProps } from 'phosphor-svelte';
 import BinocularsIcon from 'phosphor-svelte/lib/BinocularsIcon';
+import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
 import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon';
 import ClipboardTextIcon from 'phosphor-svelte/lib/ClipboardTextIcon';
 import GiftIcon from 'phosphor-svelte/lib/GiftIcon';
@@ -13,7 +14,7 @@ import { resolve } from '$app/paths';
 import type { SearchResult } from '#lib/api/search.js';
 import { formatShortDay } from '#lib/dates.js';
 import type { Attention } from '#lib/components/shell/attention.js';
-import { reviewLabel } from '#lib/notes/targets.js';
+import { calendarHref, reviewLabel } from '#lib/notes/targets.js';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Something that can be opened from the search panel. */
@@ -113,6 +114,14 @@ export function searchEntry(result: SearchResult): Entry {
 				href: resolve('/(app)/vision/board/[id]', { id }),
 				title: result.title,
 				detail: m.nav_vision_board()
+			};
+		case 'event':
+			return {
+				key,
+				icon: CalendarBlankIcon,
+				href: calendarHref({ event: id }),
+				title: result.title,
+				detail: join(m.note_event(), formatShortDay(result.date))
 			};
 		case 'affirmation':
 			return {

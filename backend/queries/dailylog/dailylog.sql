@@ -9,14 +9,14 @@ WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND s
 ORDER BY log_date;
 
 -- name: SummarizeMood :one
-SELECT count(*) AS days_recorded, COALESCE(round(avg(mood), 1), 0)::double precision AS average
+SELECT count(*) AS days_recorded, COALESCE(round(avg(mood), 3), 0)::double precision AS average
 FROM daily_logs
 WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
   AND mood IS NOT NULL;
 
 -- name: SummarizeMoodByMonth :many
 SELECT EXTRACT(MONTH FROM log_date)::integer AS month,
-       count(*) AS days_recorded, round(avg(mood), 1)::double precision AS average
+       count(*) AS days_recorded, round(avg(mood), 3)::double precision AS average
 FROM daily_logs
 WHERE user_id = sqlc.arg(user_id) AND log_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
   AND mood IS NOT NULL

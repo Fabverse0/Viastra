@@ -4286,7 +4286,7 @@ components:
       required: [average, daysRecorded]
       additionalProperties: false
       properties:
-        average: {type: [number, "null"], description: Null when no mood was recorded.}
+        average: {type: [number, "null"], description: Rounded to three decimals. Null when no mood was recorded.}
         daysRecorded: {type: integer}
     ReviewDatedItems:
       type: object

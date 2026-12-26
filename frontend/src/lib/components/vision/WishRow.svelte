@@ -9,21 +9,19 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeWish } from '#lib/vision/describe.js';
 	import { wishState } from '#lib/vision/wish.js';
-	import { fulfil } from '#lib/vision/fulfil.js';
-	import VisionError from './VisionError.svelte';
 
 	let {
 		wish,
 		goal,
 		timeZone,
-		accept
+		onfulfil
 	}: {
 		wish: Wish;
 		/** The goal that opens it, when it is known. */
 		goal?: Goal;
 		timeZone: string;
-		/** Shows the answer to a change. */
-		accept: (wish: Wish) => void;
+		/** The row may move to another group meanwhile, so the list shows what went wrong. */
+		onfulfil: (action: Action, wish: Wish, fulfilled: boolean) => Promise<void>;
 	} = $props();
 
 	const action = new Action();
@@ -57,9 +55,8 @@
 			<Tick
 				checked={state === 'fulfilled'}
 				label={m.wish_fulfil_name({ title: wish.title })}
-				onchange={(fulfilled: boolean) => fulfil(action, wish, fulfilled, accept)}
+				onchange={(fulfilled: boolean) => onfulfil(action, wish, fulfilled)}
 			/>
 		{/if}
 	</div>
-	<VisionError error={action.error} />
 </li>
