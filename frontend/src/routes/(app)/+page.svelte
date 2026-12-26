@@ -184,7 +184,15 @@
 			{/if}
 			{#if extras.data?.affirmation}
 				<section class="px-5 pt-3 md:px-6">
-					<h2 class="text-caption text-muted-foreground">{m.today_affirmation()}</h2>
+					<h2 class="text-caption text-muted-foreground">
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+						<a
+							class="-my-3 inline-flex min-h-11 items-center underline underline-offset-4"
+							href="{resolve('/(app)/vision')}?view=affirmations"
+						>
+							{m.today_affirmation()}
+						</a>
+					</h2>
 					<p class="mt-1 text-group wrap-anywhere whitespace-pre-line">
 						{extras.data.affirmation}
 					</p>

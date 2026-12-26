@@ -138,7 +138,9 @@
 			href={resolve('/(app)/tasks/[id]', { id: task.id })}
 			class={[
 				'title wrap-anywhere',
-				lead ? 'block text-focus text-balance' : 'text-task',
+				lead
+					? 'block text-focus text-balance'
+					: 'inline-block min-w-11 align-top text-task leading-6',
 				(done || item.status === 'skipped') && 'text-muted-foreground'
 			]}
 		>
@@ -185,7 +187,23 @@
 
 <style>
 	.title {
+		position: relative;
 		text-underline-offset: 4px;
+	}
+	/*
+	 * The title and the button below it are small to look at, but 44px to touch. Each reaches away
+	 * from the other, so that a tap on a title never skips the task.
+	 */
+	.title::after,
+	.inline::after {
+		content: '';
+		position: absolute;
+	}
+	.title::after {
+		inset: -0.875rem 0 -0.5rem;
+	}
+	.inline::after {
+		inset: -0.125rem -0.5rem -1.375rem;
 	}
 	/* The line through each row of a title. A line of its own could not follow the text. */
 	.strike {
@@ -204,18 +222,12 @@
 	:global(.card-ink) .late {
 		color: var(--color-late-soft);
 	}
-	/* Small to look at, but 44px to touch. */
 	.inline {
 		position: relative;
 		color: var(--foreground);
 		font-weight: 650;
 		text-decoration: underline;
 		text-underline-offset: 3px;
-	}
-	.inline::after {
-		content: '';
-		position: absolute;
-		inset: -0.8125rem -0.5rem;
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.title:hover {

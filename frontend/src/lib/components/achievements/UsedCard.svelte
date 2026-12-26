@@ -26,6 +26,7 @@
 	const id = $props.id();
 	const posted = $derived(achievement.linkedinPostedOn);
 	let choosing = $state(false);
+	let toggle = $state<HTMLButtonElement>();
 	/** Undefined until someone chooses a date. */
 	let typed = $state<string>();
 	const date = $derived(typed ?? posted ?? today);
@@ -33,8 +34,11 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
 		if (date !== posted && !(await mark(date))) return;
 		typed = undefined;
+		// The form is about to be hidden, with the focus in it.
+		if (form.contains(document.activeElement)) toggle?.focus();
 		choosing = false;
 	}
 </script>
@@ -61,6 +65,7 @@
 			<button
 				type="button"
 				class="button"
+				bind:this={toggle}
 				aria-expanded={choosing}
 				aria-controls="{id}-form"
 				onclick={() => (choosing = !choosing)}

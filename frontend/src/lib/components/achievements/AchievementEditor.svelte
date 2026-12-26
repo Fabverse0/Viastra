@@ -3,7 +3,6 @@
 	import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 	import {
 		getAchievement,
-		patchAchievement,
 		type Achievement,
 		type PatchAchievementInput
 	} from '#lib/api/achievements.js';
@@ -72,7 +71,7 @@
 	}
 
 	async function archive() {
-		const { id, title } = achievement;
+		const { title } = achievement;
 		await action.run(
 			() => send({ archived: true }),
 			() => {
@@ -80,7 +79,7 @@
 				toast.show({
 					text: m.goal_put_away({ title }),
 					undo: async () => {
-						await patchAchievement(id, { archived: false });
+						await send({ archived: false });
 						await refreshAll();
 					}
 				});

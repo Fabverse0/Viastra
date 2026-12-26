@@ -11,6 +11,7 @@
 	} from '#lib/api/achievements.js';
 	import {
 		addLink,
+		isTooLong,
 		linkHref,
 		MAX_LINKS,
 		moveLink,
@@ -89,12 +90,22 @@
 		);
 	}
 
+	/** The link is gone, but what was typed for it can still become a new one. */
+	function keepTyped(used: string, { link }: Place) {
+		if (differs(forms[used], link) && !differs(forms[NEW], blank)) {
+			forms[NEW] = forms[used];
+			delete forms[used];
+			chosen = undefined;
+		}
+		return m.achievement_link_gone();
+	}
+
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (!form) return;
 		const link = newLink(form);
 		if (!link) {
-			problem = m.achievement_link_invalid();
+			problem = isTooLong(form.url) ? m.achievement_link_too_long() : m.achievement_link_invalid();
 			document.getElementById(`${id}-url`)?.focus();
 			return;
 		}
@@ -102,7 +113,7 @@
 		const used = key;
 		await change(
 			(list) => (place ? replaceLink(list, place, link) : addLink(list, link)),
-			place ? m.achievement_link_gone : m.achievement_link_full,
+			place ? () => keepTyped(used, place) : m.achievement_link_full,
 			() => {
 				delete forms[used];
 				editing = false;
@@ -249,67 +260,67 @@
 			{#if problem}<p class="mt-2 text-late">{problem}</p>{/if}
 		</div>
 	{/if}
-</section>
 
-<Dialog
-	bind:open={editing}
-	title={chosen ? m.achievement_link_edit() : m.achievement_link_add()}
-	onclose={() => (problem = '')}
->
-	{#if form}
-		<form onsubmit={save} novalidate>
-			<fieldset disabled={action.pending} class="min-w-0 space-y-4" data-autofocus>
-				<div>
-					<label for="{id}-url" class="mb-1.5 block text-sm font-semibold">
-						{m.achievement_link_url()}
-					</label>
-					<input
-						id="{id}-url"
-						class="field"
-						inputmode="url"
-						autocapitalize="none"
-						autocorrect="off"
-						autocomplete="off"
-						spellcheck="false"
-						placeholder="https://"
-						maxlength="2000"
-						aria-invalid={problem !== ''}
-						aria-describedby="{id}-problem"
-						bind:value={forms[key].url}
-					/>
+	<!-- In the section, so that focus finds its heading when the link that opened it is gone. -->
+	<Dialog
+		bind:open={editing}
+		title={chosen ? m.achievement_link_edit() : m.achievement_link_add()}
+		onclose={() => (problem = '')}
+	>
+		{#if form}
+			<form onsubmit={save} novalidate>
+				<fieldset disabled={action.pending} class="min-w-0 space-y-4" data-autofocus>
+					<div>
+						<label for="{id}-url" class="mb-1.5 block text-sm font-semibold">
+							{m.achievement_link_url()}
+						</label>
+						<input
+							id="{id}-url"
+							class="field"
+							inputmode="url"
+							autocapitalize="none"
+							autocorrect="off"
+							autocomplete="off"
+							spellcheck="false"
+							placeholder="https://"
+							aria-invalid={problem !== ''}
+							aria-describedby="{id}-problem"
+							bind:value={forms[key].url}
+						/>
+					</div>
+					<div>
+						<label for="{id}-label" class="mb-1.5 block text-sm font-semibold">
+							{m.achievement_link_label()}
+						</label>
+						<input
+							id="{id}-label"
+							class="field"
+							autocomplete="off"
+							maxlength="100"
+							bind:value={forms[key].label}
+						/>
+					</div>
+				</fieldset>
+				<div id="{id}-problem" role="alert">
+					{#if problem}<p class="mt-3 text-late">{problem}</p>{/if}
 				</div>
-				<div>
-					<label for="{id}-label" class="mb-1.5 block text-sm font-semibold">
-						{m.achievement_link_label()}
-					</label>
-					<input
-						id="{id}-label"
-						class="field"
-						autocomplete="off"
-						maxlength="100"
-						bind:value={forms[key].label}
-					/>
-				</div>
-			</fieldset>
-			<div id="{id}-problem" role="alert">
-				{#if problem}<p class="mt-3 text-late">{problem}</p>{/if}
-			</div>
-			<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>
-				{action.pending ? m.saving() : chosen ? m.save() : m.achievement_link_add()}
-			</button>
-		</form>
-		<ErrorNote error={action.error} />
-		{#if chosen}
-			<div class="mt-5 border-t border-hairline pt-5">
-				<button
-					type="button"
-					class="button"
-					aria-disabled={action.pending}
-					onclick={() => void remove()}
-				>
-					{m.achievement_link_remove()}
+				<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>
+					{action.pending ? m.saving() : chosen ? m.save() : m.achievement_link_add()}
 				</button>
-			</div>
+			</form>
+			<ErrorNote error={action.error} />
+			{#if chosen}
+				<div class="mt-5 border-t border-hairline pt-5">
+					<button
+						type="button"
+						class="button"
+						aria-disabled={action.pending}
+						onclick={() => void remove()}
+					>
+						{m.achievement_link_remove()}
+					</button>
+				</div>
+			{/if}
 		{/if}
-	{/if}
-</Dialog>
+	</Dialog>
+</section>

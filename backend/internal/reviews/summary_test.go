@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 )
 
@@ -50,7 +51,7 @@ func TestReviewSummaryAreasAndMood(t *testing.T) {
 	if len(automatic) != 1 || automatic[0].Title != "Automatic goal" || automatic[0].Progress == nil || *automatic[0].Progress != 50 {
 		t.Fatalf("automatic goals = %+v", automatic)
 	}
-	if got.Mood.DaysRecorded != 3 || got.Mood.Average == nil || *got.Mood.Average != 3.7 {
+	if got.Mood.DaysRecorded != 3 || got.Mood.Average == nil || *got.Mood.Average != 3.667 {
 		t.Fatalf("mood = %+v", got.Mood)
 	}
 	a.exec(t, "UPDATE goals SET manual_progress = 21 WHERE user_id = $1 AND title = 'Paused manual'", a.user)
@@ -198,5 +199,19 @@ func TestReviewSummaryFulfilledWishes(t *testing.T) {
 	got := a.detail(t, http.MethodGet, path, "").Summary.FulfilledWishes
 	if got.Count != 27 || len(got.Items) != 20 || got.Items[0].Title != "Last moment" {
 		t.Fatalf("count = %d with %d items, first = %+v", got.Count, len(got.Items), got.Items[0])
+	}
+}
+
+func TestReviewMoodAverageKeepsItsSide(t *testing.T) {
+	a := newTestApp(t)
+	// 9 times 2 and 8 times 3 is 2.47, which is closer to 2. One decimal would make it 2.5.
+	a.exec(t, `INSERT INTO daily_logs (user_id, log_date, mood)
+		SELECT $1, DATE '2026-11-01' + n, CASE WHEN n < 9 THEN 2 ELSE 3 END FROM generate_series(0, 16) AS n`, a.user)
+	month := a.detail(t, http.MethodGet, reviewsPath+"/monthly/2026-11-01", "").Summary.Mood
+	year := a.detail(t, http.MethodGet, reviewsPath+"/yearly/2026-11-01", "").Summary.Year.Months[10].Mood
+	for name, mood := range map[string]dailylog.MoodSummary{"month": month, "month of the year": year} {
+		if mood.DaysRecorded != 17 || mood.Average == nil || *mood.Average != 2.471 {
+			t.Errorf("mood of the %s = %+v", name, mood)
+		}
 	}
 }

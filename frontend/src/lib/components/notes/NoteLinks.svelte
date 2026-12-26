@@ -12,8 +12,7 @@
 		<ul class="mt-2">
 			{#each list.items as item (item.type + item.id)}
 				<li>
-					<!-- itemHref resolves the address. -->
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- Resolved by itemHref. -->
 					<a
 						class="flex min-h-12 flex-wrap items-baseline gap-x-2 py-3 wrap-anywhere"
 						href={itemHref(item)}
