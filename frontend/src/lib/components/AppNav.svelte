@@ -34,7 +34,10 @@
 	} = $props();
 
 	const attention = useResource(loadAttention);
-	const waiting = $derived((attention.data?.late.length ?? 0) + (attention.data?.inbox ?? 0));
+	const waiting = $derived.by(() => {
+		const { late, inbox, proposals } = attention.data ?? { late: [], inbox: 0, proposals: 0 };
+		return late.length + inbox + proposals;
+	});
 	const user = $derived(page.data.user as User);
 
 	let searching = $state(false);

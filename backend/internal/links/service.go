@@ -68,13 +68,23 @@ func (b *Batch) Add(in *archive.Reader, userID pgtype.UUID, sourceType string, s
 	if !in.OK() {
 		return nil // Nothing of this file will be stored.
 	}
+	b.add(userID, sourceType, sourceID, found)
+	return nil
+}
+
+// AddNew takes the links of an item that does not come from an export of Viastra. The
+// caller bounds how many texts it adds.
+func (b *Batch) AddNew(userID pgtype.UUID, sourceType string, sourceID pgtype.UUID, texts ...string) {
+	b.add(userID, sourceType, sourceID, targets(ref{sourceType, sourceID}, texts))
+}
+
+func (b *Batch) add(userID pgtype.UUID, sourceType string, sourceID pgtype.UUID, found []ref) {
 	for i, target := range found {
 		b.rows = append(b.rows, linksdb.RestoreLinksParams{
 			UserID: userID, SourceType: sourceType, SourceID: sourceID,
 			TargetType: target.kind, TargetID: target.id, Position: int32(i) + 1,
 		})
 	}
-	return nil
 }
 
 // Store writes the links in the transaction that stores the items.

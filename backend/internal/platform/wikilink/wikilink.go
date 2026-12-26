@@ -166,15 +166,7 @@ func scanLine(line string, offset int, yield func(match) bool) bool {
 	}
 	row, _ := cutQuotes(line, len(line))
 	inTable := strings.HasPrefix(row, "|")
-	// Where the last run of backticks of each length starts. It tells whether a code
-	// span is ever closed without looking ahead again and again.
-	last := map[int]int{}
-	for i := 0; i < len(line); i++ {
-		if n := run(line[i:], '`'); n > 0 {
-			last[n] = i
-			i += n
-		}
-	}
+	last := lastRuns(line)
 	for i := 0; i < len(line); {
 		switch line[i] {
 		case '\\':
@@ -201,6 +193,19 @@ func scanLine(line string, offset int, yield func(match) bool) bool {
 		}
 	}
 	return true
+}
+
+// lastRuns tells where the last run of backticks of each length starts. It shows
+// whether a code span is ever closed without looking ahead again and again.
+func lastRuns(line string) map[int]int {
+	last := map[int]int{}
+	for i := 0; i < len(line); i++ {
+		if n := run(line[i:], '`'); n > 0 {
+			last[n] = i
+			i += n
+		}
+	}
+	return last
 }
 
 // spanEnd returns the end of the code span whose text starts at i. A run of exactly
