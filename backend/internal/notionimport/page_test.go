@@ -131,6 +131,16 @@ func TestConvertValue(t *testing.T) {
 	}
 }
 
+// Text in square and round brackets is only a file when the export has one there.
+func TestLooksLikeALink(t *testing.T) {
+	c := testConverter("en")
+	c.has = func(name string) bool { return name == "Export/Home "+idA+"/a.pdf" }
+	got := c.body("handlers[0](event.target) [Site](example.com) [a](a.pdf) ![b](gone.png)")
+	if want := "handlers[0](event.target) [Site](example.com) (file `a` was not imported) (image `b` was not imported)"; got != want {
+		t.Errorf("%s\nwant\n%s", got, want)
+	}
+}
+
 // The database indexes the links of what convert writes, so both must agree on them.
 func TestConvertedLinksAreRead(t *testing.T) {
 	text := testConverter("id").body("| [a | b](x%20" + idB + ".md) |\n\n[c](x%20" + idB + ".md)")

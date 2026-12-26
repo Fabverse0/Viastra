@@ -4,7 +4,7 @@ import { request, type ApiOptions } from './client';
 const TIMEOUT_MS = 16 * 60_000;
 
 export type NotionLeftOutReason =
-	'empty' | 'too_long' | 'unreadable' | 'unsafe_path' | 'database_without_pages';
+	'empty' | 'too_long' | 'unreadable' | 'unsafe_path' | 'database_without_pages' | 'duplicate';
 
 export type NotionImportResult = {
 	dryRun: boolean;

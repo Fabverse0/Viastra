@@ -30,6 +30,7 @@ const (
 	reasonUnreadable    = "unreadable"
 	reasonUnsafe        = "unsafe_path"
 	reasonOnlyTable     = "database_without_pages"
+	reasonDuplicate     = "duplicate"
 	maxListed           = 100
 	maxTitles           = 5
 	batchNotes          = 200
@@ -106,7 +107,7 @@ func (s *Service) run(ctx context.Context, user auth.User, file io.ReaderAt, siz
 		source: src, locale: user.Locale, zone: zone, now: s.now(), maxLinks: s.limits.links, maxText: s.limits.text,
 		tableRoom: s.limits.entries,
 		result:    Result{DryRun: dryRun, Titles: []string{}, LeftOut: []LeftOut{}},
-		byPath:    map[string]string{}, folders: map[string]*database{}, tables: map[string][]*database{},
+		byPath:    map[string]string{}, attachments: map[string]bool{}, folders: map[string]*database{}, tables: map[string][]*database{},
 	}
 	if err := job.index(ctx); err != nil {
 		return Result{}, err
@@ -146,11 +147,13 @@ type job struct {
 	tableRoom int
 	result    Result
 
-	pages    []pageEntry
-	byPath   map[string]string      // The keys of pages without an ID in their name.
-	folders  map[string]*database   // By the folder with the pages of the rows.
-	tables   map[string][]*database // By the folder that the CSV file is in.
-	existing map[string]pgtype.UUID
+	pages  []pageEntry
+	byPath map[string]string // The keys of pages without an ID in their name.
+	// attachments are the files that are neither a page nor a table.
+	attachments map[string]bool
+	folders     map[string]*database   // By the folder with the pages of the rows.
+	tables      map[string][]*database // By the folder that the CSV file is in.
+	existing    map[string]pgtype.UUID
 }
 
 type pageEntry struct {
@@ -180,6 +183,7 @@ func (j *job) index(ctx context.Context) error {
 				return err
 			}
 		default:
+			j.attachments[name] = true
 			if isImage(name) {
 				j.result.Images++
 			} else {
@@ -190,7 +194,8 @@ func (j *job) index(ctx context.Context) error {
 	if len(pages) == 0 {
 		return errNoPages
 	}
-	seen := make(map[string]bool, len(pages))
+	j.markFolders(pages)
+	seen := make(map[string][sha256.Size]byte, len(pages))
 	for _, entry := range pages {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -231,6 +236,23 @@ func (j *job) addTable(entry *zip.File) error {
 	return nil
 }
 
+// markFolders finds the databases whose rows are in a folder of their own.
+func (j *job) markFolders(pages []*zip.File) {
+	for _, entry := range pages {
+		folder := path.Dir(entry.Name)
+		if db := j.folders[folder]; db != nil {
+			db.hasFolder = true
+			continue
+		}
+		// The folder can be without the ID that the CSV file has.
+		for _, db := range j.tables[path.Dir(folder)] {
+			if db.name == path.Base(folder) {
+				db.hasFolder = true
+			}
+		}
+	}
+}
+
 // databaseOf finds the database that a page is a row of. Its pages are in a folder
 // with the name of the CSV file, with or without the ID, or beside it when the export
 // has no folders.
@@ -246,14 +268,14 @@ func (j *job) databaseOf(name, title string) *database {
 		}
 	}
 	for _, db := range j.tables[folder] {
-		if db.hasRow(title) {
+		if !db.hasFolder && db.hasRow(title) {
 			return db
 		}
 	}
 	return nil
 }
 
-func (j *job) addPage(entry *zip.File, seen map[string]bool) error {
+func (j *job) addPage(entry *zip.File, seen map[string][sha256.Size]byte) error {
 	text, _, reason, err := j.read(entry)
 	if err != nil {
 		return err
@@ -273,14 +295,17 @@ func (j *job) addPage(entry *zip.File, seen map[string]bool) error {
 		j.result.leaveOut(j.titleOf(entry.Name), reasonEmpty)
 		return nil
 	}
+	textSum := sha256.Sum256([]byte(text))
 	if key == "" {
 		sum := sha256.Sum256([]byte(path.Base(entry.Name) + "\n" + text))
 		key = contentKeyPrefix + hex.EncodeToString(sum[:])[:contentKeyHexDigits]
 		j.byPath[entry.Name] = key
 	}
-	if !seen[key] {
-		seen[key] = true
+	if first, ok := seen[key]; !ok {
+		seen[key] = textSum
 		j.pages = append(j.pages, pageEntry{file: entry, name: entry.Name, key: key, db: db})
+	} else if first != textSum {
+		j.result.leaveOut(j.titleOf(entry.Name), reasonDuplicate)
 	}
 	return nil
 }
@@ -314,14 +339,6 @@ func (j *job) convert(ctx context.Context, newIDs func(int) ([]pgtype.UUID, erro
 			fresh = append(fresh, page)
 		}
 	}
-	added, err := newIDs(len(fresh))
-	if err != nil {
-		return err
-	}
-	for i, page := range fresh {
-		ids[page.key] = added[i]
-	}
-	j.source.left = j.maxText // Every page is read once more.
 	resolve := func(key string) (pgtype.UUID, bool) {
 		id, ok := ids[key]
 		if !ok {
@@ -330,6 +347,22 @@ func (j *job) convert(ctx context.Context, newIDs func(int) ([]pgtype.UUID, erro
 		}
 		return id, ok
 	}
+	// Any ID will do to find the pages that do not fit a note.
+	for _, page := range fresh {
+		ids[page.key] = pgtype.UUID{Valid: true}
+	}
+	fresh, err := j.leaveOutUnfit(ctx, fresh, ids, resolve)
+	if err != nil {
+		return err
+	}
+	added, err := newIDs(len(fresh))
+	if err != nil {
+		return err
+	}
+	for i, page := range fresh {
+		ids[page.key] = added[i]
+	}
+	j.source.left = j.maxText // Every page is read once more.
 
 	var batch []notes.ImportedNote
 	size, links := 0, 0
@@ -337,13 +370,19 @@ func (j *job) convert(ctx context.Context, newIDs func(int) ([]pgtype.UUID, erro
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		note, reason, err := j.note(page, resolve)
+		note, c, repaired, reason, err := j.note(page, resolve)
 		if err != nil {
 			return err
 		}
 		if reason != "" {
 			j.result.leaveOut(j.titleOf(page.name), reason)
 			continue
+		}
+		j.result.BrokenLinks += c.broken
+		j.result.Images += c.signedImages
+		j.result.Files += c.signedFiles
+		if repaired {
+			j.result.Repaired++
 		}
 		if links += countLinks(note.Body); links > j.maxLinks {
 			return errTooManyLinks
@@ -370,6 +409,35 @@ func (j *job) convert(ctx context.Context, newIDs func(int) ([]pgtype.UUID, erro
 	return add(batch)
 }
 
+// leaveOutUnfit returns the pages that fit a note, and takes the IDs of the others
+// away, so that no link leads to a note that is never made. Without its link a page
+// can become longer, so it goes on until no more are left out.
+func (j *job) leaveOutUnfit(ctx context.Context, pages []pageEntry, ids map[string]pgtype.UUID, resolve func(string) (pgtype.UUID, bool)) ([]pageEntry, error) {
+	for {
+		j.source.left = j.maxText
+		fit := make([]pageEntry, 0, len(pages))
+		for _, page := range pages {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			_, _, _, reason, err := j.note(page, resolve)
+			if err != nil {
+				return nil, err
+			}
+			if reason != "" {
+				j.result.leaveOut(j.titleOf(page.name), reason)
+				delete(ids, page.key)
+				continue
+			}
+			fit = append(fit, page)
+		}
+		if len(fit) == len(pages) {
+			return fit, nil
+		}
+		pages = fit
+	}
+}
+
 func countLinks(text string) int {
 	count := 0
 	for range wikilink.All(text) {
@@ -380,15 +448,16 @@ func countLinks(text string) int {
 	return count
 }
 
-func (j *job) note(entry pageEntry, resolve func(string) (pgtype.UUID, bool)) (note notes.ImportedNote, reason string, err error) {
+func (j *job) note(entry pageEntry, resolve func(string) (pgtype.UUID, bool)) (note notes.ImportedNote, c *converter, repaired bool, reason string, err error) {
 	text, repaired, reason, err := j.read(entry.file)
 	if err != nil || reason != "" {
-		return note, reason, err
+		return note, nil, false, reason, err
 	}
 	p := parsePage(text, j.titleOf(entry.name), entry.db)
-	c := &converter{
+	c = &converter{
 		locale: j.locale, dir: path.Dir(entry.name), resolve: resolve,
 		keyAt: func(name string) string { return j.byPath[name] },
+		has:   func(name string) bool { return j.attachments[name] },
 	}
 	note.Title = p.title
 	note.CreatedAt, note.UpdatedAt = dates(p.properties, j.zone, j.now)
@@ -407,13 +476,7 @@ func (j *job) note(entry pageEntry, resolve func(string) (pgtype.UUID, bool)) (n
 	}
 	note.Frontmatter, note.Body = front, c.body(p.body)
 	if note.Check() != nil {
-		return note, reasonTooLong, nil
+		return note, c, repaired, reasonTooLong, nil
 	}
-	j.result.BrokenLinks += c.broken
-	j.result.Images += c.signedImages
-	j.result.Files += c.signedFiles
-	if repaired {
-		j.result.Repaired++
-	}
-	return note, "", nil
+	return note, c, repaired, "", nil
 }

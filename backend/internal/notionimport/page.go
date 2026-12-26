@@ -63,6 +63,8 @@ type database struct {
 	columns map[string]bool
 	titles  map[string]bool // The first column.
 	pages   int
+	// Its rows are in a folder, so a page beside its table is not one of them.
+	hasFolder bool
 }
 
 type property struct{ name, value string }

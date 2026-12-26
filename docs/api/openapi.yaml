@@ -4338,7 +4338,8 @@ components:
                   A page can be `empty`, `too_long` for a note (200 KiB), or `unreadable`.
                   `unsafe_path` is an entry that no export of Notion has, and
                   `database_without_pages` a table that came without its pages.
-                enum: [empty, too_long, unreadable, unsafe_path, database_without_pages]
+                  A `duplicate` has the ID of another page and another text.
+                enum: [empty, too_long, unreadable, unsafe_path, database_without_pages, duplicate]
         leftOutTotal: {type: integer, description: Can be more than are listed.}
     DataImportResult:
       type: object

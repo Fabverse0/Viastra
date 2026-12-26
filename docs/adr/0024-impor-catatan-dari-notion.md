@@ -38,11 +38,11 @@ Notion hanya mendokumentasikan garis besarnya. Sisanya dibaca dari satu ekspor a
 
 4. **Satu halaman menjadi satu catatan**, begitu juga satu baris database. Judulnya dari baris `# Judul`, karena nama berkas bisa terpotong. Judul yang lebih dari 200 karakter dipotong, dan judul lengkapnya menjadi baris pertama catatan.
 5. **Properti masuk ke frontmatter** sebagai teks, persis seperti ditulis Notion. Baris `Nama: nilai` hanya dianggap properti kalau halamannya baris database dan namanya ada di CSV-nya. Tanpa syarat itu, kalimat biasa seperti `Catatan: beli susu` ikut hilang dari isi. `notion_database` menyimpan nama database-nya. Kalau propertinya melebihi 16 KB, semuanya tetap di isi catatan.
-6. **Tautan antar halaman menjadi `[[note:<id>|teks]]`**, dicari dari ID halaman di alamatnya, bukan dari foldernya. Jadi susunan folder apa pun tetap jalan. Alamat `notion.so` ke halaman yang ikut diimpor juga diubah. Tautan ke halaman yang tidak ada di file menjadi teks biasa dan dihitung di pratinjau.
+6. **Tautan antar halaman menjadi `[[note:<id>|teks]]`**, dicari dari ID halaman di alamatnya, bukan dari foldernya. Jadi susunan folder apa pun tetap jalan. Alamat `notion.so` ke halaman yang ikut diimpor juga diubah. Tautan ke halaman yang tidak ada di file, atau yang tidak jadi catatan, menjadi teks biasa dan dihitung di pratinjau. Karena itu halaman yang tidak muat dicari dulu, sebelum ada tautan yang ditulis.
 7. **Tanggal hanya dipakai kalau ada propertinya**, yaitu `Created time` dan `Last edited time` atau nama yang mirip. Dibaca dalam zona waktu pengguna. Tanggal yang bisa berarti dua hari (`04/12/2024`), di masa depan, atau sebelum tahun 2000 diabaikan. Tanpa properti itu, tanggalnya hari impor.
-8. **Gambar dan berkas tidak disimpan**, karena belum ada tempat menyimpannya. Di tempatnya ditulis `(gambar … tidak ikut diimpor)`. Tautan bertanda tangan milik Notion juga diganti, karena siapa pun yang memegangnya bisa membuka berkasnya.
+8. **Gambar dan berkas tidak disimpan**, karena belum ada tempat menyimpannya. Di tempatnya ditulis `(gambar … tidak ikut diimpor)`. Tautan bertanda tangan milik Notion juga diganti, karena siapa pun yang memegangnya bisa membuka berkasnya. Selain gambar, alamat relatif hanya dianggap berkas kalau berkasnya ada di ZIP, sebab teks biasa seperti `handlers[0](event.target)` terlihat seperti tautan.
 9. **Callout menjadi kutipan dan `<details>` menjadi teks biasa**, karena tampilan catatan tidak menjalankan HTML.
-10. **Yang dilewati disebutkan namanya**: halaman kosong (Notion membuatnya untuk database di dalam halaman), halaman di atas 200 KB, yang rusak, dan database yang datang tanpa halamannya.
+10. **Yang dilewati disebutkan namanya**: halaman kosong (Notion membuatnya untuk database di dalam halaman), halaman di atas 200 KB, yang rusak, yang ID-nya sama dengan halaman lain tetapi isinya berbeda, dan database yang datang tanpa halamannya.
 11. **Tidak ada peristiwa di Timeline.** Catatannya tidak ditulis hari ini, dan ribuan peristiwa sekaligus akan menutupi kegiatan hari itu.
 
 ### Mengenali catatan yang sudah pernah diimpor
@@ -53,7 +53,7 @@ Notion hanya mendokumentasikan garis besarnya. Sisanya dibaca dari satu ekspor a
 
 ### Keamanan
 
-15. **File ditulis ke file sementara, dan halaman dibaca satu per satu.** Yang ada di memori hanya daftar nama dan paling banyak 200 catatan. File sementara dihapus di semua jalur.
+15. **File ditulis ke file sementara, dan halaman dibaca satu per satu.** Semua ZIP di dalamnya masuk ke satu file sementara. Yang ada di memori hanya daftar nama, paling banyak 50.000 judul baris dan nama kolom dari semua CSV, dan paling banyak 200 catatan. File sementara dihapus di semua jalur.
 16. **Batasnya**: unggahan 100 MB, ZIP di dalamnya 100 MB setelah dibuka, seluruh teks 256 MB, 50.000 entri, 100.000 tautan, dan dua impor sekaligus di seluruh server. Ukuran yang tertulis di dalam ZIP tidak dipercaya. ZIP hanya dibuka satu tingkat, dan hanya kalau di luarnya tidak ada halaman, karena ZIP lain adalah lampiran.
 17. **Nama di dalam ZIP tidak pernah dipakai sebagai lokasi berkas.** Entri dengan path keluar folder, symbolic link, dan sejenisnya tetap dilewati dan disebutkan, karena ekspor asli tidak memilikinya.
 18. **Semua query menyaring berdasarkan pengguna yang login**, dan pemiliknya tidak pernah dibaca dari file.

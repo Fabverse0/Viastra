@@ -25,7 +25,8 @@ export const reasons: Record<NotionLeftOutReason, () => string> = {
 	too_long: m.notion_too_long,
 	unreadable: m.notion_unreadable,
 	unsafe_path: m.notion_unsafe,
-	database_without_pages: m.notion_no_pages
+	database_without_pages: m.notion_no_pages,
+	duplicate: m.notion_duplicate
 };
 
 const lost = {

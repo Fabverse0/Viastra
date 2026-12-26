@@ -839,6 +839,7 @@
 	"notion_unreadable": "damaged and cannot be read",
 	"notion_unsafe": "an unusual path inside the ZIP",
 	"notion_no_pages": "this database has no pages, export again with Include subpages",
+	"notion_duplicate": "has the same page ID as another page with different text",
 	"notion_nothing": "There are no new pages in this file.",
 	"notion_confirm": "Import {count} notes",
 	"notion_confirm_one": "Import 1 note",

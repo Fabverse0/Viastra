@@ -39,6 +39,8 @@ type converter struct {
 	resolve func(key string) (pgtype.UUID, bool)
 	// keyAt returns the key of a page without an ID in its name, by its path.
 	keyAt func(name string) string
+	// has tells whether the export has a file at a path. Nil stands for all of them.
+	has func(name string) bool
 
 	broken int // Links to pages that are not there.
 	// Files that Notion keeps itself, which are not in the export either.
@@ -168,6 +170,10 @@ func (c *converter) link(text, address string, image, inTable bool) (string, boo
 		}
 		c.broken++
 		return text, true
+	}
+	// Ordinary text can look like a link, as in handlers[0](event.target).
+	if !image && c.has != nil && !c.has(path.Join(c.dir, target.Path)) {
+		return "", false
 	}
 	return c.missing(text, target.Path, image, inTable, false), true
 }

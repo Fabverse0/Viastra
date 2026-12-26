@@ -516,6 +516,63 @@ func TestImportsAtTheSameTime(t *testing.T) {
 }
 
 // TestLargeImport keeps an eye on the memory of a small server.
+// A page that is refused must not be linked to.
+func TestNoLinkToAPageThatIsTooLong(t *testing.T) {
+	app := newTestApp(t)
+	owner := app.signIn(t, "owner")
+	long := strings.Repeat("x", maxBodyBytes+1)
+	file := zipOf(t,
+		entry{"Long " + rowOneID + ".md", "# Long\n\n" + long},
+		entry{"A " + idA + ".md", "# A\n\n[Long](Long%20" + rowOneID + ".md)"})
+	for _, dryRun := range []bool{true, false} {
+		if got := owner.importFile(t, file, dryRun); got.Notes != 1 || got.BrokenLinks != 1 || got.LeftOutTotal != 1 {
+			t.Errorf("dry run %v = %+v", dryRun, got)
+		}
+	}
+	if got := owner.notes(t)["A"].body; got != "Long" {
+		t.Errorf("A = %q", got)
+	}
+}
+
+func TestPropertiesThatStayInTheText(t *testing.T) {
+	app := newTestApp(t)
+	owner := app.signIn(t, "owner")
+	long := strings.Repeat("x", maxFrontmatterBytes)
+	owner.importFile(t, zipOf(t,
+		entry{"B " + habitsID + ".csv", "Name,Text,Rel\nDune,x,y\n"},
+		entry{"Home " + idA + ".md", "# Home\n\nx"},
+		entry{"B " + habitsID + "/Dune " + rowOneID + ".md", "# Dune\n\nRel: Home (../Home%20" + idA + ".md)\nText: " + long + "\n\nbody"}), false)
+	stored := owner.notes(t)
+	if want := "Rel: [[note:" + stored["Home"].id + "|Home]]\nText: " + long + "\n\nbody"; stored["Dune"].body != want {
+		t.Errorf("body = %.120q", stored["Dune"].body)
+	}
+}
+
+// Beside the table of a database that has its own folder, a page is an ordinary page.
+func TestPageWithTheTitleOfARow(t *testing.T) {
+	app := newTestApp(t)
+	owner := app.signIn(t, "owner")
+	got := owner.importFile(t, zipOf(t,
+		entry{"Books " + habitsID + ".csv", "Name,Notes\nDune,x\n"},
+		entry{"Books " + habitsID + "/Dune " + rowOneID + ".md", "# Dune\n\nNotes: x\n\nrow"},
+		entry{"Dune " + rowTwoID + ".md", "# Dune\n\nNotes: a page of its own\n\nmore"}), true)
+	if got.Notes != 2 || got.FromDatabases != 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestTwoPagesWithOneID(t *testing.T) {
+	app := newTestApp(t)
+	owner := app.signIn(t, "owner")
+	got := owner.importFile(t, zipOf(t,
+		entry{"A/P " + idA + ".md", "# P\n\nfirst"},
+		entry{"B/P " + idA + ".md", "# P\n\nfirst"},
+		entry{"C/P " + idA + ".md", "# P\n\nsecond"}), false)
+	if got.Notes != 1 || fmt.Sprint(got.LeftOut) != "[{P duplicate}]" || owner.notes(t)["P"].body != "first" {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestLargeImport(t *testing.T) {
 	if testing.Short() {
 		t.Skip("writes 10,000 notes")

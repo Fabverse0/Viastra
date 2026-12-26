@@ -839,6 +839,7 @@
 	"notion_unreadable": "isinya rusak dan tidak bisa dibaca",
 	"notion_unsafe": "lokasinya di dalam ZIP tidak wajar",
 	"notion_no_pages": "database ini tidak punya halaman, ekspor lagi dengan Include subpages",
+	"notion_duplicate": "ID halamannya sama dengan halaman lain yang isinya berbeda",
 	"notion_nothing": "Tidak ada halaman baru di file ini.",
 	"notion_confirm": "Impor {count} catatan",
 	"notion_confirm_one": "Impor 1 catatan",
