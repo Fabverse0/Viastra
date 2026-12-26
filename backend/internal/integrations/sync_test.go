@@ -207,7 +207,10 @@ func TestSyncOfUnusableConnections(t *testing.T) {
 	a.wantRuns("one is archived", 1)
 	a.clock = a.clock.Add(testInterval)
 	a.exec(t, "UPDATE integrations SET access_token = 'damaged' WHERE user_id = $1", owner)
-	a.wantRuns("one is damaged", 0)
+	// Whoever runs the server hears of it once, see TestDamagedTokenIsShown.
+	if err := a.run(t.Context()); !errors.Is(err, secret.ErrInvalid) {
+		t.Errorf("one is damaged: error = %v, want secret.ErrInvalid", err)
+	}
 	a.syncer.service = serviceWith(t, a.db, "")
 	a.wantRuns("without a key", 0)
 }
