@@ -338,4 +338,18 @@ Kuota habis tidak pernah boleh diatasi dengan menambahkan kartu.
 
 ## Backup
 
-_(Diisi terpisah.)_
+Setelah pindah ke Neon, datamu tidak lagi ada di laptop, jadi sumber backupnya juga harus diganti.
+
+1. Isi `BACKUP_NEON_URL` di `.env` laptop dengan alamat **langsung** dari Neon (Connection pooling dimatikan, jadi tidak ada `-pooler`). Biarkan `sslmode=require` tetap ada.
+2. Pastikan `BACKUP_PASSPHRASE` terisi dan salinannya ada di password manager.
+3. Nyalakan Docker dan container postgres di laptop, lalu jalankan:
+
+   ```powershell
+   .\backup.ps1 -Source neon
+   ```
+
+Container di laptop dibutuhkan karena setiap backup langsung dicoba dipulihkan di situ. File yang gagal dipulihkan tidak disimpan.
+
+Kalau sudah punya jadwal di Task Scheduler, ganti argumen `create` menjadi `-Source neon`. Kalau tidak, yang ter-backup masih database lama di laptop.
+
+Untuk memulihkan, pakai `.\backup.ps1 restore backups\viastra-neon-<...>.dump.age viastra_pulih`. Perintah ini hanya menulis ke laptop, tidak pernah ke Neon. Penjelasan lengkapnya ada di README, bagian "Backup dan pemulihan".

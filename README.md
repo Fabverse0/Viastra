@@ -108,7 +108,7 @@ Setelah mengubah file di `backend/queries` atau `backend/migrations`, jalankan `
 
 ## Backup dan pemulihan
 
-Backup adalah `pg_dump` dari database lokal yang dienkripsi dengan passphrase, dalam format [age](https://age-encryption.org). File-nya disimpan di folder `backups/`, yang diabaikan git. Pengiriman ke luar laptop belum dibuat, jadi salin sendiri file-nya ke tempat lain secara berkala.
+Backup adalah `pg_dump` dari database di laptop atau di Neon yang dienkripsi dengan passphrase, dalam format [age](https://age-encryption.org). File-nya disimpan di folder `backups/`, yang diabaikan git. Pengiriman ke luar laptop belum dibuat, jadi salin sendiri file-nya ke tempat lain secara berkala.
 
 **Simpan passphrase di luar laptop juga, misalnya di password manager.** Tanpa passphrase, backup tidak bisa dibuka oleh siapa pun. Kalau laptopnya rusak, `.env` ikut hilang.
 
@@ -122,9 +122,10 @@ Kalau passphrase diganti, backup lama tetap hanya bisa dibuka dengan passphrase 
 | --- | --- | --- |
 | `BACKUP_PASSPHRASE` | Passphrase enkripsi | wajib diisi |
 | `BACKUP_DIR` | Folder tujuan, relatif terhadap folder project atau absolut | `backups` |
-| `BACKUP_KEEP` | Jumlah backup yang disimpan, minimal 2 | `14` |
+| `BACKUP_KEEP` | Jumlah backup yang disimpan per sumber, minimal 2 | `14` |
+| `BACKUP_NEON_URL` | Alamat langsung database Neon, tanpa `-pooler` dan dengan `sslmode=require` | wajib untuk `-Source neon` |
 
-Environment variable menang atas isi `.env`. Database yang di-backup adalah yang ada di `DATABASE_URL`, dan harus database Docker Compose di laptop. Server tidak membaca ketiga variabel di atas.
+Environment variable menang atas isi `.env`. Tanpa `-Source`, database yang di-backup adalah yang ada di `DATABASE_URL`, dan harus database Docker Compose di laptop. Dengan `-Source neon`, yang di-backup adalah `BACKUP_NEON_URL`. Server tidak membaca keempat variabel di atas.
 
 Folder di dalam project hanya diterima kalau git memastikan isinya diabaikan. Kalau git tidak bisa dijalankan, pilih folder di luar project.
 
@@ -137,11 +138,13 @@ Database harus menyala (`docker compose up -d --wait postgres`, atau sudah dinya
 .\backup.ps1 check                                    # periksa backup terbaru
 .\backup.ps1 check backups\<file>.dump.age            # periksa file tertentu
 .\backup.ps1 restore backups\<file>.dump.age viastra_pulih
+.\backup.ps1 -Source neon                             # backup database di Neon
+.\backup.ps1 -Source neon check                       # periksa backup Neon terbaru
 ```
 
 Di macOS dan Linux, jalankan dari folder `backend`: `go run ./cmd/backup create`.
 
-Setiap backup baru langsung diperiksa: bisa didekripsi sampai byte terakhir dan seluruh isinya terbaca `pg_restore`. Backup lama baru dihapus setelah itu, dan hanya file bernama `viastra-<waktu UTC>-<kode>.dump.age`. Yang dihitung jumlah file, bukan jumlah hari. Kalau ada backup yang mau disimpan selamanya, ganti namanya atau salin ke folder lain.
+Setiap backup baru langsung diperiksa: bisa didekripsi sampai byte terakhir dan seluruh isinya terbaca `pg_restore`. Backup lama baru dihapus setelah itu, dan hanya file bernama `viastra-<waktu UTC>-<kode>.dump.age`, atau `viastra-neon-<waktu UTC>-<kode>.dump.age` untuk Neon. Backup Neon juga dicoba dipulihkan ke database sementara di laptop sebelum disimpan. Yang dihitung jumlah file, bukan jumlah hari. Kalau ada backup yang mau disimpan selamanya, ganti namanya atau salin ke folder lain.
 
 Dua hal membuat perintahnya melapor, bukan diam:
 
@@ -178,7 +181,7 @@ age -d -o viastra.dump backups\<file>.dump.age
 Viastra tidak memasang jadwal apa pun. Kalau mau backup harian, buat tugas di Task Scheduler Windows:
 
 1. Pilih **Create Basic Task**, lalu pemicu **Daily**.
-2. Aksinya **Start a program**: isi program `powershell.exe` dan argumen `-NoProfile -ExecutionPolicy Bypass -File "C:\path\ke\Viastra\backup.ps1" create`.
+2. Aksinya **Start a program**: isi program `powershell.exe` dan argumen `-NoProfile -ExecutionPolicy Bypass -File "C:\path\ke\Viastra\backup.ps1" create`. Kalau datamu di Neon, ganti `create` dengan `-Source neon`.
 3. Di pengaturan tugas, centang **Run task as soon as possible after a scheduled start is missed**.
 4. Di tab **Conditions**, hapus centang **Start the task only if the computer is on AC power**. Secara bawaan tugas tidak jalan saat laptop memakai baterai.
 
