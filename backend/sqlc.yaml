@@ -151,3 +151,13 @@ sql:
         out: internal/integrations/integrationsdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: mcp
+    engine: postgresql
+    schema: migrations
+    queries: queries/mcp
+    gen:
+      go:
+        package: mcpdb
+        out: internal/mcp/mcpdb
+        sql_package: pgx/v5
+        omit_unused_structs: true

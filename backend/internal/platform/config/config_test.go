@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ func setEnv(t *testing.T, overrides map[string]string) {
 		"JOBS_TOKEN":                  "",
 		"VAPID_PRIVATE_KEY":           "",
 		"VAPID_SUBJECT":               "",
+		"MCP_TRUSTED_PROXIES":         "",
 	}
 	for key, value := range values {
 		if override, ok := overrides[key]; ok {
@@ -47,6 +49,24 @@ func TestLoadUsesDefaults(t *testing.T) {
 	want := []string{"me@example.com", "you@example.com"}
 	if !slices.Equal(cfg.AllowedEmails, want) {
 		t.Errorf("AllowedEmails = %v, want %v", cfg.AllowedEmails, want)
+	}
+}
+
+func TestLoadMCPTrustedProxies(t *testing.T) {
+	setEnv(t, nil)
+	cfg, err := Load()
+	if err != nil || len(cfg.MCPTrustedProxies) != 0 {
+		t.Fatalf("trusted proxies by default = %v, err = %v", cfg.MCPTrustedProxies, err)
+	}
+	t.Setenv("MCP_TRUSTED_PROXIES", "192.0.2.9/24, 2001:db8::/64")
+	cfg, err = Load()
+	want := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/64")}
+	if err != nil || !slices.Equal(cfg.MCPTrustedProxies, want) {
+		t.Fatalf("trusted proxies = %v, err = %v", cfg.MCPTrustedProxies, err)
+	}
+	t.Setenv("MCP_TRUSTED_PROXIES", "invalid")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "MCP_TRUSTED_PROXIES") {
+		t.Fatalf("invalid proxy configuration error = %v", err)
 	}
 }
 
