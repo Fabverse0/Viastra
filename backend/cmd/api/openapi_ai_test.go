@@ -50,6 +50,7 @@ func docsAI(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	ask(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, 200)
 	ask(`{"jsonrpc":"2.0","method":"notifications/initialized"}`, 202)
 	ask(`{`, 400)
+	ask(`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, 400)
 	ask(`{"padding":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	call := docsCall{method: "POST", path: "/api/mcp", header: header(secret)}
 	if got := p.send(t, call); got.Code != http.StatusUnsupportedMediaType {

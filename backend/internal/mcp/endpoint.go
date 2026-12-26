@@ -107,6 +107,10 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "upload_failed")
 		return
 	}
+	if trimmed := bytes.TrimLeft(body, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
+		httpserver.WriteError(w, r, http.StatusBadRequest, "batch_not_supported")
+		return
+	}
 	r = r.WithContext(context.WithValue(r.Context(), callerKey{}, who))
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	w.Header().Set("Cache-Control", "no-store")
@@ -208,8 +212,6 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 				return result, err
 			}
 			seen := &record{tool: toolName(req), kinds: []string{}}
-			// Counted here and not per request, because old versions of the protocol can put
-			// many calls into one request.
 			if n := e.calls.add(who.tokenID.String(), e.service.now()); n > callsPerWindow {
 				if n == callsPerWindow+1 {
 					if err := e.log(ctx, who, seen, outcomeLimited); err != nil {
