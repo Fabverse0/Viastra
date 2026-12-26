@@ -102,27 +102,27 @@ func (q *Queries) ListGoalsAmong(ctx context.Context, arg ListGoalsAmongParams) 
 	return items, nil
 }
 
-const listMilestoneAreas = `-- name: ListMilestoneAreas :many
+const listMCPMilestoneAreas = `-- name: ListMCPMilestoneAreas :many
 SELECT m.id, g.area_id
 FROM milestones m
 JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
 WHERE m.user_id = $1
 `
 
-type ListMilestoneAreasRow struct {
+type ListMCPMilestoneAreasRow struct {
 	ID     pgtype.UUID
 	AreaID pgtype.UUID
 }
 
-func (q *Queries) ListMilestoneAreas(ctx context.Context, userID pgtype.UUID) ([]ListMilestoneAreasRow, error) {
-	rows, err := q.db.Query(ctx, listMilestoneAreas, userID)
+func (q *Queries) ListMCPMilestoneAreas(ctx context.Context, userID pgtype.UUID) ([]ListMCPMilestoneAreasRow, error) {
+	rows, err := q.db.Query(ctx, listMCPMilestoneAreas, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListMilestoneAreasRow
+	var items []ListMCPMilestoneAreasRow
 	for rows.Next() {
-		var i ListMilestoneAreasRow
+		var i ListMCPMilestoneAreasRow
 		if err := rows.Scan(&i.ID, &i.AreaID); err != nil {
 			return nil, err
 		}

@@ -24,4 +24,7 @@ type TaskOccurrence struct {
 	CompletedAt    pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PlannedDate    pgtype.Date
+	PlannedStart   pgtype.Time
+	PlannedEnd     pgtype.Time
 }

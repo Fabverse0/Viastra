@@ -25,6 +25,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/calendar"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/export"
 	"github.com/Fabverse0/viastra/backend/internal/goalimport"
@@ -84,6 +85,8 @@ func newTestApp(t *testing.T) *testApp {
 	achievements.NewHandler(achievementService, logger).Register(router, guard)
 	taskService := tasks.NewService(db, areaService, now)
 	tasks.NewHandler(taskService, logger).Register(router, guard)
+	calendarService := calendar.NewService(db, areaService, authService.Location)
+	calendar.NewHandler(calendarService, logger).Register(router, guard)
 	noteService := notes.NewService(db)
 	notes.NewHandler(noteService, logger).Register(router, guard)
 	manifestingService := manifesting.NewService(db, areaService, now)
@@ -111,6 +114,7 @@ func newTestApp(t *testing.T) *testApp {
 		search.TypeAffirmation:  manifestingService.SearchAffirmations,
 		search.TypeVisionItem:   manifestingService.SearchVisionItems,
 		search.TypeWishlistItem: manifestingService.SearchWishlist,
+		search.TypeEvent:        calendarService.Search,
 	}), logger).Register(router, guard)
 	links.NewHandler(links.NewService(db, map[string]links.Lookup{
 		links.TypeNote:         noteService.LookUp,
@@ -122,6 +126,7 @@ func newTestApp(t *testing.T) *testApp {
 		links.TypeAchievement:  achievementService.LookUp,
 		links.TypeVisionItem:   manifestingService.LookUpVisionItems,
 		links.TypeWishlistItem: manifestingService.LookUpWishlist,
+		links.TypeEvent:        calendarService.LookUp,
 	}), logger).Register(router, guard)
 	notifications.NewHandler(notifications.NewService(db), logger).Register(router, guard)
 	goalimport.NewHandler(goalimport.NewService(areaService), logger).Register(router, guard)
@@ -288,7 +293,7 @@ func (a account) dump(t *testing.T) string {
 		case "links":
 			order = "source_type, source_id, position"
 		default:
-			if strings.Contains(" areas goals milestones goal_progress_entries achievements affirmations vision_items wishlist_items tasks notes inbox_items daily_logs reviews ", " "+table+" ") {
+			if strings.Contains(" areas goals milestones goal_progress_entries achievements affirmations vision_items wishlist_items tasks calendar_events notes inbox_items daily_logs reviews ", " "+table+" ") {
 				order = "id"
 			}
 		}

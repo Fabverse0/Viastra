@@ -1,0 +1,13 @@
+-- name: ExportEvents :many
+-- One page of one list. after_id is the last row of the previous page, or null.
+SELECT * FROM calendar_events
+WHERE user_id = sqlc.arg(user_id)
+  AND CASE WHEN archived_at IS NOT NULL THEN 'archived'
+           WHEN recurrence_rule IS NOT NULL THEN 'repeating'
+           ELSE 'once' END = sqlc.arg(list)::text
+  AND id > COALESCE(sqlc.narg(after_id)::uuid, '00000000-0000-0000-0000-000000000000')
+ORDER BY id
+LIMIT sqlc.arg(max_rows);
+
+-- name: ExportChanges :many
+SELECT * FROM calendar_event_occurrences WHERE user_id = $1 ORDER BY event_id, occurrence_date;

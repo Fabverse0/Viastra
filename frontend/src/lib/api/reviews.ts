@@ -107,7 +107,8 @@ export async function getReview(kind: ReviewKind, date: string, options?: ApiOpt
 export async function patchReview(
 	kind: ReviewKind,
 	date: string,
-	body: PatchReviewInput,
+	/** The answer is `409 stale_edit` when another version is stored by now. Null for none yet. */
+	body: PatchReviewInput & { expectedUpdatedAt?: string | null },
 	options?: ApiOptions
 ) {
 	return request<ReviewDetail>(`/reviews/${pathSegment(kind)}/${pathSegment(date)}`, {

@@ -18,6 +18,7 @@
 	import GoalFront from '#lib/components/GoalFront.svelte';
 	import GoalStatus from '#lib/components/GoalStatus.svelte';
 	import Loadable from '#lib/components/Loadable.svelte';
+	import SectionTabs from '#lib/components/shell/SectionTabs.svelte';
 	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
@@ -143,13 +144,17 @@
 		</button>
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs
-			items={Object.entries(views).map(([value, { label }]) => ({ value, label: label() }))}
-			value={view}
-			label={m.tasks_filter_status()}
-			size="small"
-			onchange={show}
-		/>
+		<div class="flex flex-col items-start gap-3">
+			<SectionTabs section="goals" value="goals" />
+
+			<Tabs
+				items={Object.entries(views).map(([value, { label }]) => ({ value, label: label() }))}
+				value={view}
+				label={m.tasks_filter_status()}
+				size="small"
+				onchange={show}
+			/>
+		</div>
 	{/snippet}
 </PageHeader>
 

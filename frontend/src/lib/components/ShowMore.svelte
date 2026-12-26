@@ -22,7 +22,11 @@
 		all = true;
 		await tick();
 		// The button is gone, so continue at the first one that is new.
-		box.querySelectorAll('li')[next]?.querySelector<HTMLElement>('a')?.focus();
+		const row = box.querySelectorAll('li')[next];
+		if (!row) return;
+		const link = row.querySelector<HTMLElement>('a');
+		if (!link) row.tabIndex = -1;
+		(link ?? row).focus();
 	}
 </script>
 

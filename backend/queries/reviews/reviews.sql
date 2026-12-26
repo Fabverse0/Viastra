@@ -18,6 +18,13 @@ WHERE user_id = sqlc.arg(user_id) AND next_focus <> ''
     OR (kind = 'monthly' AND period_start = sqlc.arg(previous_month)::date)
     OR (kind = 'yearly' AND period_start = sqlc.arg(previous_year)::date));
 
+-- name: LockReview :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'reviews:write:' || sqlc.arg(user_id)::uuid::text || ':' || sqlc.arg(kind)::text || ':' ||
+    (sqlc.arg(period_start)::date - DATE '2000-01-01')::text, 0
+));
+
+-- Clients recognise a version by updated_at, so it always moves on, also when the clock is behind.
 -- name: UpsertReview :one
 INSERT INTO reviews (user_id, kind, period_start, content, next_focus, completed_at)
 VALUES (
@@ -31,5 +38,5 @@ ON CONFLICT (user_id, kind, period_start) DO UPDATE SET
                     THEN CASE WHEN sqlc.arg(completed)::boolean
                               THEN COALESCE(reviews.completed_at, EXCLUDED.completed_at) END
                     ELSE reviews.completed_at END,
-    updated_at = GREATEST(reviews.updated_at, EXCLUDED.updated_at)
+    updated_at = GREATEST(reviews.updated_at + interval '1 microsecond', EXCLUDED.updated_at)
 RETURNING id, kind, period_start, content, next_focus, completed_at, updated_at;

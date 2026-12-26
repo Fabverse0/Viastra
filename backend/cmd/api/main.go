@@ -20,6 +20,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/calendar"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/dataimport"
 	"github.com/Fabverse0/viastra/backend/internal/export"
@@ -113,6 +114,8 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	achievements.NewHandler(achievementService, logger).Register(router, authHandler.RequireUser)
 	taskService := tasks.NewService(pool, areaService, time.Now)
 	tasks.NewHandler(taskService, logger).Register(router, authHandler.RequireUser)
+	calendarService := calendar.NewService(pool, areaService, authService.Location)
+	calendar.NewHandler(calendarService, logger).Register(router, authHandler.RequireUser)
 	noteService := notes.NewService(pool)
 	notes.NewHandler(noteService, logger).Register(router, authHandler.RequireUser)
 	manifestingService := manifesting.NewService(pool, areaService, time.Now)
@@ -151,6 +154,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		search.TypeAffirmation:  manifestingService.SearchAffirmations,
 		search.TypeVisionItem:   manifestingService.SearchVisionItems,
 		search.TypeWishlistItem: manifestingService.SearchWishlist,
+		search.TypeEvent:        calendarService.Search,
 	})
 	search.NewHandler(searchService, logger).Register(router, authHandler.RequireUser)
 	linkService := links.NewService(pool, map[string]links.Lookup{
@@ -163,6 +167,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		links.TypeAchievement:  achievementService.LookUp,
 		links.TypeVisionItem:   manifestingService.LookUpVisionItems,
 		links.TypeWishlistItem: manifestingService.LookUpWishlist,
+		links.TypeEvent:        calendarService.LookUp,
 	})
 	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)

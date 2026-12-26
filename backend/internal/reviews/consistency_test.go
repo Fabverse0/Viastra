@@ -55,3 +55,24 @@ func TestReviewSummaryConsistency(t *testing.T) {
 		t.Fatalf("consistency without occurrences = %+v", got)
 	}
 }
+
+// An occurrence that was moved to the next week counts there, and only there.
+func TestReviewConsistencyFollowsMovedOccurrences(t *testing.T) {
+	a := newTestApp(t) // Tuesday, December 22 in Jakarta.
+	a.exec(t, `INSERT INTO tasks (user_id, title, recurrence_rule, recurrence_start) VALUES ($1, 'Run', 'FREQ=WEEKLY;BYDAY=FR', '2026-12-14')`, a.user)
+	const lastWeek = reviewsPath + "/weekly/2026-12-14"
+	check := func(path string, done, scheduled int) {
+		t.Helper()
+		if got := a.detail(t, http.MethodGet, path, "").Summary.Consistency; got.Done != done || got.Scheduled != scheduled {
+			t.Fatalf("%s consistency = %+v, want %d of %d", path, got, done, scheduled)
+		}
+	}
+	check(lastWeek, 0, 1)
+	a.exec(t, `INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status, planned_date)
+		SELECT user_id, id, '2026-12-18', 'open', '2026-12-21' FROM tasks`)
+	check(lastWeek, 0, 0)
+	check(currentWeek, 0, 1)
+	a.exec(t, `UPDATE task_occurrences SET status = 'done', completed_at = now()`)
+	check(lastWeek, 0, 0)
+	check(currentWeek, 1, 1)
+}

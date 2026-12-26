@@ -16,7 +16,7 @@ func Places(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (goals, mileston
 	if err != nil {
 		return nil, nil, err
 	}
-	milestoneRows, err := q.ListMilestoneAreas(ctx, userID)
+	milestoneRows, err := q.ListMCPMilestoneAreas(ctx, userID)
 	if err != nil {
 		return nil, nil, err
 	}

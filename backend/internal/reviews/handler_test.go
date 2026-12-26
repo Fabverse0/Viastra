@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -263,5 +264,67 @@ func TestConcurrentReviewPatches(t *testing.T) {
 	got := a.detail(t, http.MethodGet, currentWeek, "")
 	if got.Content != "# Text" || got.NextFocus != "Keep both" || got.CompletedAt == nil {
 		t.Fatalf("concurrent patch lost fields: %+v", got)
+	}
+}
+
+func TestReviewRejectsStaleEdit(t *testing.T) {
+	a := newTestApp(t)
+	stamp := func(at *time.Time) string { return at.Format(time.RFC3339Nano) }
+	wantStale := func(t *testing.T, body string) {
+		t.Helper()
+		wantStatus(t, a.request(t, a.token, http.MethodPatch, currentWeek, body), http.StatusConflict, "stale_edit")
+	}
+	wantStale(t, `{"content":"Mine","expectedUpdatedAt":"2026-12-22T05:00:00Z"}`)
+	if got := a.detail(t, http.MethodGet, currentWeek, ""); got.UpdatedAt != nil {
+		t.Fatalf("refused edit was stored: %+v", got.Review)
+	}
+
+	first := a.detail(t, http.MethodPatch, currentWeek, `{"content":"First","expectedUpdatedAt":null}`)
+	wantStale(t, `{"content":"Stale","expectedUpdatedAt":null}`)
+	second := a.detail(t, http.MethodPatch, currentWeek, `{"content":"Second","expectedUpdatedAt":"`+stamp(first.UpdatedAt)+`"}`)
+	wantStale(t, `{"completed":true,"expectedUpdatedAt":"`+stamp(first.UpdatedAt)+`"}`)
+	got := a.detail(t, http.MethodGet, currentWeek, "")
+	if got.Content != "Second" || got.CompletedAt != nil || !got.UpdatedAt.Equal(*second.UpdatedAt) {
+		t.Fatalf("stored review = %+v", got.Review)
+	}
+	// Without an expected version the last one wins, as before.
+	if got := a.detail(t, http.MethodPatch, currentWeek, `{"content":"Third"}`); got.Content != "Third" {
+		t.Fatalf("patch without a version = %+v", got.Review)
+	}
+}
+
+func TestReviewVersionChangesWhenClockIsBehind(t *testing.T) {
+	a := newTestApp(t)
+	a.detail(t, http.MethodPatch, currentWeek, `{"content":"Imported"}`)
+	a.exec(t, "UPDATE reviews SET updated_at = now() + interval '1 day' WHERE user_id = $1", a.user)
+	before := a.detail(t, http.MethodGet, currentWeek, "")
+	after := a.detail(t, http.MethodPatch, currentWeek, `{"content":"Changed"}`)
+	if !after.UpdatedAt.After(*before.UpdatedAt) {
+		t.Fatalf("updatedAt went from %s to %s", before.UpdatedAt, after.UpdatedAt)
+	}
+}
+
+func TestOnlyOneDeviceCreatesReview(t *testing.T) {
+	a := newTestApp(t)
+	const devices = 6
+	start := make(chan struct{})
+	codes := make(chan int, devices)
+	var wg sync.WaitGroup
+	for i := range devices {
+		wg.Go(func() {
+			<-start
+			body := fmt.Sprintf(`{"content":"Device %d","expectedUpdatedAt":null}`, i)
+			codes <- a.request(t, a.token, http.MethodPatch, currentWeek, body).Code
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(codes)
+	count := map[int]int{}
+	for code := range codes {
+		count[code]++
+	}
+	if count[http.StatusOK] != 1 || count[http.StatusConflict] != devices-1 {
+		t.Fatalf("status codes = %v, want one 200 and the others 409", count)
 	}
 }

@@ -47,6 +47,7 @@ func TestExportResolvesLinks(t *testing.T) {
 		{"achievement", "152", "achievements/Juara lomba|Juara lomba"},
 		{"vision_item", "143", "vision/Rumah -impian-|Rumah (impian)"},
 		{"wishlist_item", "145", "wishlist/Jam lari|Jam lari"},
+		{"event", "131", "events/once|Rapat (penting)"},
 		{"daily_log", "181", "daily-logs/2026-12-20|2026-12-20"},
 		{"review", "171", "reviews/2026-W53|2026-W53"},
 		{"review", "172", "reviews/2026-12|2026-12"},

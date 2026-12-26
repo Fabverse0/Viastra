@@ -23,6 +23,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/calendar"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
@@ -72,6 +73,7 @@ func newApp(t *testing.T) *app {
 		search.TypeAffirmation:  manifestingService.SearchAffirmations,
 		search.TypeVisionItem:   manifestingService.SearchVisionItems,
 		search.TypeWishlistItem: manifestingService.SearchWishlist,
+		search.TypeEvent:        calendar.NewService(db, areaService, authService.Location).Search,
 	})
 	search.NewHandler(service, logger).Register(router, auth.NewHandler(authService, nil, baseURL, logger).RequireUser)
 	return &app{db: db, auth: authService, router: router, logs: logs}
@@ -168,6 +170,13 @@ func (p *person) addWish(t *testing.T, title, body string) pgtype.UUID {
 	return p.insert(t, "INSERT INTO wishlist_items (user_id, title, description) VALUES ($1, $2, $3) RETURNING id", p.id, title, body)
 }
 
+// addEvent adds one that starts at 01:00 on Friday, which is still Thursday.
+func (p *person) addEvent(t *testing.T, title, body string) pgtype.UUID {
+	t.Helper()
+	return p.insert(t, `INSERT INTO calendar_events (user_id, title, notes, starts_at, ends_at)
+		VALUES ($1, $2, $3, '2027-01-07 18:00:00+00', '2027-01-07 19:00:00+00') RETURNING id`, p.id, title, body)
+}
+
 // addAll stores one item of every type that holds the word in its main text.
 func (p *person) addAll(t *testing.T, word string) {
 	t.Helper()
@@ -178,6 +187,7 @@ func (p *person) addAll(t *testing.T, word string) {
 	p.addLog(t, "2027-01-05", word, "")
 	p.addReview(t, "weekly", "2027-01-04", word, "")
 	p.addAchievement(t, word, "")
+	p.addEvent(t, word, "")
 	p.addManifesting(t, word)
 }
 
@@ -243,7 +253,7 @@ func titles(found page) []string {
 }
 
 var allTypes = []string{
-	"achievement", "affirmation", "daily_log", "goal", "inbox_item", "milestone", "note", "review", "task", "vision_item", "wishlist_item",
+	"achievement", "affirmation", "daily_log", "event", "goal", "inbox_item", "milestone", "note", "review", "task", "vision_item", "wishlist_item",
 }
 
 func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
@@ -273,6 +283,7 @@ func TestEveryType(t *testing.T) {
 		{kind: "daily_log", id: p.addLog(t, "2027-01-05", "Hari biasa.", "Bersyukur atas kebugaran").String(), snippet: "Hari biasa. Bersyukur atas kebugaran", date: "2027-01-05"},
 		{kind: "review", id: p.addReview(t, "weekly", "2027-01-04", "Minggu tenang.", "Jaga kebugaran").String(), snippet: "Minggu tenang. Jaga kebugaran", date: "2027-01-04", reviewKind: "weekly"},
 		{kind: "achievement", id: p.addAchievement(t, "Juara lomba", "Lomba *kebugaran* kampus").String(), title: "Juara lomba", snippet: "Lomba *kebugaran* kampus", date: "2027-05-06"},
+		{kind: "event", id: p.addEvent(t, "Senam", "Kelas *kebugaran* malam").String(), title: "Senam", snippet: "Kelas *kebugaran* malam", date: "2027-01-07"},
 		{kind: "affirmation", id: p.addAffirmation(t, "Aku menjaga\nkebugaran").String(), snippet: "Aku menjaga kebugaran"},
 		{kind: "vision_item", id: p.addVisionItem(t, "Rumah", "Ruang *kebugaran* sendiri").String(), title: "Rumah", snippet: "Ruang *kebugaran* sendiri"},
 		{kind: "wishlist_item", id: wish.String(), title: "Sepeda", snippet: "Untuk kebugaran", completed: true},
@@ -325,7 +336,7 @@ func TestArchivedAndCompletedItems(t *testing.T) {
 	// A sorted item is found as what it became.
 	p.exec(t, "UPDATE inbox_items SET processed_at = now(), result_type = 'note', result_id = uuidv7()")
 	// The milestone itself stays unarchived, but its goal does not.
-	for _, table := range []string{"achievements", "affirmations", "goals", "notes", "tasks", "vision_items", "wishlist_items"} {
+	for _, table := range []string{"achievements", "affirmations", "calendar_events", "goals", "notes", "tasks", "vision_items", "wishlist_items"} {
 		p.exec(t, "UPDATE "+table+" SET archived_at = now()")
 	}
 	if got := types(p.find(t, "aktif")); !slices.Equal(got, []string{"daily_log", "review"}) {

@@ -222,6 +222,10 @@ func newAIWorld(a *app, session, owner string) aiWorld {
 	a.add(session, "/api/tasks", fmt.Sprintf(`{"title":%q,"completed":true}`, word("tasknone", withoutArea("tasks", "timeline"))))
 	a.add(session, "/api/achievements", fmt.Sprintf(`{"title":%q}`, word("achievementnone", withoutArea("achievements"))))
 
+	a.add(session, "/api/calendar/events", fmt.Sprintf(
+		`{"title":%q,"notes":%q,"startDate":%q,"endDate":%q,"allDay":true,"areaId":%q}`,
+		word("calendartitle", never), word("calendartext", never), today, today, world.openArea))
+
 	wish := a.add(session, "/api/wishlist", fmt.Sprintf(`{"title":%q}`, word("wish", never)))
 	a.call("PATCH", "/api/wishlist/"+wish, session, `{"fulfilled":true}`, 200)
 	a.add(session, "/api/inbox", fmt.Sprintf(`{"content":%q}`, word("inbox", never)))
