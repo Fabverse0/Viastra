@@ -970,7 +970,7 @@
 	"ai_form_without_area": "Tasks and achievements without an area",
 	"ai_form_private": "More private",
 	"ai_form_private_text": "Think twice before opening these. What an AI has read cannot be taken back.",
-	"ai_form_money": "Area {name}",
+	"ai_open_private": "This token opens the mood or an area about money.",
 	"ai_form_money_hint": "Goals, tasks and achievements about money.",
 	"ai_form_propose": "May propose tasks, notes and achievements",
 	"ai_form_propose_hint": "A proposal only becomes data after you accept it on this page.",

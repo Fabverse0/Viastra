@@ -970,7 +970,7 @@
 	"ai_form_without_area": "Tugas dan pencapaian tanpa area",
 	"ai_form_private": "Lebih pribadi",
 	"ai_form_private_text": "Pikirkan dulu sebelum membuka ini. Yang sudah dibaca AI tidak bisa ditarik lagi.",
-	"ai_form_money": "Area {name}",
+	"ai_open_private": "Token ini membuka mood atau area soal uang.",
 	"ai_form_money_hint": "Goal, tugas, dan pencapaian soal uang.",
 	"ai_form_propose": "Boleh mengusulkan tugas, catatan, dan pencapaian",
 	"ai_form_propose_hint": "Usulan baru jadi data setelah kamu terima di halaman ini.",
