@@ -110,12 +110,8 @@
 
 {#key `${view} ${areaId}`}
 	{#if view === 'open'}
-		<OpenTasks
-			{areaId}
-			{areas}
-			userId={data.user.id}
-			onnew={() => (adding = options.data !== undefined)}
-		/>
+		<!-- A tap before the areas are there opens the form as soon as they are. -->
+		<OpenTasks {areaId} {areas} userId={data.user.id} onnew={() => (adding = true)} />
 	{:else}
 		<section class="card max-w-184 bg-paper-strong!">
 			<h2 class="sr-only">{labels[view]()}</h2>

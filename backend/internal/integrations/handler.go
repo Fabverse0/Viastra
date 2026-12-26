@@ -39,7 +39,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteInternalError(w, r, h.logger, "list integrations", err)
 		return
 	}
-	httpserver.WriteJSON(w, r, http.StatusOK, map[string]any{"integrations": items})
+	httpserver.WriteJSON(w, r, http.StatusOK, map[string]any{"integrations": items, "available": h.service.CanStore()})
 }
 
 func (h *Handler) disconnect(w http.ResponseWriter, r *http.Request) {

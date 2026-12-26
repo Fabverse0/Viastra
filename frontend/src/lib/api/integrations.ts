@@ -60,7 +60,8 @@ export type CodingTime = {
 };
 
 export function listIntegrations(options?: ApiOptions) {
-	return request<{ integrations: Integration[] }>('/integrations', options);
+	// available says whether the server can store a new token at all.
+	return request<{ integrations: Integration[]; available: boolean }>('/integrations', options);
 }
 
 export function disconnectIntegration(provider: string, options?: ApiOptions) {

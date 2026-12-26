@@ -38,6 +38,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/mcp/gate"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
+	"github.com/Fabverse0/viastra/backend/internal/notionimport"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/database"
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
@@ -179,6 +180,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	push := notifications.NewPush(pool, pushClient, authService, summaryService, dailyLogService, manifestingService, time.Now, logger)
 	notifications.NewPushHandler(push, authHandler.SessionID, logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
+	notionimport.NewHandler(notionimport.NewService(noteService, time.Now), logger).Register(router, authHandler.RequireUser)
 	dataimport.NewHandler(dataimport.NewService(areaService, dataimport.Targets(), time.Now), logger).Register(router, authHandler.RequireUser)
 	integrationService := integrations.NewService(pool, cfg.IntegrationKeys)
 	integrations.NewHandler(integrationService, logger).Register(router, authHandler.RequireUser)

@@ -458,3 +458,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-26 | Aturan Kalender disetujui: kegiatan punya jam, jadwal tugas terpisah dari tenggatnya, dan memindahkan satu kemunculan tugas berulang tidak mengubah yang lain. Memindahkan ke hari yang sudah punya kemunculan tugas yang sama ditolak dulu. |
 | 2026-12-26 | Sinkron Obsidian satu arah, dari Viastra ke vault. Perubahan di Obsidian tidak dibaca kembali. |
 | 2026-12-26 | Hari ini punya kartu jadwal berisi kegiatan dan tugas yang sudah diberi jam. Tugas yang direncanakan untuk hari itu ikut di daftar tugas, dan yang dipindah menyebut hari asalnya. Kalau jadwalnya lebih banyak dari yang muat, yang sudah lewat disembunyikan lebih dulu. |
+| 2026-12-26 | Catatan dari Notion dipindahkan lewat file ekspornya, bukan lewat API. ID halamannya disimpan di frontmatter, jadi file yang sama bisa diimpor lagi tanpa menggandakan atau menimpa. Gambar dan berkas belum ikut. Lihat ADR 0024. |
