@@ -297,6 +297,9 @@
 			/>
 		{/key}
 	{/if}
+	{#if view !== 'agenda' && !loaded && calendar.error === undefined}
+		<p class="loading" role="status">{m.loading()}</p>
+	{/if}
 {/snippet}
 
 {#snippet dayPanel()}
@@ -341,7 +344,13 @@
 				{#if view === 'month'}
 					{@render dayPanel()}
 				{:else}
-					<MiniMonth {date} {entries} {stamps} heading onselect={(day: string) => show({ date: day })} />
+					<MiniMonth
+						{date}
+						{entries}
+						{stamps}
+						heading
+						onselect={(day: string) => show({ date: day })}
+					/>
 				{/if}
 			</section>
 			{@render lists()}
@@ -408,7 +417,31 @@
 		grid-template-columns: 19.875rem minmax(0, 1fr);
 	}
 	.main {
+		position: relative;
 		padding: 1.125rem;
+	}
+	.stack > :global(.card) {
+		padding: 1.125rem;
+	}
+	/* Only for a load that takes a moment, so that it does not flash. */
+	.loading {
+		position: absolute;
+		z-index: 8;
+		inset: auto 0 1rem;
+		width: fit-content;
+		margin-inline: auto;
+		padding: 0.5rem 1rem;
+		border-radius: var(--radius-block);
+		background: var(--color-sheet);
+		box-shadow: 0 0 0 1px var(--color-hairline);
+		font-size: 0.875rem;
+		font-weight: 550;
+		animation: appear 150ms 300ms backwards;
+	}
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
 	}
 	.month {
 		padding: 0.75rem 0.625rem 0.625rem;

@@ -7,7 +7,7 @@
 		checked,
 		label,
 		color = 'gray',
-		size = 'chip',
+		size = 'mark',
 		onchange
 	}: {
 		checked: boolean;
@@ -15,7 +15,7 @@
 		label: string;
 		color?: AreaColor;
 		/** Tick is the one for a finger. These are for chips, blocks and the list beside the month. */
-		size?: 'chip' | 'list';
+		size?: 'mark' | 'list';
 		onchange: (checked: boolean) => unknown;
 	} = $props();
 
@@ -62,7 +62,7 @@
 		transition: background-color 150ms;
 	}
 	.list {
-		width: 2.75rem;
+		width: 2.125rem;
 		height: 2.75rem;
 	}
 	.list::after {

@@ -166,6 +166,7 @@
 			display: grid;
 			grid-template-columns: 3.25rem minmax(0, 1fr);
 			align-content: start;
+			align-items: start;
 			margin: 0;
 			padding-top: 0.4375rem;
 			font-size: 1rem;

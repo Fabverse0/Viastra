@@ -52,8 +52,8 @@
 					aria-hidden="true"
 					onclick={() => toggle(id, hidden.includes(id))}
 				>
-					<AreaIcon {area} />
-					<span class="min-w-0 wrap-anywhere">{name}</span>
+					<AreaIcon {area} size="1.125rem" />
+					<span class="min-w-0 wrap-break-word">{name}</span>
 				</button>
 			</li>
 		{/each}
@@ -73,9 +73,9 @@
 <style>
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr));
-		column-gap: 0.5rem;
-		margin-left: -0.5rem;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.625rem), 1fr));
+		column-gap: 0.25rem;
+		margin-left: -0.25rem;
 	}
 	li {
 		display: flex;
@@ -87,10 +87,11 @@
 		display: flex;
 		flex: 1;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.375rem;
 		min-width: 0;
 		min-height: 2.75rem;
-		padding-left: 0.125rem;
+		padding-left: 0.1875rem;
+		font-size: 0.9375rem;
 		font-weight: 600;
 		line-height: 1.2;
 		text-align: left;

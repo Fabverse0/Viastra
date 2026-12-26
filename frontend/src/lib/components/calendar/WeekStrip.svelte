@@ -33,7 +33,7 @@
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		margin-inline: -1rem;
 		padding: calc(0.375rem + env(safe-area-inset-top)) 0.625rem 0.375rem;
-		background: #ebebe8f5;
+		background: #ebebe8;
 	}
 	button {
 		display: grid;

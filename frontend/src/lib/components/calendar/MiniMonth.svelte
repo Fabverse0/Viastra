@@ -145,9 +145,7 @@
 		font-weight: 750;
 	}
 	.today[aria-pressed='true'] .number {
-		box-shadow:
-			0 0 0 2px var(--color-sheet),
-			0 0 0 4px var(--color-ink);
+		box-shadow: 0 0 0 2.5px var(--color-ink);
 	}
 	.stamped .number {
 		background: none;

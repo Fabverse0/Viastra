@@ -71,11 +71,7 @@
 				{m.event_all_day()}
 			</label>
 			<div class="mt-1.5">
-				<TimeFields
-					times={form}
-					allDay={form.allDay}
-					onchange={setTimes}
-				/>
+				<TimeFields times={form} allDay={form.allDay} onchange={setTimes} />
 			</div>
 		</div>
 

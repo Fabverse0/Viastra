@@ -182,7 +182,7 @@
 					<li class="now" style:top="{(minute / DAY) * 100}%" aria-hidden="true"></li>
 				{/if}
 				{#if drop && typeof drop.slot.start === 'number'}
-					{const { start } = $derived(drop.slot)}
+					{const start = $derived(typeof drop.slot.start === 'number' ? drop.slot.start : 0)}
 					{const end = $derived(drop.slot.end ?? start + drop.source.length)}
 					<li
 						class={['ghost', { drawn: drop.mode === 'new' }]}
@@ -225,7 +225,7 @@
 	}
 	.box .head {
 		position: sticky;
-		z-index: 5;
+		z-index: 7;
 		top: 0;
 		background: #f7f7f5;
 	}
@@ -370,7 +370,8 @@
 		}
 		.hours:not(.single) {
 			--least: 6.25rem;
-			max-height: max(22rem, calc(100dvh - 17rem));
+			/* Ends above the bar of the app. */
+			max-height: max(22rem, calc(100dvh - 21rem));
 		}
 		.hours:not(.single) :is(.head, .body) {
 			width: max-content;

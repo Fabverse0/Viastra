@@ -29,11 +29,10 @@
 	const done = $derived(board.ticks.isDone(entry));
 	const skipped = $derived(entry.kind === 'task' && entry.item.status === 'skipped');
 	const ticking = $derived(board.ticks.canTick(entry, board.today));
-	const times = $derived.by(() => {
-		const { start, end } = entry.hours ?? segment;
-		const from = showTime(clockAt(start));
-		return wide ? m.calendar_range({ from, to: showTime(clockAt(end)) }) : from;
-	});
+	const from = $derived(showTime(clockAt((entry.hours ?? segment).start)));
+	const range = $derived(
+		m.calendar_range({ from, to: showTime(clockAt((entry.hours ?? segment).end)) })
+	);
 	const length = $derived(segment.end - segment.start);
 	/** The minutes of a longer whole that are on an earlier day. */
 	const offset = $derived(
@@ -54,7 +53,6 @@
 		{
 			short: length <= 60,
 			tiny: length < 45,
-			narrow: place.columns > 1 && !wide,
 			wide,
 			before: segment.startsBefore,
 			after: segment.endsAfter,
@@ -84,7 +82,7 @@
 			<b>{entry.title}</b>
 			<span class="times">
 				{#if ticking || !wide}<AreaIcon {area} size="0.8125rem" />{/if}
-				{times}
+				<span class="range">{range}</span><span class="from">{from}</span>
 			</span>
 		</button>
 	</div>
@@ -103,6 +101,7 @@
 	.block-entry {
 		position: absolute;
 		padding: 1px;
+		container-type: inline-size;
 	}
 	.inside {
 		position: relative;
@@ -151,7 +150,10 @@
 		font-size: 0.875rem;
 		font-weight: 650;
 		line-height: 1.2;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
+	}
+	.range {
+		display: none;
 	}
 	.times {
 		display: flex;
@@ -163,13 +165,6 @@
 		line-height: 1.25;
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
-	}
-	.narrow .inside {
-		padding-left: 0.375rem;
-		gap: 0.25rem;
-	}
-	.narrow b {
-		font-size: 0.8125rem;
 	}
 	.short .inside {
 		padding-block: 0.1875rem 0;
@@ -190,34 +185,60 @@
 	.tiny:not(.wide) .times {
 		display: none;
 	}
-	.wide .inside {
-		gap: 0.5625rem;
-		padding: 0.5rem 0.75rem;
+	/* Narrow because of the screen or because others are beside it, so its own width decides. */
+	@container (width >= 11rem) {
+		.wide .inside {
+			gap: 0.5625rem;
+			padding: 0.5rem 0.75rem;
+		}
+		.wide b {
+			font-size: 1rem;
+		}
+		.wide .times {
+			font-size: 0.875rem;
+		}
+		.wide.short .inside {
+			align-items: center;
+			padding-block: 0;
+		}
+		.wide.short .inside > :global(:is(.check, svg)) {
+			margin-top: 0;
+		}
+		.wide.short button {
+			display: flex;
+			align-items: center;
+			gap: 0.75rem;
+		}
+		.wide.short b {
+			flex: 1;
+			min-width: 0;
+		}
+		.wide.short .times {
+			margin-top: 0;
+		}
+		.wide .range {
+			display: inline;
+		}
+		.wide .from {
+			display: none;
+		}
 	}
-	.wide b {
-		font-size: 1rem;
-	}
-	.wide .times {
-		font-size: 0.875rem;
-	}
-	.wide.short .inside {
-		align-items: center;
-		padding-block: 0;
-	}
-	.wide.short .inside > :global(:is(.check, svg)) {
-		margin-top: 0;
-	}
-	.wide.short button {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-	.wide.short b {
-		flex: 1;
-		min-width: 0;
-	}
-	.wide.short .times {
-		margin-top: 0;
+	@container (width < 6.5rem) {
+		.inside {
+			flex-direction: column;
+			gap: 0.0625rem;
+			padding: 0.25rem 0.125rem 0.125rem 0.3125rem;
+		}
+		button {
+			flex: none;
+			width: 100%;
+		}
+		b {
+			font-size: 0.8125rem;
+		}
+		.short:not(.wide) .times {
+			display: none;
+		}
 	}
 	.done b {
 		text-decoration: line-through;
