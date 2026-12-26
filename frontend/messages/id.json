@@ -799,6 +799,7 @@
 	"achievement_draft_manual": "Browser tidak mengizinkan penyalinan otomatis. Teksnya sudah dipilih, jadi tinggal disalin.",
 	"achievement_draft_reset": "Susun ulang teks",
 	"achievement_draft_restore": "Kembalikan teks yang kuubah",
+	"achievement_link_too_long": "Alamat ini lebih dari 2.000 karakter, jadi tidak bisa disimpan utuh. Pakai alamat yang lebih pendek.",
 	"review_range": "{from} sampai {to}",
 	"review_kind": "Jenis review",
 	"review_weekly": "Mingguan",

@@ -11,6 +11,7 @@
 	} from '#lib/api/achievements.js';
 	import {
 		addLink,
+		isTooLong,
 		linkHref,
 		MAX_LINKS,
 		moveLink,
@@ -89,12 +90,22 @@
 		);
 	}
 
+	/** The link is gone, but what was typed for it can still become a new one. */
+	function keepTyped(used: string) {
+		if (!differs(forms[NEW], blank)) {
+			forms[NEW] = forms[used];
+			delete forms[used];
+			chosen = undefined;
+		}
+		return m.achievement_link_gone();
+	}
+
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (!form) return;
 		const link = newLink(form);
 		if (!link) {
-			problem = m.achievement_link_invalid();
+			problem = isTooLong(form.url) ? m.achievement_link_too_long() : m.achievement_link_invalid();
 			document.getElementById(`${id}-url`)?.focus();
 			return;
 		}
@@ -102,7 +113,7 @@
 		const used = key;
 		await change(
 			(list) => (place ? replaceLink(list, place, link) : addLink(list, link)),
-			place ? m.achievement_link_gone : m.achievement_link_full,
+			place ? () => keepTyped(used) : m.achievement_link_full,
 			() => {
 				delete forms[used];
 				editing = false;
@@ -272,7 +283,6 @@
 							autocomplete="off"
 							spellcheck="false"
 							placeholder="https://"
-							maxlength="2000"
 							aria-invalid={problem !== ''}
 							aria-describedby="{id}-problem"
 							bind:value={forms[key].url}
