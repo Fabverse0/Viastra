@@ -39,11 +39,9 @@
 </ol>
 
 <style>
-	/* 44px to touch without moving the lines apart. */
+	/* Padding of an inline element widens the touch area without moving a line. */
 	.link {
-		display: inline-block;
 		padding-block: 0.625rem;
-		margin-block: -0.375rem;
 		font-weight: 600;
 		text-decoration: underline;
 		text-underline-offset: 4px;
