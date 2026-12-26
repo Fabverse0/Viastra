@@ -167,12 +167,22 @@ export function shownDate(
 	{ recurrenceRule, startDate, changes }: CalendarEvent,
 	today: string
 ): string {
-	const repeat = recurrenceRule === null ? null : parseRule(recurrenceRule);
-	if (!repeat) return startDate;
+	if (recurrenceRule === null) return startDate;
+	const repeat = parseRule(recurrenceRule);
 	const replaced = new Set(changes.map(({ occurrenceDate }) => occurrenceDate));
 	const moved = changes
 		.flatMap(({ cancelled, move }) => (!cancelled && move ? [move.startDate] : []))
 		.sort();
+	// The start is only a fallback while that date was not called off or moved away.
+	const own = changes.find(({ occurrenceDate }) => occurrenceDate === startDate);
+	const fallback =
+		own?.move && !own.cancelled
+			? own.move.startDate
+			: own?.cancelled
+				? (moved.find((date) => date >= today) ?? moved[0] ?? today)
+				: startDate;
+	// The dates of a rule that the form cannot show are not known here.
+	if (!repeat) return fallback;
 
 	const firstOnOrAfter = (from: string) => {
 		if (repeat.until && from > repeat.until) return moved.find((date) => date >= from);
@@ -186,5 +196,5 @@ export function shownDate(
 	};
 
 	const first = moved[0] && moved[0] < startDate ? moved[0] : startDate;
-	return firstOnOrAfter(today) ?? firstOnOrAfter(first) ?? startDate;
+	return firstOnOrAfter(today) ?? firstOnOrAfter(first) ?? fallback;
 }

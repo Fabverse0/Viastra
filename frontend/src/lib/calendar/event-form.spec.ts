@@ -216,4 +216,19 @@ describe('where a form opens', () => {
 			'2027-01-21'
 		);
 	});
+
+	it('does not open a start date that was called off or moved', () => {
+		const counted = { ...lecture, recurrenceRule: 'FREQ=WEEKLY;BYDAY=TH;COUNT=4' };
+		const cancelled = { occurrenceDate: '2027-01-07', cancelled: true, move: null };
+		const shift = { ...lecture, startDate: '2027-01-09', endDate: '2027-01-09' };
+		const moved = { occurrenceDate: '2027-01-07', cancelled: false, move: shift };
+		const shown = (changes: CalendarEvent['changes'], rule = counted) =>
+			shownDate({ ...rule, changes }, '2027-01-05');
+		expect(shown([moved])).toBe('2027-01-09');
+		expect(shown([cancelled])).toBe('2027-01-05');
+		const later = { ...moved, occurrenceDate: '2027-01-14' };
+		expect(shown([cancelled, later])).toBe('2027-01-09');
+		const onlyOne = { ...lecture, recurrenceRule: 'FREQ=WEEKLY;BYDAY=TH;UNTIL=20270107' };
+		expect(shown([cancelled], onlyOne)).toBe('2027-01-05');
+	});
 });
