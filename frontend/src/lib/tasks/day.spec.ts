@@ -185,6 +185,18 @@ describe('planDay', () => {
 			expect(focused.closed[0].occurrenceDate).toBe(done.date);
 		}
 	});
+
+	it('reopens the occurrence of the day when none is open', () => {
+		const run = recurring('run');
+		const own = occurrence(run, 'done');
+		const other = moved(run, { date, startTime: null, endTime: null }, 'done');
+		for (const occurrences of [
+			[own, other],
+			[other, own]
+		]) {
+			expect(plan({ focus: [run], occurrences }).result.focus[0].occurrenceDate).toBe(date);
+		}
+	});
 });
 
 describe('dayWords', () => {

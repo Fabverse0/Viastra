@@ -43,8 +43,11 @@ export function planDay(day: TaskDay): DayPlan {
 	}));
 	const preferred = new Map<string, DayItem>();
 	for (const item of occurrences) {
-		// Focus names a task, so use the open occurrence when it has more than one here.
-		if (preferred.get(item.task.id)?.status !== 'open') preferred.set(item.task.id, item);
+		// Focus names a task, so use the open occurrence when it has more than one here, or else
+		// the one of the day, which is the one to open again.
+		const chosen = preferred.get(item.task.id);
+		const better = item.status === 'open' || item.occurrenceDate === day.date;
+		if (!chosen || (chosen.status !== 'open' && better)) preferred.set(item.task.id, item);
 	}
 	const listed = new Set<string>();
 
