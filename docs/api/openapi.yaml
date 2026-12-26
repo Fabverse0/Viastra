@@ -2096,6 +2096,7 @@ paths:
                 content: {type: string, description: Markdown. At most 200 KiB.}
                 nextFocus: {type: string, maxLength: 200, description: One line. Empty clears it.}
                 completed: {type: boolean}
+                expectedUpdatedAt: {type: [string, "null"], format: date-time, description: "Matches updatedAt. Send null for a review that is not stored yet."}
             example:
               content: A steady week.
               nextFocus: Sleep before eleven
@@ -2108,6 +2109,13 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The stored version changed. Read it again before retrying.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [stale_edit]}}
         "422":
           description: A value breaks a rule.
           content:

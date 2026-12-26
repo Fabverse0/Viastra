@@ -32,12 +32,14 @@ const (
 	errInvalidNextFocus reviewError = "invalid_next_focus"
 	errInvalidLimit     reviewError = "invalid_limit"
 	errInvalidCursor    reviewError = "invalid_cursor"
+	errStaleEdit        reviewError = "stale_edit"
 )
 
 type patchInput struct {
-	Content   request.Field[string] `json:"content"`
-	NextFocus request.Field[string] `json:"nextFocus"`
-	Completed request.Field[bool]   `json:"completed"`
+	Content           request.Field[string]       `json:"content"`
+	NextFocus         request.Field[string]       `json:"nextFocus"`
+	Completed         request.Field[bool]         `json:"completed"`
+	ExpectedUpdatedAt request.Nullable[time.Time] `json:"expectedUpdatedAt"`
 }
 
 func (in patchInput) empty() bool {
