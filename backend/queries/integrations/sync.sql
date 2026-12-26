@@ -66,3 +66,15 @@ RETURNING limited_since;
 UPDATE integrations SET next_sync_at = LEAST(next_sync_at, sqlc.arg(now))
 WHERE user_id = sqlc.arg(user_id) AND provider = sqlc.arg(provider)
   AND refused_reason = 'missing_permission' AND disconnected_at IS NULL;
+
+-- name: LimitedUntil :one
+-- When the service may be asked again, only while it limits the requests.
+SELECT next_sync_at FROM integrations
+WHERE user_id = sqlc.arg(user_id) AND provider = sqlc.arg(provider)
+  AND limited_since IS NOT NULL AND next_sync_at > sqlc.arg(now);
+
+-- name: MakeDue :exec
+-- The user changed what is sent. A limit of the service still holds.
+UPDATE integrations SET next_sync_at = LEAST(next_sync_at, sqlc.arg(now))
+WHERE user_id = sqlc.arg(user_id) AND provider = sqlc.arg(provider)
+  AND limited_since IS NULL AND disconnected_at IS NULL;

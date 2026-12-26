@@ -102,6 +102,26 @@ func (q *Queries) LimitSync(ctx context.Context, arg LimitSyncParams) (pgtype.Ti
 	return limited_since, err
 }
 
+const limitedUntil = `-- name: LimitedUntil :one
+SELECT next_sync_at FROM integrations
+WHERE user_id = $1 AND provider = $2
+  AND limited_since IS NOT NULL AND next_sync_at > $3
+`
+
+type LimitedUntilParams struct {
+	UserID   pgtype.UUID
+	Provider string
+	Now      pgtype.Timestamptz
+}
+
+// When the service may be asked again, only while it limits the requests.
+func (q *Queries) LimitedUntil(ctx context.Context, arg LimitedUntilParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, limitedUntil, arg.UserID, arg.Provider, arg.Now)
+	var next_sync_at pgtype.Timestamptz
+	err := row.Scan(&next_sync_at)
+	return next_sync_at, err
+}
+
 const listDueConnections = `-- name: ListDueConnections :many
 SELECT user_id FROM integrations
 WHERE provider = $1
@@ -138,6 +158,24 @@ func (q *Queries) ListDueConnections(ctx context.Context, arg ListDueConnections
 		return nil, err
 	}
 	return items, nil
+}
+
+const makeDue = `-- name: MakeDue :exec
+UPDATE integrations SET next_sync_at = LEAST(next_sync_at, $1)
+WHERE user_id = $2 AND provider = $3
+  AND limited_since IS NULL AND disconnected_at IS NULL
+`
+
+type MakeDueParams struct {
+	Now      pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Provider string
+}
+
+// The user changed what is sent. A limit of the service still holds.
+func (q *Queries) MakeDue(ctx context.Context, arg MakeDueParams) error {
+	_, err := q.db.Exec(ctx, makeDue, arg.Now, arg.UserID, arg.Provider)
+	return err
 }
 
 const postponeSync = `-- name: PostponeSync :exec

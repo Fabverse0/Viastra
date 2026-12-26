@@ -3,6 +3,7 @@
 package outbound
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -62,13 +63,24 @@ type Answer struct {
 // Get sends one request with the token. The address may come from an earlier answer,
 // so its host is checked.
 func (c *Client) Get(ctx context.Context, address string, token secret.Text, header http.Header) (Answer, error) {
+	return c.Send(ctx, http.MethodGet, address, token, header, nil)
+}
+
+// Send is Get with another method and a JSON body, which may be nil.
+func (c *Client) Send(
+	ctx context.Context, method, address string, token secret.Text, header http.Header, body []byte,
+) (Answer, error) {
 	target, err := url.Parse(address)
 	if err != nil || target.Scheme != "https" || target.Host != c.host || target.User != nil {
 		return Answer{}, fmt.Errorf("call %s: %w", c.host, ErrOtherHost)
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+c.host, nil)
+	var send io.Reader
+	if body != nil {
+		send = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "https://"+c.host, send)
 	if err != nil {
 		return Answer{}, fmt.Errorf("call %s: %w", c.host, ErrUnreadable)
 	}
@@ -78,19 +90,22 @@ func (c *Client) Get(ctx context.Context, address string, token secret.Text, hea
 	}
 	req.Header.Set("Authorization", "Bearer "+token.Reveal())
 	req.Header.Set("User-Agent", "Viastra")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	res, err := c.transport.RoundTrip(req)
 	if err != nil {
 		return Answer{}, c.failed(ctx, err)
 	}
 	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, c.maxAnswer+1))
+	received, err := io.ReadAll(io.LimitReader(res.Body, c.maxAnswer+1))
 	if err != nil {
 		return Answer{}, c.failed(ctx, err)
 	}
-	if int64(len(body)) > c.maxAnswer {
+	if int64(len(received)) > c.maxAnswer {
 		return Answer{}, fmt.Errorf("%s sent too much: %w", c.host, ErrUnreadable)
 	}
-	return Answer{Status: res.StatusCode, Header: res.Header, body: body, host: c.host}, nil
+	return Answer{Status: res.StatusCode, Header: res.Header, body: received, host: c.host}, nil
 }
 
 // failed keeps the kind of a network error. Its text can quote what the other side sent.
