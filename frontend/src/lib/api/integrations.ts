@@ -7,8 +7,19 @@ export type Integration = {
 	provider: string;
 	status: 'connected' | 'disconnected' | 'needs_reconnect';
 	/** Why the status is needs_reconnect, otherwise null. */
-	reason: 'token_unreadable' | 'token_refused' | 'missing_permission' | 'service_blocked' | null;
-	/** The name of the user at the service. Always null for WakaTime. */
+	reason:
+		| 'token_unreadable'
+		| 'token_refused'
+		| 'missing_permission'
+		| 'service_blocked'
+		/* The rest is only for Obsidian. */
+		| 'repository_public'
+		| 'repository_not_found'
+		| 'folder_taken'
+		| 'folder_too_large'
+		| 'branch_refused'
+		| null;
+	/** The name of the user at the service, or for Obsidian the repository. Always null for WakaTime. */
 	account: string | null;
 	scopes: string[];
 	connectedAt: string;
@@ -95,4 +106,58 @@ export function connectWakaTime(token: string, options?: ApiOptions) {
 /** Both dates are included, at most 366 days in all. */
 export function getCodingTime(range: { from: string; to: string }, options?: ApiOptions) {
 	return request<CodingTime>('/integrations/wakatime/coding-time', { ...options, query: range });
+}
+
+/** Connecting also runs the first sync, which works for up to 20 seconds. */
+const SYNC_TIMEOUT_MS = 60_000;
+
+export type ObsidianPart =
+	'goals' | 'notes' | 'dailyLog' | 'mood' | 'reviews' | 'achievements' | 'vision' | 'calendar';
+
+export type ObsidianSettings = {
+	/** With its owner. Empty before the first connection. */
+	repository: string;
+	folder: string;
+	parts: ObsidianPart[];
+};
+
+/**
+ * Takes a fine-grained token for one private repository that may write contents. A first sync
+ * that fails still connects, so look at the reason of the answer.
+ */
+export function connectObsidian(
+	body: { token: string; repository: string; folder?: string; parts?: ObsidianPart[] },
+	options?: ApiOptions
+) {
+	return request<Integration>('/integrations/obsidian/connect', {
+		...options,
+		method: 'POST',
+		body,
+		timeoutMs: SYNC_TIMEOUT_MS
+	});
+}
+
+export function getObsidianSettings(options?: ApiOptions) {
+	return request<ObsidianSettings>('/integrations/obsidian/settings', options);
+}
+
+/** A part that is switched off leaves the folder at the next sync, but stays in the Git history. */
+export function patchObsidianSettings(
+	body: { folder?: string; parts?: ObsidianPart[] },
+	options?: ApiOptions
+) {
+	return request<ObsidianSettings>('/integrations/obsidian/settings', {
+		...options,
+		method: 'PATCH',
+		body
+	});
+}
+
+/** A sync that did not finish leaves lastSyncedAt as it was. */
+export function syncObsidian(options?: ApiOptions) {
+	return request<Integration>('/integrations/obsidian/sync', {
+		...options,
+		method: 'POST',
+		timeoutMs: SYNC_TIMEOUT_MS
+	});
 }
