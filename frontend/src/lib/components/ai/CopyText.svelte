@@ -45,7 +45,7 @@
 	<button
 		type="button"
 		class={main ? 'button-solid' : 'button'}
-		{@attach (button) => {
+		{@attach (button: HTMLButtonElement) => {
 			if (main) button.focus();
 		}}
 		onclick={copy}

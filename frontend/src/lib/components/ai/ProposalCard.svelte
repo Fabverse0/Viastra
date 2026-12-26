@@ -37,11 +37,11 @@
 	function decide(send: typeof acceptAiProposal) {
 		void action.run(
 			() => send(current.id),
-			async (decided) => {
+			(decided) => {
 				answer = decided;
-				await tick();
+
 				// The buttons are gone, and this says what happened.
-				outcome?.focus();
+				void tick().then(() => outcome?.focus());
 			}
 		);
 	}
