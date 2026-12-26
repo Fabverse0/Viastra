@@ -3363,6 +3363,120 @@ paths:
                 allOf: [{$ref: "#/components/schemas/Error"}]
                 properties: {error: {enum: [invalid_range]}}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/obsidian/connect:
+    post:
+      tags: [Settings]
+      operationId: connectObsidian
+      summary: Send Markdown files to a private GitHub repository
+      description: |
+        Takes a fine-grained personal access token for one repository, with the repository
+        permissions `Contents: Read and write` and `Metadata: Read`. The repository must be private.
+        The token is checked once, also for writing, and stored encrypted. The first sync runs right
+        away, and after that a job runs about once an hour. The sync goes one way: what is changed in
+        the folder is overwritten. When the first sync fails, the connection stands and its status
+        tells why, so look at `reason`. See docs/adr/0025.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ConnectObsidian"}}}
+      responses:
+        "200":
+          description: The connection, after the first sync.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: |
+            Nothing was connected. `repository_public` also covers a repository that all members of
+            an organisation can read. `missing_permission` means that the token may not write.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties:
+                  error:
+                    enum: [invalid_token, classic_token, invalid_repository, invalid_folder, invalid_parts, token_refused,
+                           repository_public, repository_not_found, missing_permission]
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/ConnectUnavailable"}
+  /api/integrations/obsidian/settings:
+    get:
+      tags: [Settings]
+      operationId: getObsidianSettings
+      summary: Read what is sent to Obsidian
+      description: Kept after disconnecting, so that the form can be filled again.
+      responses:
+        "200":
+          description: The settings. Before the first connection the repository is empty.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ObsidianSettings"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Settings]
+      operationId: changeObsidianSettings
+      summary: Change what is sent to Obsidian
+      description: |
+        An omitted member stays as it is. The next sync follows: a part that is switched off
+        disappears from the folder, but stays in the Git history. A new folder leaves the old one as
+        it is.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                folder: {$ref: "#/components/schemas/ObsidianFolder"}
+                parts: {$ref: "#/components/schemas/ObsidianParts"}
+      responses:
+        "200":
+          description: The settings.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ObsidianSettings"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422":
+          description: The folder or the parts cannot be used.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_folder, invalid_parts]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/obsidian/sync:
+    post:
+      tags: [Settings]
+      operationId: syncObsidian
+      summary: Send to Obsidian now
+      description: |
+        Works for at most about 20 seconds. What is left goes with the next job. A sync that did not
+        finish, or met a passing fault, answers 200 with an unchanged `lastSyncedAt`.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The connection after the sync.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: A sync of this user is running already.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [sync_in_progress]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/ConnectUnavailable"}
   /api/integrations/{provider}/disconnect:
     parameters:
       - {name: provider, in: path, required: true, schema: {type: string}}
@@ -5273,7 +5387,8 @@ components:
         status: {type: string, enum: [connected, disconnected, needs_reconnect]}
         reason:
           type: [string, "null"]
-          enum: [token_unreadable, token_refused, missing_permission, service_blocked, null]
+          enum: [token_unreadable, token_refused, missing_permission, service_blocked, repository_public,
+                 repository_not_found, folder_taken, folder_too_large, branch_refused, null]
           description: |
             Why the status is `needs_reconnect`, otherwise null.
 
@@ -5282,13 +5397,46 @@ components:
             - `missing_permission`: the token works, but may not read what is needed. For GitHub this can
               be about single repositories, which then have `commitsRefused`. The others go on.
             - `service_blocked`: the service has refused every request for a day.
-        account: {type: [string, "null"], description: The name of the user at the service. Always null for WakaTime.}
+            - `repository_public`: Obsidian only. The repository can be read by others, so nothing is sent.
+            - `repository_not_found`: Obsidian only. The repository is gone, renamed, or closed to the token.
+            - `folder_taken`: Obsidian only. The folder holds files that Viastra did not write.
+            - `folder_too_large`: Obsidian only. GitHub cannot list the folder, or one above it, completely.
+            - `branch_refused`: Obsidian only. The default branch does not allow the commit, such as a protected one.
+        account: {type: [string, "null"], description: "The name of the user at the service, or for Obsidian the repository. Always null for WakaTime."}
         scopes:
           type: array
           items: {type: string}
         connectedAt: {type: string, format: date-time}
         disconnectedAt: {type: [string, "null"], format: date-time}
         lastSyncedAt: {type: [string, "null"], format: date-time, description: Null until the first job has run.}
+    ObsidianFolder:
+      type: string
+      description: >-
+        The only folder that is written to, at most 120 bytes, such as `Viastra` or `Data/Viastra`.
+        Names must work on every system. Empty means `Viastra`.
+    ObsidianParts:
+      type: array
+      description: >-
+        What takes part. `goals` includes tasks, of every area. Without `mood`, no file holds a mood.
+        `vision` is the vision board and the wishlist.
+      items: {type: string, enum: [goals, notes, dailyLog, mood, reviews, achievements, vision, calendar]}
+    ObsidianSettings:
+      type: object
+      required: [repository, folder, parts]
+      additionalProperties: false
+      properties:
+        repository: {type: string, description: "With its owner, such as octocat/vault. Empty before the first connection."}
+        folder: {$ref: "#/components/schemas/ObsidianFolder"}
+        parts: {$ref: "#/components/schemas/ObsidianParts"}
+    ConnectObsidian:
+      type: object
+      required: [token, repository]
+      additionalProperties: false
+      properties:
+        token: {type: string, description: A secret. It is encrypted and never returned.}
+        repository: {type: string, description: "With its owner, such as octocat/vault."}
+        folder: {$ref: "#/components/schemas/ObsidianFolder"}
+        parts: {$ref: "#/components/schemas/ObsidianParts"}
     ConnectWithToken:
       type: object
       required: [token]

@@ -54,6 +54,9 @@ var docsHeaders = []string{"X-Request-Id", "Cache-Control", "Content-Type", "X-C
 
 // docsNotCovered lists what the file documents but the contract test cannot reach.
 var docsNotCovered = map[string]string{
+	"POST /api/integrations/obsidian/sync 409":                            "needs two requests at once",
+	"POST /api/integrations/obsidian/sync 409 sync_in_progress":           "needs two requests at once",
+	"POST /api/integrations/obsidian/sync 409.error value":                "needs two requests at once",
 	"GET /api/auth/google/callback 303 Location /":                        "needs a real Google sign-in",
 	"GET /api/auth/google/callback 303 Location /login?error=not_allowed": "needs a real Google sign-in",
 	"POST /api/import 503 import_timeout":                                 "needs an import of five minutes; internal/dataimport tests it",
