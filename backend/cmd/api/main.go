@@ -44,6 +44,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/httpserver"
 	"github.com/Fabverse0/viastra/backend/internal/platform/jobs"
 	"github.com/Fabverse0/viastra/backend/internal/platform/logging"
+	"github.com/Fabverse0/viastra/backend/internal/platform/token"
 	"github.com/Fabverse0/viastra/backend/internal/platform/webpush"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
 	"github.com/Fabverse0/viastra/backend/internal/search"
@@ -95,12 +96,21 @@ func run() error {
 // newRouter puts all modules together. ctx ends when the server stops. transport calls
 // other services, and nil means the network.
 func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, transport http.RoundTripper) (chi.Router, error) {
-	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
+	// The database check is only for development, because a public one lets anybody
+	// keep the free database awake until its monthly limit is used up.
+	var health httpserver.Pinger
+	if cfg.Env != "production" {
+		health = pool
+	}
+	router, err := httpserver.NewRouter(logger, health, cfg.BaseURL)
 	if err != nil {
 		return nil, err
 	}
 	router.Get("/api/live", httpserver.LiveHandler(cfg.Version))
 	authService := auth.NewService(pool, cfg.AllowedEmails)
+	// This secret is always there and never leaves the server.
+	tokens := token.NewIssuer(cfg.GoogleClientSecret)
+	authService.UseTokens(tokens)
 	authHandler := auth.NewHandler(
 		authService,
 		auth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.BaseURL),
@@ -198,6 +208,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		pool, gate.New(pool, goalService), authService, areaService,
 		mcp.Creators{Tasks: taskService, Notes: noteService, Achievements: achievementService}, time.Now, liveHandler.Changed,
 	)
+	aiService.UseTokens(tokens)
 	mcp.NewHandler(aiService, logger).Register(router, authHandler.RequireUser)
 	mcp.NewEndpoint(aiService, logger, cfg.MCPTrustedProxies...).Register(router)
 	jobRunner := jobs.NewRunner(pool, logger,

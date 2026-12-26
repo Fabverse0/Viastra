@@ -282,10 +282,9 @@ Di laptop:
 
 ```powershell
 Invoke-RestMethod https://viastra.pages.dev/api/live
-Invoke-RestMethod https://viastra.pages.dev/api/health
 ```
 
-Yang pertama berisi `version` (nomor commit), yang kedua `database : ok`.
+Jawabannya berisi `version` (nomor commit). Database-nya terbukti jalan kalau kamu bisa masuk. `/api/health` sengaja tidak ada di sini, karena memanggilnya membangunkan Neon.
 
 Di browser laptop:
 

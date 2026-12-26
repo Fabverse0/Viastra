@@ -150,7 +150,7 @@ paths:
       tags: [Operations]
       operationId: checkHealth
       summary: Check the server and the database
-      description: For container health checks. It is not behind `/api`, so the web app cannot reach it.
+      description: Only in development. It is not behind `/api`, so the web app cannot reach it. In production use `/api/live`.
       security: []
       responses:
         "200":
@@ -164,6 +164,7 @@ paths:
       tags: [Operations]
       operationId: checkApiHealth
       summary: Check the server and the database
+      description: Only in development, because it wakes the database. In production use `/api/live`.
       security: []
       responses:
         "200":

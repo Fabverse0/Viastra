@@ -39,7 +39,7 @@ Viastra akan dipakai setiap hari, dengan syarat semuanya gratis dan tidak ada ka
 
 ### Server tidur
 
-10. **Health check Render memakai `/api/live`, yang tidak menyentuh database.** Render memanggilnya beberapa detik sekali. Kalau memakai `/health`, Neon tidak pernah tidur dan jatah komputasinya habis di tengah bulan.
+10. **Health check Render memakai `/api/live`, yang tidak menyentuh database.** Render memanggilnya beberapa detik sekali. Kalau memakai `/health`, Neon tidak pernah tidur dan jatah komputasinya habis di tengah bulan. Dengan alasan yang sama, `/health` dan `/api/health` tidak ada di production, dan token sesi serta token AI ditandatangani dengan kunci turunan `GOOGLE_CLIENT_SECRET`. Token palsu jadi ditolak tanpa bertanya ke database. Akibatnya, mengganti client secret mengeluarkan semua perangkat dan mematikan semua token AI.
 11. **cron-job.org memanggil alamat Render langsung**, bukan `viastra.pages.dev`:
     - `POST /api/internal/jobs/run` setiap 30 menit di menit 00 dan 30 (ADR 0020), dari pukul 05.00 sampai 23.30.
     - `GET /api/live` setiap 10 menit dari pukul 05.00 sampai 24.00, supaya server tidak tidur di jam pemakaian.

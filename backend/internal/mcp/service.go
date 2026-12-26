@@ -5,7 +5,6 @@ package mcp
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -24,6 +23,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/mcp/gate"
 	"github.com/Fabverse0/viastra/backend/internal/mcp/mcpdb"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
+	"github.com/Fabverse0/viastra/backend/internal/platform/token"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 )
 
@@ -50,7 +50,11 @@ type Service struct {
 	now          func() time.Time
 	// changed tells the open pages of a user about a new proposal.
 	changed func(userID pgtype.UUID)
+	tokens  token.Issuer
 }
+
+// UseTokens makes tokens with an issuer that signs them. Call it before serving.
+func (s *Service) UseTokens(tokens token.Issuer) { s.tokens = tokens }
 
 // Creators are the modules that store an accepted proposal.
 type Creators struct {
@@ -122,7 +126,7 @@ func (s *Service) createToken(ctx context.Context, userID pgtype.UUID, wanted ac
 	if err := s.checkAreas(ctx, userID, wanted.areaIDs); err != nil {
 		return Token{}, "", err
 	}
-	secret := tokenPrefix + rand.Text()
+	secret := tokenPrefix + s.tokens.New()
 	var token Token
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
@@ -260,10 +264,9 @@ func (s *Service) authenticate(ctx context.Context, token string) (caller, error
 }
 
 // wellFormed reports whether text can be a token at all, which needs no database.
-func wellFormed(text string) bool {
+func (s *Service) wellFormed(text string) bool {
 	random, ok := strings.CutPrefix(text, tokenPrefix)
-	return ok && len(random) == len(rand.Text()) &&
-		!strings.ContainsFunc(random, func(r rune) bool { return (r < 'A' || r > 'Z') && (r < '2' || r > '7') })
+	return ok && s.tokens.Issued(random)
 }
 
 // hashToken can be a plain hash because tokens are long and random, unlike passwords.
