@@ -105,6 +105,7 @@ func TestDocsMatchTheServer(t *testing.T) {
 	docsWriting(t, p, days)
 	docsLookingBack(t, p, days)
 	docsListening(t, p, pool)
+	docsAI(t, p, pool)
 	docsMoveData(t, p, pool)
 	docsCommonErrors(t, p, days)
 	docsLeave(t, p)
@@ -1006,6 +1007,9 @@ func docsCommonErrors(t *testing.T, p docsPerson, days docsDays) {
 		if pattern == "/api/internal/jobs/run" {
 			signIn, session, header = true, "", http.Header{"Authorization": {"Bearer " + docsJobsToken}}
 		}
+		if pattern == "/api/mcp" {
+			signIn, session, header = true, "", http.Header{"Authorization": {"Bearer viastra_ai_" + strings.Repeat("A", 26)}}
+		}
 
 		got := p.send(t, docsCall{method: method, path: path})
 		if (got.Code == http.StatusUnauthorized) != signIn {
@@ -1030,7 +1034,7 @@ func docsCommonErrors(t *testing.T, p docsPerson, days docsDays) {
 			docsWantError(t, name, p.send(t, docsCall{method: method, path: docsPath(pattern, malformed), session: session}), 404, "not_found")
 		}
 		if documents("500", "internal") {
-			docsWantError(t, name+" without a database", offline.send(t, docsCall{method: method, path: path, session: session}), 500, "internal")
+			docsWantError(t, name+" without a database", offline.send(t, docsCall{method: method, path: path, session: session, header: header}), 500, "internal")
 		}
 		if operation.Responses.Value("503") != nil && method == http.MethodGet || pattern == "/api/internal/jobs/run" {
 			offline.send(t, docsCall{method: method, path: path, header: header})

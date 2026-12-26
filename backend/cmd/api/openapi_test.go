@@ -496,7 +496,8 @@ func (a *docsApp) check(t *testing.T, call docsCall, r *http.Request, got *httpt
 	if len(response.Content) == 0 && len(sent) != 0 && got.Code != http.StatusSeeOther {
 		t.Errorf("docs/api/openapi.yaml: %s %s has no content, but the server sent %s", name, code, docsShorten(sent))
 	}
-	if media := response.Content["application/json"]; media != nil {
+	// An answer that can also be plain text has no fields then.
+	if media := response.Content["application/json"]; media != nil && strings.HasPrefix(got.Header().Get("Content-Type"), "application/json") {
 		value := docsDecode(t, sent)
 		a.coverage.see(media.Schema, docsNote(name, code), value)
 		if object, ok := value.(map[string]any); ok && object["error"] != nil {
