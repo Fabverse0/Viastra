@@ -43,7 +43,8 @@
 	}
 
 	function write(value: string) {
-		typed = value;
+		// Text without changes keeps following the achievement.
+		typed = value === built ? undefined : value;
 		replaced = undefined;
 	}
 
