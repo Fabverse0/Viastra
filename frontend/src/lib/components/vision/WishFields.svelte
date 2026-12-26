@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Goal } from '#lib/api/goals.js';
 	import type { LinkedGoal } from '#lib/api/manifesting.js';
-	import { formatNumber } from '#lib/numbers.js';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { goalName } from '#lib/vision/describe.js';
-	import { parsePrice, webAddress, type WishForm } from '#lib/vision/form.js';
-	import { validity } from '#lib/vision/validity.js';
+	import { webAddress, type WishForm } from '#lib/vision/form.js';
+	import { validity } from '#lib/ui/validity.js';
 	import { rewardChoices } from '#lib/vision/wish.js';
 
 	let {
@@ -21,8 +21,6 @@
 
 	const id = $props.id();
 	const choices = $derived(rewardChoices(goals, linked));
-	const price = $derived(parsePrice(form.price));
-	const readAs = $derived(price ? formatNumber(price) : '');
 </script>
 
 <div class="space-y-4">
@@ -37,21 +35,7 @@
 			autocomplete="off"
 		/>
 	</div>
-	<div>
-		<label for="{id}-price" class="mb-1.5 block text-sm font-semibold">{m.wish_price()}</label>
-		<input
-			id="{id}-price"
-			class="field tabular-nums"
-			inputmode="decimal"
-			bind:value={form.price}
-			autocomplete="off"
-			aria-describedby="{id}-read"
-			{@attach validity(price === undefined ? m.wish_error_price() : '')}
-		/>
-		<p id="{id}-read" class="mt-1 text-caption text-ink-soft tabular-nums">
-			{#if readAs && readAs !== form.price.trim()}{m.wish_price_read({ price: readAs })}{/if}
-		</p>
-	</div>
+	<NumberField bind:value={form.price} label={m.wish_price()} wrong={m.wish_error_price()} />
 	<div>
 		<label for="{id}-url" class="mb-1.5 block text-sm font-semibold">{m.wish_link()}</label>
 		<input
