@@ -190,11 +190,22 @@ func settleChanges(ctx context.Context, q *calendardb.Queries, event calendardb.
 	if err != nil {
 		return err
 	}
+	var series *recurrence.Series // Null when the event no longer repeats.
+	if next.rule != "" {
+		if series, err = next.series(); err != nil {
+			return err
+		}
+	}
 	var gone []pgtype.Date
 	for _, change := range changes {
-		occurs, err := next.occursOn(change.OccurrenceDate.Time)
-		if err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
+		}
+		occurs := false
+		if series != nil {
+			if occurs, err = series.Has(change.OccurrenceDate.Time); err != nil {
+				return err
+			}
 		}
 		if !occurs {
 			gone = append(gone, change.OccurrenceDate)

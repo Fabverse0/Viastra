@@ -105,8 +105,16 @@ func (s schedule) occursOn(date time.Time) (bool, error) {
 	if s.rule == "" {
 		return false, nil
 	}
-	dates, err := recurrence.Dates(s.rule, s.span.StartDate, date, date)
-	return len(dates) > 0, err
+	series, err := s.series()
+	if err != nil {
+		return false, err
+	}
+	return series.Has(date)
+}
+
+// series is occursOn for many dates.
+func (s schedule) series() (*recurrence.Series, error) {
+	return recurrence.NewSeries(s.rule, s.span.StartDate)
 }
 
 // on returns the occurrence that the rule gives a date.
