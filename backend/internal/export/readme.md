@@ -5,6 +5,8 @@
 
 Riwayat timeline, fokus harian, pengaturan, repo GitHub, dan waktu ngoding hanya ada di `data.json`.
 
+Yang tidak ikut: sambungan ke GitHub, WakaTime, dan Obsidian beserta pengaturannya, token AI, usulan AI, dan catatan aksesnya, sesi login, serta perangkat untuk notifikasi. Semuanya diatur lagi di akun yang baru.
+
 Zip ini, atau `data.json` saja, bisa diimpor ke akun Viastra yang masih kosong. Isi folder `markdown/` tidak ikut dibaca.
 
 # Viastra export
@@ -13,5 +15,7 @@ Zip ini, atau `data.json` saja, bisa diimpor ke akun Viastra yang masih kosong. 
 - `markdown/` is a copy for reading. Open this folder as a vault in Obsidian. Archived items are in an `archived` folder or marked "archived".
 
 The timeline history, the daily focus, the settings, the GitHub repositories and the coding time are only in `data.json`.
+
+Not included: the connections to GitHub, WakaTime and Obsidian and their settings, AI tokens, proposals and access log, logins, and devices for notifications. Set them up again in the new account.
 
 This zip, or only its `data.json`, can be imported into a Viastra account that is still empty. The `markdown/` folder is not read.

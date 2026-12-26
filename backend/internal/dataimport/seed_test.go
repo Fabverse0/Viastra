@@ -86,6 +86,8 @@ func (a account) seed(t *testing.T) {
 				'{"tags": ["work", "true"], "rating": 1.50, "big": 12345678901234567890, "draft": null, "related": ["[[goal:#201|lari \\u00e9]]"]}', 'AT', 'AT', NULL),
 			('#602', $1, 'Old note', 'Ke [[achievement:#502]] dan [[vision_item:#561]].', '{}', 'AT', 'AT', 'AT'),
 			('#603', $1, 'Same', '', '{}', 'AT', 'AT', NULL), ('#604', $1, 'Same', '', '{}', 'AT', 'AT', NULL)`,
+		`INSERT INTO notes (id, user_id, title, body, frontmatter, created_at, updated_at) VALUES
+			('#605', $1, 'Rencana 🏃🏽‍♀️ é', repeat(E'## Minggu 🎯\n\n- [x] lari *pagi* dan \\_diam\\_\n\n| a | b |\n| - | - |\n| 日本 | é |\r\n', 400), '{"mood": "🙂"}', 'AT', 'AT')`,
 		`INSERT INTO inbox_items (id, user_id, content, source, result_type, result_id, processed_at, created_at, updated_at, archived_at) VALUES
 			('#651', $1, 'Beli kopi', 'app', NULL, NULL, NULL, 'AT', 'AT', NULL),
 			('#652', $1, E'Ide\nbaru [[goal:#201]]', 'telegram', 'note', '#601', 'AT', 'AT', 'AT', NULL),
