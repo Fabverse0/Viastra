@@ -11,23 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const listLogIDs = `-- name: ListLogIDs :many
-SELECT id FROM daily_logs WHERE user_id = $1
+const listLogTextFields = `-- name: ListLogTextFields :many
+SELECT id, CASE WHEN strpos(note, '[[') > 0 THEN note ELSE '' END AS note, CASE WHEN strpos(gratitude, '[[') > 0 THEN gratitude ELSE '' END AS gratitude FROM daily_logs WHERE user_id = $1
 `
 
-func (q *Queries) ListLogIDs(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listLogIDs, userID)
+type ListLogTextFieldsRow struct {
+	ID        pgtype.UUID
+	Note      string
+	Gratitude string
+}
+
+func (q *Queries) ListLogTextFields(ctx context.Context, userID pgtype.UUID) ([]ListLogTextFieldsRow, error) {
+	rows, err := q.db.Query(ctx, listLogTextFields, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []ListLogTextFieldsRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListLogTextFieldsRow
+		if err := rows.Scan(&i.ID, &i.Note, &i.Gratitude); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

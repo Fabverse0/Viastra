@@ -10,9 +10,14 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/reviews/reviewsdb"
 )
 
-// IDs returns every review.
-func IDs(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	return reviewsdb.New(tx).ListReviewIDs(ctx, userID)
+// TextFields returns the parts that can hold references in MCP results, including archived items.
+func TextFields(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (map[pgtype.UUID][]string, error) {
+	rows, err := reviewsdb.New(tx).ListReviewTextFields(ctx, userID)
+	texts := make(map[pgtype.UUID][]string, len(rows))
+	for _, row := range rows {
+		texts[row.ID] = []string{row.Content, row.NextFocus}
+	}
+	return texts, err
 }
 
 // A Text is what the user wrote in one review.

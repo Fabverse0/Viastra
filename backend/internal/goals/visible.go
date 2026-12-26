@@ -9,8 +9,15 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals/goalsdb"
 )
 
+// Place identifies the area and text fields of a goal or milestone.
+type Place struct {
+	AreaID pgtype.UUID
+	Title  string
+	Unit   string
+}
+
 // Places returns the area of every goal and of every milestone, archived ones included.
-func Places(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (goals, milestones map[pgtype.UUID]pgtype.UUID, err error) {
+func Places(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (goals, milestones map[pgtype.UUID]Place, err error) {
 	q := goalsdb.New(tx)
 	goalRows, err := q.ListGoalAreas(ctx, userID)
 	if err != nil {
@@ -20,13 +27,13 @@ func Places(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (goals, mileston
 	if err != nil {
 		return nil, nil, err
 	}
-	goals = make(map[pgtype.UUID]pgtype.UUID, len(goalRows))
+	goals = make(map[pgtype.UUID]Place, len(goalRows))
 	for _, row := range goalRows {
-		goals[row.ID] = row.AreaID
+		goals[row.ID] = Place{AreaID: row.AreaID, Title: row.Title, Unit: row.Unit}
 	}
-	milestones = make(map[pgtype.UUID]pgtype.UUID, len(milestoneRows))
+	milestones = make(map[pgtype.UUID]Place, len(milestoneRows))
 	for _, row := range milestoneRows {
-		milestones[row.ID] = row.AreaID
+		milestones[row.ID] = Place{AreaID: row.AreaID, Title: row.Title}
 	}
 	return goals, milestones, nil
 }

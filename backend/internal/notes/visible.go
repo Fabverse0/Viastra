@@ -12,9 +12,14 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
 )
 
-// IDs returns every note, archived ones included.
-func IDs(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	return notesdb.New(tx).ListNoteIDs(ctx, userID)
+// TextFields returns the parts that can hold references in MCP results, including archived items.
+func TextFields(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (map[pgtype.UUID][]string, error) {
+	rows, err := notesdb.New(tx).ListNoteTextFields(ctx, userID)
+	texts := make(map[pgtype.UUID][]string, len(rows))
+	for _, row := range rows {
+		texts[row.ID] = []string{row.Title, row.Body}
+	}
+	return texts, err
 }
 
 // A Match is a note that was found, with the text around the match.

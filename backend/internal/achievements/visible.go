@@ -16,6 +16,7 @@ type Place struct {
 	ID     pgtype.UUID
 	AreaID pgtype.UUID
 	GoalID pgtype.UUID
+	Title  string
 }
 
 // Places returns the place of every achievement that counts, archived ones included.

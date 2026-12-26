@@ -12,12 +12,14 @@ import (
 )
 
 const listGoalAreas = `-- name: ListGoalAreas :many
-SELECT id, area_id FROM goals WHERE user_id = $1
+SELECT id, area_id, title, unit FROM goals WHERE user_id = $1
 `
 
 type ListGoalAreasRow struct {
 	ID     pgtype.UUID
 	AreaID pgtype.UUID
+	Title  string
+	Unit   string
 }
 
 func (q *Queries) ListGoalAreas(ctx context.Context, userID pgtype.UUID) ([]ListGoalAreasRow, error) {
@@ -29,7 +31,12 @@ func (q *Queries) ListGoalAreas(ctx context.Context, userID pgtype.UUID) ([]List
 	var items []ListGoalAreasRow
 	for rows.Next() {
 		var i ListGoalAreasRow
-		if err := rows.Scan(&i.ID, &i.AreaID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.AreaID,
+			&i.Title,
+			&i.Unit,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -103,7 +110,7 @@ func (q *Queries) ListGoalsAmong(ctx context.Context, arg ListGoalsAmongParams) 
 }
 
 const listMCPMilestoneAreas = `-- name: ListMCPMilestoneAreas :many
-SELECT m.id, g.area_id
+SELECT m.id, g.area_id, m.title
 FROM milestones m
 JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
 WHERE m.user_id = $1
@@ -112,6 +119,7 @@ WHERE m.user_id = $1
 type ListMCPMilestoneAreasRow struct {
 	ID     pgtype.UUID
 	AreaID pgtype.UUID
+	Title  string
 }
 
 func (q *Queries) ListMCPMilestoneAreas(ctx context.Context, userID pgtype.UUID) ([]ListMCPMilestoneAreasRow, error) {
@@ -123,7 +131,7 @@ func (q *Queries) ListMCPMilestoneAreas(ctx context.Context, userID pgtype.UUID)
 	var items []ListMCPMilestoneAreasRow
 	for rows.Next() {
 		var i ListMCPMilestoneAreasRow
-		if err := rows.Scan(&i.ID, &i.AreaID); err != nil {
+		if err := rows.Scan(&i.ID, &i.AreaID, &i.Title); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

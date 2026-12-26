@@ -31,13 +31,14 @@ func (q *Queries) ArchiveAchievement(ctx context.Context, arg ArchiveAchievement
 }
 
 const listAchievementPlaces = `-- name: ListAchievementPlaces :many
-SELECT id, area_id, goal_id FROM achievements WHERE user_id = $1 AND withdrawn_at IS NULL
+SELECT id, area_id, goal_id, title FROM achievements WHERE user_id = $1 AND withdrawn_at IS NULL
 `
 
 type ListAchievementPlacesRow struct {
 	ID     pgtype.UUID
 	AreaID pgtype.UUID
 	GoalID pgtype.UUID
+	Title  string
 }
 
 // Without those whose goal or milestone is open again.
@@ -50,7 +51,12 @@ func (q *Queries) ListAchievementPlaces(ctx context.Context, userID pgtype.UUID)
 	var items []ListAchievementPlacesRow
 	for rows.Next() {
 		var i ListAchievementPlacesRow
-		if err := rows.Scan(&i.ID, &i.AreaID, &i.GoalID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.AreaID,
+			&i.GoalID,
+			&i.Title,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

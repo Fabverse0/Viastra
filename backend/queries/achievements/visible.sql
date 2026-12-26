@@ -1,6 +1,6 @@
 -- name: ListAchievementPlaces :many
 -- Without those whose goal or milestone is open again.
-SELECT id, area_id, goal_id FROM achievements WHERE user_id = $1 AND withdrawn_at IS NULL;
+SELECT id, area_id, goal_id, title FROM achievements WHERE user_id = $1 AND withdrawn_at IS NULL;
 
 -- name: ListAchievementsAmong :many
 SELECT id, title, achieved_on, count(*) OVER () AS total

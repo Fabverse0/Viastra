@@ -1,5 +1,5 @@
--- name: ListLogIDs :many
-SELECT id FROM daily_logs WHERE user_id = $1;
+-- name: ListLogTextFields :many
+SELECT id, CASE WHEN strpos(note, '[[') > 0 THEN note ELSE '' END AS note, CASE WHEN strpos(gratitude, '[[') > 0 THEN gratitude ELSE '' END AS gratitude FROM daily_logs WHERE user_id = $1;
 
 -- name: ListLogTextsAmong :many
 -- Only the start of each text. The lengths tell whether something was cut off.

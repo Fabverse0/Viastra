@@ -1,8 +1,8 @@
 -- name: ListGoalAreas :many
-SELECT id, area_id FROM goals WHERE user_id = $1;
+SELECT id, area_id, title, unit FROM goals WHERE user_id = $1;
 
 -- name: ListMCPMilestoneAreas :many
-SELECT m.id, g.area_id
+SELECT m.id, g.area_id, m.title
 FROM milestones m
 JOIN goals g ON g.id = m.goal_id AND g.user_id = m.user_id
 WHERE m.user_id = $1;

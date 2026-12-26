@@ -30,23 +30,29 @@ func (q *Queries) ArchiveNote(ctx context.Context, arg ArchiveNoteParams) (int64
 	return result.RowsAffected(), nil
 }
 
-const listNoteIDs = `-- name: ListNoteIDs :many
-SELECT id FROM notes WHERE user_id = $1
+const listNoteTextFields = `-- name: ListNoteTextFields :many
+SELECT id, title, CASE WHEN strpos(body, '[[') > 0 THEN body ELSE '' END AS body FROM notes WHERE user_id = $1
 `
 
-func (q *Queries) ListNoteIDs(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listNoteIDs, userID)
+type ListNoteTextFieldsRow struct {
+	ID    pgtype.UUID
+	Title string
+	Body  string
+}
+
+func (q *Queries) ListNoteTextFields(ctx context.Context, userID pgtype.UUID) ([]ListNoteTextFieldsRow, error) {
+	rows, err := q.db.Query(ctx, listNoteTextFields, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []ListNoteTextFieldsRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListNoteTextFieldsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Body); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

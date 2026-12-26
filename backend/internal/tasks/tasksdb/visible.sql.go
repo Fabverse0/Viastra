@@ -31,13 +31,14 @@ func (q *Queries) ArchiveTask(ctx context.Context, arg ArchiveTaskParams) (int64
 }
 
 const listTaskPlaces = `-- name: ListTaskPlaces :many
-SELECT id, area_id, milestone_id FROM tasks WHERE user_id = $1
+SELECT id, area_id, milestone_id, title FROM tasks WHERE user_id = $1
 `
 
 type ListTaskPlacesRow struct {
 	ID          pgtype.UUID
 	AreaID      pgtype.UUID
 	MilestoneID pgtype.UUID
+	Title       string
 }
 
 func (q *Queries) ListTaskPlaces(ctx context.Context, userID pgtype.UUID) ([]ListTaskPlacesRow, error) {
@@ -49,7 +50,12 @@ func (q *Queries) ListTaskPlaces(ctx context.Context, userID pgtype.UUID) ([]Lis
 	var items []ListTaskPlacesRow
 	for rows.Next() {
 		var i ListTaskPlacesRow
-		if err := rows.Scan(&i.ID, &i.AreaID, &i.MilestoneID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.AreaID,
+			&i.MilestoneID,
+			&i.Title,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
