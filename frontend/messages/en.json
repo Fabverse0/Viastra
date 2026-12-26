@@ -1360,5 +1360,8 @@
 	"theme_text": "Only applies to this device.",
 	"theme_system": "Follow the device",
 	"theme_light": "Light",
-	"theme_dark": "Dark"
+	"theme_dark": "Dark",
+	"server_waking": "The server is waking up, which usually takes about a minute.",
+	"server_waking_detail": "Viastra is trying again by itself. Hold on a moment.",
+	"server_starting": "The server is still waking up. Try again in a moment."
 }
