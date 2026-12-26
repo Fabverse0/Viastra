@@ -4885,13 +4885,15 @@ components:
         status: {type: string, enum: [connected, disconnected, needs_reconnect]}
         reason:
           type: [string, "null"]
-          enum: [token_unreadable, token_refused, missing_permission, null]
+          enum: [token_unreadable, token_refused, missing_permission, service_blocked, null]
           description: |
             Why the status is `needs_reconnect`, otherwise null.
 
             - `token_unreadable`: the server can no longer decrypt the token.
             - `token_refused`: the token is wrong, was revoked or has expired.
-            - `missing_permission`: the token works, but may not read what is needed.
+            - `missing_permission`: the token works, but may not read what is needed. For GitHub this can
+              be about single repositories, which then have `commitsRefused`. The others go on.
+            - `service_blocked`: the service has refused every request for a day.
         account: {type: [string, "null"], description: The name of the user at the service. Always null for WakaTime.}
         scopes:
           type: array
@@ -4907,7 +4909,7 @@ components:
         token: {type: string, description: A secret. It is encrypted and never returned.}
     GitHubRepo:
       type: object
-      required: [id, name, description, language, url, private, pushedAt, portfolioCandidate, inTimeline, missingSince]
+      required: [id, name, description, language, url, private, fork, pushedAt, portfolioCandidate, inTimeline, commitsRefused, missingSince]
       additionalProperties: false
       properties:
         id: {type: string, format: uuid}
@@ -4916,11 +4918,13 @@ components:
         language: {type: [string, "null"]}
         url: {type: string}
         private: {type: boolean}
+        fork: {type: boolean}
         pushedAt: {type: [string, "null"], format: date-time}
         portfolioCandidate: {type: boolean, description: Set by the user.}
         inTimeline:
           type: boolean
-          description: Whether commits appear in the timeline. Until the user chooses, that is so for public repositories only.
+          description: Whether commits appear in the timeline. Until the user chooses, that is so for public repositories that are not forks.
+        commitsRefused: {type: boolean, description: The token may not read the commits.}
         missingSince:
           type: [string, "null"]
           format: date-time

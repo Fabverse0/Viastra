@@ -4,6 +4,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -28,7 +29,6 @@ const (
 	perPage   = 100
 	maxPages  = 10
 
-	maxNameRunes        = 200
 	maxDescriptionRunes = 1000
 	maxLanguageRunes    = 100
 )
@@ -57,6 +57,7 @@ type listedRepo struct {
 	Language    *string    `json:"language"`
 	URL         string     `json:"html_url"`
 	Private     bool       `json:"private"`
+	Fork        bool       `json:"fork"`
 	PushedAt    *time.Time `json:"pushed_at"`
 }
 
@@ -161,6 +162,15 @@ func (c client) repos(ctx context.Context, token secret.Text, etag string) (list
 	return found, nil
 }
 
+// A repoError is trouble with the commits of one repository. The others can still be read.
+type repoError struct {
+	error
+	// refused means that the token may not read them.
+	refused bool
+}
+
+func (e repoError) Unwrap() error { return e.error }
+
 // commits returns when the user's commits on the default branch were written, by hash.
 // complete is false when there are more than are read. GitHub looks at the committer
 // date, which is never before the author date unless a clock was wrong.
@@ -170,8 +180,13 @@ func (c client) commits(ctx context.Context, token secret.Text, repo string, pri
 	written = map[string]time.Time{}
 	for range maxPages {
 		answer, err := c.get(ctx, address, token, "")
-		if err != nil {
+		_, refused := errors.AsType[integrations.RefusedError](err)
+		_, limited := errors.AsType[integrations.LimitedError](err)
+		if refused || limited {
 			return nil, false, err
+		}
+		if err != nil {
+			return nil, false, repoError{error: err}
 		}
 		switch {
 		case answer.Status == http.StatusOK:
@@ -179,16 +194,16 @@ func (c client) commits(ctx context.Context, token secret.Text, repo string, pri
 			return written, true, nil // The repository is empty.
 		case answer.Status == http.StatusForbidden, answer.Status == http.StatusNotFound && private:
 			// GitHub also says 404 about a private repository that a token may list but not read.
-			return nil, false, integrations.RefusedError{Reason: integrations.ReasonMissingPermission}
+			return nil, false, repoError{error: answer.Error(), refused: true}
 		case answer.Status >= 300 && answer.Status < 400:
 			// It has a new name. The next list has that too.
-			return nil, false, outbound.ErrTemporary
+			return nil, false, repoError{error: outbound.ErrTemporary}
 		default:
-			return nil, false, answer.Error()
+			return nil, false, repoError{error: answer.Error()}
 		}
 		var commits []listedCommit
 		if err := answer.Decode(&commits); err != nil {
-			return nil, false, err
+			return nil, false, repoError{error: err}
 		}
 		for _, commit := range commits {
 			if commit.SHA != "" && commit.Commit.Author != nil {

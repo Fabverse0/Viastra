@@ -23,6 +23,7 @@ type Integration struct {
 	AccountName          pgtype.Text
 	RefusedAt            pgtype.Timestamptz
 	RefusedReason        pgtype.Text
+	LimitedSince         pgtype.Timestamptz
 	SyncedAt             pgtype.Timestamptz
 	NextSyncAt           pgtype.Timestamptz
 	SyncMarker           pgtype.Text

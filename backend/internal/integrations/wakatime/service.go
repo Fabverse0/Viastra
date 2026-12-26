@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -73,14 +74,18 @@ type Service struct {
 	client       client
 	now          func() time.Time
 	changed      func(pgtype.UUID)
+	logger       *slog.Logger
 }
 
 // NewService calls changed after a sync that changed what a user sees. A nil
 // transport means the network.
-func NewService(pool *pgxpool.Pool, integrationService *integrations.Service, transport http.RoundTripper, now func() time.Time, changed func(pgtype.UUID)) *Service {
+func NewService(
+	pool *pgxpool.Pool, integrationService *integrations.Service, transport http.RoundTripper,
+	now func() time.Time, changed func(pgtype.UUID), logger *slog.Logger,
+) *Service {
 	return &Service{
 		pool: pool, queries: wakatimedb.New(pool), integrations: integrationService,
-		client: client{out: outbound.New(apiHost, maxAnswer, transport), now: now}, now: now, changed: changed,
+		client: client{out: outbound.New(apiHost, maxAnswer, transport), now: now}, now: now, changed: changed, logger: logger,
 	}
 }
 
@@ -149,34 +154,13 @@ func (s *Service) sync(ctx context.Context, conn integrations.Connection, user a
 	now := s.now()
 	today, latest := day.Of(now, loc), dateOf(now, loc)
 	from := today.AddDate(0, 0, 1-freshDays)
-	found := map[time.Time]*codingDay{}
-	for date := latest; !date.Before(from); date = date.AddDate(0, 0, -1) {
-		sessions, shown, err := s.client.sessions(ctx, conn.Tokens.Access, date, user.TimeZone, date.Equal(latest))
-		if err != nil {
-			return "", err
-		}
-		if !shown {
-			// A day needs its own date and the next one, so this one is incomplete.
-			from = date.AddDate(0, 0, 1)
-			break
-		}
-		split(found, sessions, date, loc)
-	}
-	maps.DeleteFunc(found, func(date time.Time, _ *codingDay) bool { return date.Before(from) || date.After(today) })
-
-	stored, err := s.queries.ListCodingDays(ctx, wakatimedb.ListCodingDaysParams{UserID: user.ID, FromDay: pgDate(from), ToDay: pgDate(latest)})
+	rows, err := s.queries.ListCodingDays(ctx, wakatimedb.ListCodingDaysParams{UserID: user.ID, FromDay: pgDate(from), ToDay: pgDate(latest)})
 	if err != nil {
 		return "", err
 	}
-	// Nothing at all is more likely a fault than the truth, and what is lost here cannot
-	// be fetched again.
-	if len(found) == 0 {
-		return "", nil
-	}
-	for _, row := range stored {
-		if row.Seconds > 0 && found[row.Day.Time] == nil {
-			found[row.Day.Time] = &codingDay{last: row.LastActiveAt.Time}
-		}
+	stored := make(map[time.Time]wakatimedb.ListCodingDaysRow, len(rows))
+	for _, row := range rows {
+		stored[row.Day.Time] = row
 	}
 	changed := false
 	defer func() {
@@ -184,17 +168,72 @@ func (s *Service) sync(ctx context.Context, conn integrations.Connection, user a
 			s.changed(user.ID)
 		}
 	}()
-	for _, date := range slices.SortedFunc(maps.Keys(found), time.Time.Compare) {
+	store := func(date time.Time, found *codingDay) error {
+		differs, err := s.replace(ctx, conn, date, found)
+		changed = changed || differs
+		return err
+	}
+
+	// The newest first, and each day as soon as it is known, so that a slow service or a
+	// date that fails does not hold up the others.
+	found := map[time.Time]*codingDay{}
+	// doubtful holds days that lost time to an empty answer. Beyond the history that the
+	// plan shows, that means nothing.
+	doubtful := map[time.Time]*codingDay{}
+	var failed error
+	nextKnown := true
+	for date := latest; !date.Before(from); date = date.AddDate(0, 0, -1) {
+		sessions, shown, err := s.client.sessions(ctx, conn.Tokens.Access, date, user.TimeZone, date.Equal(latest))
 		if ctx.Err() != nil {
 			return "", integrations.ErrUnfinished
 		}
-		differs, err := s.replace(ctx, conn, date, found[date])
-		if err != nil {
+		_, refused := errors.AsType[integrations.RefusedError](err)
+		_, limited := errors.AsType[integrations.LimitedError](err)
+		if refused || limited {
 			return "", err
 		}
-		changed = changed || differs
+		if err != nil {
+			s.logger.WarnContext(ctx, "WakaTime did not deliver one date", "days_ago", int(latest.Sub(date).Hours()/24), "error", err)
+			if date.Equal(latest) {
+				failed = err
+			}
+			nextKnown = false
+			continue
+		}
+		if !shown {
+			break
+		}
+		split(found, sessions, date, loc)
+		// A day ends at 03:00 on the next date, so it needs that one too.
+		complete := nextKnown && !date.After(today)
+		nextKnown = true
+		if len(sessions) > 0 {
+			for doubted, less := range doubtful {
+				if err := store(doubted, less); err != nil {
+					return "", err
+				}
+			}
+			clear(doubtful)
+		}
+		if !complete {
+			continue
+		}
+		coded, before := found[date], stored[date]
+		if len(sessions) == 0 && before.Seconds > coded.total() {
+			if coded == nil {
+				coded = &codingDay{last: before.LastActiveAt.Time}
+			}
+			doubtful[date] = coded
+			continue
+		}
+		if coded == nil {
+			continue
+		}
+		if err := store(date, coded); err != nil {
+			return "", err
+		}
 	}
-	return "", nil
+	return "", failed
 }
 
 // replace stores the numbers of one day in place of the earlier ones.

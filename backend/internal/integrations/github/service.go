@@ -30,6 +30,10 @@ const (
 	// countedDays are counted again each time, today included. Work on another branch
 	// appears when it is merged, on the days when it was written.
 	countedDays = 31
+	// When commits that GitHub did not deliver are asked for again. A fault may be over
+	// at the next sync, and anything else takes someone to change it.
+	retryFault = 50 * time.Minute
+	retryOther = 23 * time.Hour
 )
 
 type githubError string
@@ -50,9 +54,11 @@ type Repo struct {
 	Language           *string     `json:"language"`
 	URL                string      `json:"url"`
 	Private            bool        `json:"private"`
+	Fork               bool        `json:"fork"`
 	PushedAt           *time.Time  `json:"pushedAt"`
 	PortfolioCandidate bool        `json:"portfolioCandidate"`
 	InTimeline         bool        `json:"inTimeline"`
+	CommitsRefused     bool        `json:"commitsRefused"` // The token may not read them.
 	MissingSince       *time.Time  `json:"missingSince"`
 }
 
@@ -104,6 +110,9 @@ func (s *Service) connect(ctx context.Context, userID pgtype.UUID, raw string) (
 	if err := s.integrations.ConnectAccount(ctx, userID, provider, login, nil, integrations.Tokens{Access: token}); err != nil {
 		return integrations.Integration{}, err
 	}
+	if err := s.queries.RetryCounts(ctx, userID); err != nil {
+		return integrations.Integration{}, err
+	}
 	return s.integrations.Status(ctx, userID, provider)
 }
 
@@ -114,7 +123,7 @@ func (s *Service) list(ctx context.Context, userID pgtype.UUID) ([]Repo, error) 
 	}
 	repos := make([]Repo, 0, len(rows))
 	for _, row := range rows {
-		repos = append(repos, toRepo(row))
+		repos = append(repos, toRepo(row.GithubRepo, row.Refused))
 	}
 	return repos, nil
 }
@@ -127,6 +136,7 @@ type choices struct {
 // timeline hides its earlier commits as well, and taking it in shows them again.
 func (s *Service) choose(ctx context.Context, userID, id pgtype.UUID, input choices) (Repo, error) {
 	var updated githubdb.GithubRepo
+	var refused bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// In the same order as a sync, so that the two never wait for each other.
 		if err := auth.HoldOffImport(ctx, tx, userID); err != nil {
@@ -147,29 +157,51 @@ func (s *Service) choose(ctx context.Context, userID, id pgtype.UUID, input choi
 		if input.inTimeline != nil {
 			row.InTimeline = pgtype.Bool{Bool: *input.inTimeline, Valid: true}
 		}
-		if inTimeline(row) && !before {
-			// Its commits were not counted while it was left out.
-			row.CountedPushedAt = pgtype.Timestamptz{}
-		}
 		updated, err = q.UpdateRepo(ctx, githubdb.UpdateRepoParams{
-			ID: id, UserID: userID, PortfolioCandidate: row.PortfolioCandidate, InTimeline: row.InTimeline, CountedPushedAt: row.CountedPushedAt,
-		})
-		if err != nil || input.inTimeline == nil {
-			return err
-		}
-		days, err := q.ListCommitDays(ctx, githubdb.ListCommitDaysParams{
-			RepoID: id, UserID: userID, FromDay: pgtype.Date{InfinityModifier: pgtype.NegativeInfinity, Valid: true},
+			ID: id, UserID: userID, PortfolioCandidate: row.PortfolioCandidate, InTimeline: row.InTimeline,
 		})
 		if err != nil {
 			return err
 		}
-		events := make([]timeline.Day, 0, len(days))
-		for _, counted := range days {
-			events = append(events, commitEvent(updated, counted.Day.Time, int(counted.Commits), counted.LastCommitAt.Time))
+		if before != inTimeline(updated) {
+			// Its commits were not counted while it was left out, and what GitHub refused
+			// does not matter once it is.
+			if err := q.ForgetCount(ctx, githubdb.ForgetCountParams{RepoID: id, UserID: userID}); err != nil {
+				return err
+			}
+			if err := s.integrations.RetryRefused(ctx, tx, userID, provider, s.now()); err != nil {
+				return err
+			}
 		}
-		return timeline.AppendDays(ctx, tx, userID, events)
+		if refused, err = q.IsRefused(ctx, githubdb.IsRefusedParams{RepoID: id, UserID: userID}); err != nil || input.inTimeline == nil {
+			return err
+		}
+		return showAgain(ctx, tx, userID, []githubdb.GithubRepo{updated})
 	})
-	return toRepo(updated), err
+	return toRepo(updated, refused), err
+}
+
+// showAgain tells the timeline about every stored day of these repositories, after they
+// were hidden, shown or renamed.
+func showAgain(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, repos []githubdb.GithubRepo) error {
+	if len(repos) == 0 {
+		return nil
+	}
+	byID := make(map[pgtype.UUID]githubdb.GithubRepo, len(repos))
+	ids := make([]pgtype.UUID, 0, len(repos))
+	for _, repo := range repos {
+		byID[repo.ID] = repo
+		ids = append(ids, repo.ID)
+	}
+	days, err := githubdb.New(tx).ListAllCommitDays(ctx, githubdb.ListAllCommitDaysParams{UserID: userID, RepoIds: ids})
+	if err != nil {
+		return err
+	}
+	events := make([]timeline.Day, 0, len(days))
+	for _, counted := range days {
+		events = append(events, commitEvent(byID[counted.RepoID], counted.Day.Time, int(counted.Commits), counted.LastCommitAt.Time))
+	}
+	return timeline.AppendDays(ctx, tx, userID, events)
 }
 
 func (s *Service) sync(ctx context.Context, conn integrations.Connection, user auth.User) (string, error) {
@@ -197,31 +229,53 @@ func (s *Service) sync(ctx context.Context, conn integrations.Connection, user a
 			return "", err
 		}
 	}
-	rows, err := s.queries.ListReposToCount(ctx, user.ID)
+	rows, err := s.queries.ListReposToCount(ctx, githubdb.ListReposToCountParams{
+		UserID: user.ID, TimeZone: user.TimeZone, Now: pgtype.Timestamptz{Time: s.now(), Valid: true},
+	})
 	if err != nil {
 		return "", err
 	}
 	today := day.Of(s.now(), loc)
 	w := window{from: today.AddDate(0, 0, 1-countedDays), to: today, loc: loc}
-	var problems []error
 	for _, row := range rows {
-		if ctx.Err() != nil {
-			return "", errors.Join(append(problems, integrations.ErrUnfinished)...)
-		}
-		counted, err := s.count(ctx, conn, login, row, w)
+		counted, err := s.count(ctx, conn, login, row.GithubRepo, w)
 		changed = changed || counted
-		if errors.Is(err, outbound.ErrUnreadable) {
-			// Asking for the same again would not help, so it waits for the next push.
-			problems = append(problems, err)
-			err = s.queries.SetCounted(ctx, githubdb.SetCountedParams{ID: row.ID, UserID: row.UserID, CountedPushedAt: row.PushedAt})
+		if ctx.Err() != nil {
+			return "", integrations.ErrUnfinished
+		}
+		if trouble, ok := errors.AsType[repoError](err); ok {
+			err = s.postpone(ctx, row.GithubRepo, trouble)
 		}
 		if err != nil {
-			return "", errors.Join(append(problems, err)...)
+			return "", err
 		}
 	}
-	return login, errors.Join(problems...)
+	refused, err := s.queries.HasRefusedRepos(ctx, user.ID)
+	if err != nil {
+		return "", err
+	}
+	if refused {
+		return login, integrations.RefusedError{Reason: integrations.ReasonMissingPermission, Partly: true}
+	}
+	return login, nil
 }
 
+// postpone leaves a repository alone for a while. The log does not name it.
+func (s *Service) postpone(ctx context.Context, repo githubdb.GithubRepo, trouble repoError) error {
+	s.logger.WarnContext(ctx, "GitHub did not deliver the commits of a repository, it is asked again later", "repo_id", repo.ID, "error", trouble.error)
+	wait := retryOther
+	if errors.Is(trouble, outbound.ErrTemporary) {
+		wait = retryFault
+	}
+	now := s.now()
+	return s.queries.PostponeCount(ctx, githubdb.PostponeCountParams{
+		RepoID: repo.ID, UserID: repo.UserID, RetryAt: pgtype.Timestamptz{Time: now.Add(wait), Valid: true},
+		RefusedAt: pgtype.Timestamptz{Time: now, Valid: trouble.refused},
+	})
+}
+
+// storeRepos also hides what turned private and gives renamed repositories their new
+// name in the timeline.
 func (s *Service) storeRepos(ctx context.Context, conn integrations.Connection, found listing) (changed bool, err error) {
 	params := make([]githubdb.UpsertRepoParams, 0, len(found.repos))
 	listed := make([]int64, 0, len(found.repos))
@@ -231,7 +285,7 @@ func (s *Service) storeRepos(ctx context.Context, conn integrations.Connection, 
 		}
 		listed = append(listed, repo.ID)
 		row := githubdb.UpsertRepoParams{
-			UserID: conn.UserID, GithubID: repo.ID, FullName: repo.FullName, Private: repo.Private,
+			UserID: conn.UserID, GithubID: repo.ID, FullName: repo.FullName, Private: repo.Private, Fork: repo.Fork,
 			// Built here, because a page turns it into a link.
 			Url: webBase + repo.FullName,
 		}
@@ -248,6 +302,14 @@ func (s *Service) storeRepos(ctx context.Context, conn integrations.Connection, 
 		params = append(params, row)
 	}
 	err = s.store(ctx, conn, func(tx pgx.Tx, q *githubdb.Queries) error {
+		rows, err := q.ListReposForUpdate(ctx, conn.UserID)
+		if err != nil {
+			return err
+		}
+		before := make(map[pgtype.UUID]githubdb.GithubRepo, len(rows))
+		for _, row := range rows {
+			before[row.ID] = row
+		}
 		var failed error
 		q.UpsertRepo(ctx, params).Exec(func(_ int, err error) { failed = cmpError(failed, err) })
 		if failed != nil {
@@ -258,9 +320,29 @@ func (s *Service) storeRepos(ctx context.Context, conn integrations.Connection, 
 				return err
 			}
 		}
+		if rows, err = q.ListReposForUpdate(ctx, conn.UserID); err != nil {
+			return err
+		}
+		var affected []githubdb.GithubRepo
+		for _, row := range rows {
+			old, known := before[row.ID]
+			changed = changed || !known || !old.UpdatedAt.Time.Equal(row.UpdatedAt.Time)
+			if !known || inTimeline(old) == inTimeline(row) && old.FullName == row.FullName {
+				continue
+			}
+			affected = append(affected, row)
+			if inTimeline(row) && !inTimeline(old) {
+				if err := q.ForgetCount(ctx, githubdb.ForgetCountParams{RepoID: row.ID, UserID: row.UserID}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := showAgain(ctx, tx, conn.UserID, affected); err != nil {
+			return err
+		}
 		return s.integrations.SetMarker(ctx, tx, conn, found.etag)
 	})
-	return err == nil, err
+	return changed && err == nil, err
 }
 
 // window holds the days that are counted again.
@@ -349,7 +431,9 @@ func (s *Service) count(ctx context.Context, conn integrations.Connection, login
 		if err := timeline.AppendDays(ctx, tx, repo.UserID, events); err != nil {
 			return err
 		}
-		return q.SetCounted(ctx, githubdb.SetCountedParams{ID: repo.ID, UserID: repo.UserID, CountedPushedAt: repo.PushedAt})
+		return q.SetCounted(ctx, githubdb.SetCountedParams{
+			RepoID: repo.ID, UserID: repo.UserID, PushedAt: repo.PushedAt, TimeZone: pgtype.Text{String: w.loc.String(), Valid: true},
+		})
 	})
 	return changed && err == nil, err
 }
@@ -369,12 +453,13 @@ func (s *Service) store(ctx context.Context, conn integrations.Connection, write
 }
 
 // inTimeline follows the user's choice. Without one, private repositories stay out,
-// because their names alone can tell something that the user does not want to show.
+// because their names alone can tell something that the user does not want to show. So do
+// forks, because their commits are often in the original too and would count twice.
 func inTimeline(row githubdb.GithubRepo) bool {
 	if row.InTimeline.Valid {
 		return row.InTimeline.Bool
 	}
-	return !row.Private
+	return !row.Private && !row.Fork
 }
 
 func commitEvent(repo githubdb.GithubRepo, date time.Time, commits int, last time.Time) timeline.Day {
@@ -385,10 +470,10 @@ func commitEvent(repo githubdb.GithubRepo, date time.Time, commits int, last tim
 	return event
 }
 
-func toRepo(row githubdb.GithubRepo) Repo {
+func toRepo(row githubdb.GithubRepo, refused bool) Repo {
 	repo := Repo{
-		ID: row.ID, Name: row.FullName, Description: row.Description, URL: row.Url, Private: row.Private,
-		PushedAt: optionalTime(row.PushedAt), PortfolioCandidate: row.PortfolioCandidate, InTimeline: inTimeline(row),
+		ID: row.ID, Name: row.FullName, Description: row.Description, URL: row.Url, Private: row.Private, Fork: row.Fork,
+		PushedAt: optionalTime(row.PushedAt), PortfolioCandidate: row.PortfolioCandidate, InTimeline: inTimeline(row), CommitsRefused: refused,
 		MissingSince: optionalTime(row.MissingSince),
 	}
 	if row.Language.Valid {

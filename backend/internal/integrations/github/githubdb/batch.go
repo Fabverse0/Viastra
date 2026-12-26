@@ -76,22 +76,23 @@ func (b *UpsertCommitDayBatchResults) Close() error {
 }
 
 const upsertRepo = `-- name: UpsertRepo :batchexec
-INSERT INTO github_repos (user_id, github_id, full_name, description, language, url, private, pushed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO github_repos (user_id, github_id, full_name, description, language, url, private, fork, pushed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (user_id, github_id) DO UPDATE SET
     full_name = excluded.full_name,
     description = excluded.description,
     language = excluded.language,
     url = excluded.url,
     private = excluded.private,
+    fork = excluded.fork,
     pushed_at = excluded.pushed_at,
     missing_since = NULL,
-    updated_at = statement_timestamp()
+    updated_at = clock_timestamp()
 WHERE (github_repos.full_name, github_repos.description, github_repos.language, github_repos.url,
-       github_repos.private, github_repos.pushed_at, github_repos.missing_since)
+       github_repos.private, github_repos.fork, github_repos.pushed_at, github_repos.missing_since)
       IS DISTINCT FROM
       (excluded.full_name, excluded.description, excluded.language, excluded.url,
-       excluded.private, excluded.pushed_at, NULL::timestamptz)
+       excluded.private, excluded.fork, excluded.pushed_at, NULL::timestamptz)
 `
 
 type UpsertRepoBatchResults struct {
@@ -108,6 +109,7 @@ type UpsertRepoParams struct {
 	Language    pgtype.Text
 	Url         string
 	Private     bool
+	Fork        bool
 	PushedAt    pgtype.Timestamptz
 }
 
@@ -123,6 +125,7 @@ func (q *Queries) UpsertRepo(ctx context.Context, arg []UpsertRepoParams) *Upser
 			a.Language,
 			a.Url,
 			a.Private,
+			a.Fork,
 			a.PushedAt,
 		}
 		batch.Queue(upsertRepo, vals...)

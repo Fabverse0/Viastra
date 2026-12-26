@@ -100,9 +100,9 @@ func (a account) seed(t *testing.T) {
 			('#801', $1, 'weekly', '2026-12-21', 'Lancar [[note:#601]]', 'Tidur cukup [[goal:#204]]', 'AT', 'AT', 'AT'),
 			('#802', $1, 'monthly', '2026-12-01', '', '', NULL, 'AT', 'AT'),
 			('#803', $1, 'yearly', '2026-01-01', 'Setahun', '', NULL, 'AT', 'AT')`,
-		`INSERT INTO github_repos (id, user_id, github_id, full_name, description, language, url, private, pushed_at, portfolio_candidate, in_timeline, counted_pushed_at, missing_since, created_at, updated_at) VALUES
-			('#851', $1, 42, 'octocat/app', 'An app', 'Go', 'https://github.com/octocat/app', true, 'AT', true, true, 'AT', NULL, 'AT', 'AT'),
-			('#852', $1, 43, 'octocat/gone', '', NULL, 'https://github.com/octocat/gone', false, NULL, false, NULL, NULL, 'AT', 'AT', 'AT')`,
+		`INSERT INTO github_repos (id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, missing_since, created_at, updated_at) VALUES
+			('#851', $1, 42, 'octocat/app', 'An app', 'Go', 'https://github.com/octocat/app', true, true, 'AT', true, true, NULL, 'AT', 'AT'),
+			('#852', $1, 43, 'octocat/gone', '', NULL, 'https://github.com/octocat/gone', false, false, NULL, false, NULL, 'AT', 'AT', 'AT')`,
 		`INSERT INTO github_commit_days (repo_id, user_id, day, commits, last_commit_at, created_at, updated_at) VALUES
 			('#851', $1, '2026-12-19', 0, 'AT', 'AT', 'AT'), ('#851', $1, '2026-12-20', 3, 'AT', 'AT', 'AT'), ('#852', $1, '2026-12-20', 1, 'AT', 'AT', 'AT')`,
 		`INSERT INTO coding_days (id, user_id, day, last_active_at, created_at, updated_at) VALUES

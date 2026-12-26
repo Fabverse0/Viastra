@@ -17,7 +17,8 @@ SET synced_at = $1,
     next_sync_at = $2,
     account_name = COALESCE($3, account_name),
     refused_at = NULL,
-    refused_reason = NULL
+    refused_reason = NULL,
+    limited_since = NULL
 WHERE user_id = $4 AND provider = $5
   AND token_version = $6 AND disconnected_at IS NULL
 `
@@ -47,7 +48,7 @@ const holdConnection = `-- name: HoldConnection :one
 SELECT EXISTS (
     SELECT 1 FROM integrations
     WHERE user_id = $1 AND provider = $2 AND token_version = $3 AND disconnected_at IS NULL
-    FOR SHARE
+    FOR NO KEY UPDATE
 )
 `
 
@@ -57,12 +58,48 @@ type HoldConnectionParams struct {
 	TokenVersion int32
 }
 
-// Keeps the user from disconnecting or connecting again until the transaction ends.
+// Keeps the user from disconnecting or connecting again until the transaction ends. Not
+// a shared lock, because two syncs would hold it and then both wait to change the row.
 func (q *Queries) HoldConnection(ctx context.Context, arg HoldConnectionParams) (bool, error) {
 	row := q.db.QueryRow(ctx, holdConnection, arg.UserID, arg.Provider, arg.TokenVersion)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const limitSync = `-- name: LimitSync :one
+UPDATE integrations
+SET limited_since = COALESCE(limited_since, $1),
+    refused_at = CASE WHEN limited_since <= $2 THEN COALESCE(refused_at, statement_timestamp()) ELSE refused_at END,
+    refused_reason = CASE WHEN limited_since <= $2 THEN COALESCE(refused_reason, 'service_blocked') ELSE refused_reason END,
+    next_sync_at = $3
+WHERE user_id = $4 AND provider = $5
+  AND token_version = $6 AND disconnected_at IS NULL
+RETURNING limited_since
+`
+
+type LimitSyncParams struct {
+	Now          pgtype.Timestamptz
+	Lasting      pgtype.Timestamptz
+	NextSyncAt   pgtype.Timestamptz
+	UserID       pgtype.UUID
+	Provider     string
+	TokenVersion int32
+}
+
+// A limit that lasts is a refusal that the user should see.
+func (q *Queries) LimitSync(ctx context.Context, arg LimitSyncParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, limitSync,
+		arg.Now,
+		arg.Lasting,
+		arg.NextSyncAt,
+		arg.UserID,
+		arg.Provider,
+		arg.TokenVersion,
+	)
+	var limited_since pgtype.Timestamptz
+	err := row.Scan(&limited_since)
+	return limited_since, err
 }
 
 const listDueConnections = `-- name: ListDueConnections :many
@@ -130,28 +167,53 @@ const refuseSync = `-- name: RefuseSync :exec
 UPDATE integrations
 SET refused_at = COALESCE(refused_at, statement_timestamp()),
     refused_reason = $1::text,
-    next_sync_at = $2
-WHERE user_id = $3 AND provider = $4
-  AND token_version = $5 AND disconnected_at IS NULL
+    limited_since = NULL,
+    synced_at = COALESCE($2, synced_at),
+    account_name = COALESCE($3, account_name),
+    next_sync_at = $4
+WHERE user_id = $5 AND provider = $6
+  AND token_version = $7 AND disconnected_at IS NULL
 `
 
 type RefuseSyncParams struct {
 	Reason       string
+	SyncedAt     pgtype.Timestamptz
+	AccountName  pgtype.Text
 	NextSyncAt   pgtype.Timestamptz
 	UserID       pgtype.UUID
 	Provider     string
 	TokenVersion int32
 }
 
-// Keeps the time of the first refusal.
+// Keeps the time of the first refusal. With synced_at everything else was fetched.
 func (q *Queries) RefuseSync(ctx context.Context, arg RefuseSyncParams) error {
 	_, err := q.db.Exec(ctx, refuseSync,
 		arg.Reason,
+		arg.SyncedAt,
+		arg.AccountName,
 		arg.NextSyncAt,
 		arg.UserID,
 		arg.Provider,
 		arg.TokenVersion,
 	)
+	return err
+}
+
+const retryRefused = `-- name: RetryRefused :exec
+UPDATE integrations SET next_sync_at = LEAST(next_sync_at, $1)
+WHERE user_id = $2 AND provider = $3
+  AND refused_reason = 'missing_permission' AND disconnected_at IS NULL
+`
+
+type RetryRefusedParams struct {
+	Now      pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Provider string
+}
+
+// The user changed something that may repair a missing permission.
+func (q *Queries) RetryRefused(ctx context.Context, arg RetryRefusedParams) error {
+	_, err := q.db.Exec(ctx, retryRefused, arg.Now, arg.UserID, arg.Provider)
 	return err
 }
 

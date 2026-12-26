@@ -15,6 +15,7 @@ import (
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/integrations/outbound"
+	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
 )
 
 const testInterval = time.Hour
@@ -109,7 +110,7 @@ func TestRefusedToken(t *testing.T) {
 	a.connect(t, a.service, user, "github")
 	for _, reason := range []string{ReasonTokenRefused, ReasonMissingPermission} {
 		a.answer = func(context.Context, Connection) (string, error) {
-			return "", fmt.Errorf("list: %w", RefusedError{reason})
+			return "", fmt.Errorf("list: %w", RefusedError{Reason: reason})
 		}
 		a.wantRuns(reason, 1)
 		a.wantList(reason, session, `"status":"needs_reconnect","reason":"`+reason+`"`)
@@ -122,7 +123,7 @@ func TestRefusedToken(t *testing.T) {
 	a.wantRuns("a day later", 1)
 	a.wantList("a day later", session, `"status":"connected","reason":null`)
 
-	a.answer = func(context.Context, Connection) (string, error) { return "", RefusedError{ReasonTokenRefused} }
+	a.answer = func(context.Context, Connection) (string, error) { return "", RefusedError{Reason: ReasonTokenRefused} }
 	a.clock = a.clock.Add(testInterval)
 	a.wantRuns("refused again", 1)
 	a.connect(t, a.service, user, "github")
@@ -247,4 +248,76 @@ func TestLateNewsIsDropped(t *testing.T) {
 	if a.count(t, "account_name IS NULL AND synced_at IS NULL") != 1 {
 		t.Error("a sync that ended too late left something behind")
 	}
+}
+
+// Two syncs of one connection wait for each other. Neither is given up by the database.
+func TestTwoSyncsAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newSyncTest(t)
+	_, user := a.signIn(t, "owner")
+	conn := a.connect(t, a.service, user, "github")
+	held := make(chan struct{}, 2)
+	store := func() error {
+		return pgx.BeginFunc(t.Context(), a.db, func(tx pgx.Tx) error {
+			if err := a.service.Hold(t.Context(), tx, conn); err != nil {
+				return err
+			}
+			held <- struct{}{}
+			// Leaves the other one the time to hold it as well.
+			for deadline := time.Now().Add(500 * time.Millisecond); len(held) < 2 && time.Now().Before(deadline); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			return a.service.SetMarker(t.Context(), tx, conn, "etag")
+		})
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- store() }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestDamagedTokenIsShown(t *testing.T) {
+	t.Parallel()
+	a := newSyncTest(t)
+	session, user := a.signIn(t, "owner")
+	a.connect(t, a.service, user, "github")
+	a.exec(t, "UPDATE integrations SET access_token = set_byte(access_token, 30, get_byte(access_token, 30) # 1)")
+	if err := a.run(t.Context()); !errors.Is(err, secret.ErrInvalid) {
+		t.Errorf("first run: error = %v, want secret.ErrInvalid", err)
+	}
+	a.wantList("damaged", session, `"status":"needs_reconnect","reason":"token_unreadable"`)
+	a.wantRuns("reported once", 0)
+}
+
+func TestLastingLimitIsShown(t *testing.T) {
+	t.Parallel()
+	a := newSyncTest(t)
+	session, user := a.signIn(t, "owner")
+	a.connect(t, a.service, user, "github")
+	limited := func(context.Context, Connection) (string, error) { return "", LimitedError{a.clock.Add(time.Minute)} }
+	a.answer = limited
+	a.wantRuns("first", 1)
+	a.wantList("first", session, `"status":"connected"`)
+	if !strings.Contains(a.log.String(), "limits the requests") {
+		t.Errorf("log = %s", a.log)
+	}
+	a.clock = a.clock.Add(23 * time.Hour)
+	a.wantRuns("almost a day", 1)
+	a.wantList("almost a day", session, `"status":"connected"`)
+	a.clock = a.clock.Add(2 * time.Hour)
+	a.wantRuns("more than a day", 1)
+	a.wantList("more than a day", session, `"status":"needs_reconnect","reason":"service_blocked"`)
+	a.clock = a.clock.Add(time.Hour)
+	a.answer = func(context.Context, Connection) (string, error) { return "", nil }
+	a.wantRuns("over", 1)
+	a.wantList("over", session, `"status":"connected","reason":null`)
+	a.clock = a.clock.Add(testInterval)
+	a.answer = limited
+	a.wantRuns("again", 1)
+	a.wantList("again", session, `"status":"connected"`)
 }

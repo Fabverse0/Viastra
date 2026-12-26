@@ -26,6 +26,7 @@ ON CONFLICT (user_id, provider) DO UPDATE SET
     unreadable_since = NULL,
     refused_at = NULL,
     refused_reason = NULL,
+    limited_since = NULL,
     synced_at = NULL,
     next_sync_at = excluded.next_sync_at,
     sync_marker = NULL
@@ -66,6 +67,7 @@ SET scopes = '{}',
     unreadable_since = NULL,
     refused_at = NULL,
     refused_reason = NULL,
+    limited_since = NULL,
     sync_marker = NULL,
     disconnected_at = COALESCE(disconnected_at, statement_timestamp())
 WHERE user_id = $1 AND provider = $2
@@ -86,7 +88,7 @@ func (q *Queries) Disconnect(ctx context.Context, arg DisconnectParams) (int64, 
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since, account_name, refused_at, refused_reason, synced_at, next_sync_at, sync_marker FROM integrations
+SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since, account_name, refused_at, refused_reason, limited_since, synced_at, next_sync_at, sync_marker FROM integrations
 WHERE user_id = $1 AND provider = $2 AND disconnected_at IS NULL
 `
 
@@ -113,6 +115,7 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (I
 		&i.AccountName,
 		&i.RefusedAt,
 		&i.RefusedReason,
+		&i.LimitedSince,
 		&i.SyncedAt,
 		&i.NextSyncAt,
 		&i.SyncMarker,
@@ -169,7 +172,7 @@ func (q *Queries) ListIntegrations(ctx context.Context, userID pgtype.UUID) ([]L
 }
 
 const listOutdatedTokens = `-- name: ListOutdatedTokens :many
-SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since, account_name, refused_at, refused_reason, synced_at, next_sync_at, sync_marker FROM integrations
+SELECT id, user_id, provider, scopes, access_token, refresh_token, access_token_expires_at, token_version, connected_at, disconnected_at, unreadable_since, account_name, refused_at, refused_reason, limited_since, synced_at, next_sync_at, sync_marker FROM integrations
 WHERE id > $1
   AND (substring(access_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea
     OR substring(refresh_token FROM 1 FOR octet_length($2::bytea)) <> $2::bytea
@@ -210,6 +213,7 @@ func (q *Queries) ListOutdatedTokens(ctx context.Context, arg ListOutdatedTokens
 			&i.AccountName,
 			&i.RefusedAt,
 			&i.RefusedReason,
+			&i.LimitedSince,
 			&i.SyncedAt,
 			&i.NextSyncAt,
 			&i.SyncMarker,

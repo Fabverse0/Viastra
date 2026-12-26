@@ -68,13 +68,21 @@ func (c client) sessions(ctx context.Context, token secret.Text, date time.Time,
 	case answer.Status == http.StatusTooManyRequests, answer.Status == http.StatusFound:
 		// The documentation says that a redirect can stand for too many requests.
 		return nil, false, integrations.LimitedError{Until: answer.RetryAt(c.now())}
-	case answer.Status == http.StatusForbidden && latest:
+	case latest && (answer.Status == http.StatusForbidden || answer.Status == http.StatusPaymentRequired):
 		return nil, false, integrations.RefusedError{Reason: integrations.ReasonMissingPermission}
 	case answer.Status == http.StatusForbidden, answer.Status == http.StatusPaymentRequired:
 		return nil, false, nil
 	default:
 		return nil, false, answer.Error()
 	}
+}
+
+// total adds up the seconds of all projects.
+func (d *codingDay) total() (sum int64) {
+	for _, spent := range d.seconds() {
+		sum += int64(spent)
+	}
+	return sum
 }
 
 // codingDay is the time per project on one of the user's days.

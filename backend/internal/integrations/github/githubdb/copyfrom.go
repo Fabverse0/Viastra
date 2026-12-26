@@ -75,10 +75,10 @@ func (r iteratorForRestoreRepos) Values() ([]interface{}, error) {
 		r.rows[0].Language,
 		r.rows[0].Url,
 		r.rows[0].Private,
+		r.rows[0].Fork,
 		r.rows[0].PushedAt,
 		r.rows[0].PortfolioCandidate,
 		r.rows[0].InTimeline,
-		r.rows[0].CountedPushedAt,
 		r.rows[0].MissingSince,
 		r.rows[0].CreatedAt,
 		r.rows[0].UpdatedAt,
@@ -90,5 +90,5 @@ func (r iteratorForRestoreRepos) Err() error {
 }
 
 func (q *Queries) RestoreRepos(ctx context.Context, arg []RestoreReposParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"github_repos"}, []string{"id", "user_id", "github_id", "full_name", "description", "language", "url", "private", "pushed_at", "portfolio_candidate", "in_timeline", "counted_pushed_at", "missing_since", "created_at", "updated_at"}, &iteratorForRestoreRepos{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"github_repos"}, []string{"id", "user_id", "github_id", "full_name", "description", "language", "url", "private", "fork", "pushed_at", "portfolio_candidate", "in_timeline", "missing_since", "created_at", "updated_at"}, &iteratorForRestoreRepos{rows: arg})
 }

@@ -119,7 +119,7 @@ func newApp(t *testing.T) *app {
 	now := func() time.Time { return a.clock }
 	integrationService := integrations.NewService(db, keys)
 	integrations.NewHandler(integrationService, logger).Register(router, guard)
-	service := NewService(db, integrationService, a.waka, now, func(pgtype.UUID) { a.told++ })
+	service := NewService(db, integrationService, a.waka, now, func(pgtype.UUID) { a.told++ }, logger)
 	NewHandler(service, logger).Register(router, guard)
 	timeline.NewHandler(timeline.NewService(db, nil), logger).Register(router, guard, func(ctx context.Context) (pgtype.UUID, string) {
 		user := auth.CurrentUser(ctx)
@@ -301,9 +301,10 @@ func TestLateChangesReplaceTheNumbers(t *testing.T) {
 	a.want(200, "GET", timePath+"?from=2026-12-01&to=2026-12-31", "", `"totalSeconds":36000`,
 		`"projects":[{"name":"b","seconds":21600},{"name":"plane","seconds":10800},{"name":"renamed","seconds":3600}]`)
 
-	// One day turns out to be empty, but nothing at all is not believed.
-	kept := a.waka.work[2:]
-	a.waka.work = kept
+	// One day turns out to be empty, which counts because an earlier one has data. Nothing
+	// at all is not believed.
+	a.waka.work = a.waka.work[2:]
+	a.code("a", "2026-12-24 10:00:00", "2026-12-24 10:00:20")
 	a.syncAfter(syncInterval)
 	a.wantTimeline("one empty day", "2026-12-26 360 b")
 	a.want(200, "GET", timePath+"?from=2026-12-25&to=2026-12-25", "", `"totalSeconds":0,"days":[],"projects":[]`)
@@ -436,4 +437,8 @@ func TestSplitAcrossAClockChange(t *testing.T) {
 	if len(days) != 0 {
 		t.Errorf("days = %v", days)
 	}
+}
+
+func (a *app) cancelled() (context.Context, context.CancelFunc) {
+	return context.WithCancel(a.t.Context())
 }

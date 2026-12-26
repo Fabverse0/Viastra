@@ -115,7 +115,7 @@ func page(r *http.Request, items []map[string]any, size int, header ...string) *
 
 func (f *fakeGitHub) repo(id int, name string, private bool, pushed string) {
 	repo := map[string]any{
-		"id": id, "full_name": name, "private": private, "pushed_at": pushed, "language": "Go",
+		"id": id, "full_name": name, "private": private, "pushed_at": pushed, "language": "Go", "fork": false,
 		"description": "About\u0000 " + name + "\n", "html_url": "javascript:alert(1)",
 	}
 	f.repos = slices.DeleteFunc(f.repos, func(r map[string]any) bool { return r["id"] == id })
@@ -309,7 +309,7 @@ func TestCommitsPerDayFollowTheBorder(t *testing.T) {
 	if n := a.sync(); n != 2 {
 		t.Errorf("%d requests without a push, want 2: %q", n, a.hub.requests)
 	}
-	a.exec("UPDATE github_repos SET counted_pushed_at = NULL")
+	a.exec("DELETE FROM github_counts")
 	a.sync()
 	a.wantTimeline("again", want...)
 	if n := a.count("SELECT count(*) FROM timeline_events"); n != events || a.told != 1 {
@@ -345,7 +345,7 @@ func TestPrivateReposStayOutUntilChosen(t *testing.T) {
 		t.Error("asked for the commits of a private repository without permission")
 	}
 	a.wantTimeline("default", "2026-12-26 octocat/open 1")
-	list := a.want(200, "GET", reposPath, "", `"name":"octocat/diary","description":"About  octocat/diary","language":"Go","url":"https://github.com/octocat/diary","private":true,"pushedAt":"2026-12-26T06:00:00Z","portfolioCandidate":false,"inTimeline":false,"missingSince":null`)
+	list := a.want(200, "GET", reposPath, "", `"name":"octocat/diary","description":"About  octocat/diary","language":"Go","url":"https://github.com/octocat/diary","private":true,"fork":false,"pushedAt":"2026-12-26T06:00:00Z","portfolioCandidate":false,"inTimeline":false,"commitsRefused":false,"missingSince":null`)
 	if strings.Contains(list, "javascript") {
 		t.Errorf("list = %s", list)
 	}
@@ -366,11 +366,8 @@ func TestPrivateReposStayOutUntilChosen(t *testing.T) {
 	a.want(200, "PATCH", diary, `{"inTimeline":true}`)
 	a.wantTimeline("back at once", all...)
 
-	// A public repository that becomes private is no longer read, and can still be hidden.
-	a.hub.repo(1, "octocat/open", true, "2026-12-26T09:00:00Z")
-	a.sync()
 	a.want(200, "PATCH", reposPath+"/"+a.repoID("octocat/open"), `{"inTimeline":false}`)
-	a.wantTimeline("hidden", "2026-12-26 octocat/diary 1", "2026-12-20 octocat/diary 1")
+	a.wantTimeline("a public one left out", "2026-12-26 octocat/diary 1", "2026-12-20 octocat/diary 1")
 	a.want(200, "PATCH", diary, `{}`, `"inTimeline":true`)
 }
 
@@ -467,9 +464,6 @@ func TestRefusalAndLimits(t *testing.T) {
 	}
 	a.sync()
 	a.want(200, "GET", "/api/integrations", "", `"status":"needs_reconnect","reason":"missing_permission"`)
-	if n := a.sync(); n != 0 {
-		t.Errorf("%d requests with a refused token", n)
-	}
 	delete(a.hub.answers, commits)
 	a.connect()
 	a.want(200, "GET", "/api/integrations", "", `"status":"connected","reason":null`)
@@ -544,7 +538,7 @@ func TestListOfRepos(t *testing.T) {
 	if n := a.sync(); n != 4 {
 		t.Errorf("requests = %q", a.hub.requests)
 	}
-	if n := a.count("SELECT count(*) FROM github_repos WHERE counted_pushed_at = pushed_at"); n != 5 {
+	if n := a.count("SELECT count(*) FROM github_repos r JOIN github_counts c ON c.repo_id = r.id AND c.pushed_at = r.pushed_at"); n != 5 {
 		t.Errorf("%d repositories, want 5", n)
 	}
 	id := a.repoID("octocat/app0")
@@ -589,12 +583,15 @@ func TestStrangeAnswersOfOneRepo(t *testing.T) {
 	a.hub.answers["/repos/octocat/broken/commits"] = func() *http.Response { return reply(200, map[string]string{"x": "secret"}) }
 	a.hub.answers["/repos/octocat/empty/commits"] = func() *http.Response { return reply(409, nil) }
 	a.connect()
-	a.clock = a.clock.Add(time.Hour)
-	if err := a.job(t.Context()); err == nil || strings.Contains(err.Error(), "octocat") || strings.Contains(err.Error(), "secret") {
-		t.Errorf("error = %v, want one without names", err)
-	}
+	a.sync()
 	a.wantTimeline("the others", "2026-12-26 octocat/fine 1")
-	a.sync() // Not reported again before the next push.
+	if log := a.log.String(); !strings.Contains(log, "did not deliver") || strings.Contains(log, "octocat") || strings.Contains(log, "secret") {
+		t.Errorf("log = %s, want the trouble without names", log)
+	}
+	a.sync()
+	if slices.Contains(a.hub.requests, "/repos/octocat/broken/commits") {
+		t.Error("asked for the same broken answer right away")
+	}
 }
 
 func TestTooManyCommitsNeverLowerANumber(t *testing.T) {

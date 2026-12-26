@@ -27,10 +27,10 @@ type GithubRepo struct {
 	Language           pgtype.Text
 	Url                string
 	Private            bool
+	Fork               bool
 	PushedAt           pgtype.Timestamptz
 	PortfolioCandidate bool
 	InTimeline         pgtype.Bool
-	CountedPushedAt    pgtype.Timestamptz
 	MissingSince       pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz

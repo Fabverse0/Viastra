@@ -7,7 +7,7 @@ export type Integration = {
 	provider: string;
 	status: 'connected' | 'disconnected' | 'needs_reconnect';
 	/** Why the status is needs_reconnect, otherwise null. */
-	reason: 'token_unreadable' | 'token_refused' | 'missing_permission' | null;
+	reason: 'token_unreadable' | 'token_refused' | 'missing_permission' | 'service_blocked' | null;
 	/** The name of the user at the service. Always null for WakaTime. */
 	account: string | null;
 	scopes: string[];
@@ -25,10 +25,13 @@ export type GitHubRepo = {
 	language: string | null;
 	url: string;
 	private: boolean;
+	fork: boolean;
 	pushedAt: string | null;
 	portfolioCandidate: boolean;
-	/** Until the user chooses, this is true for public repositories only. */
+	/** Until the user chooses, this is true for public repositories that are not forks. */
 	inTimeline: boolean;
+	/** The token may not read the commits. */
+	commitsRefused: boolean;
 	/** Since when GitHub no longer lists the repository. */
 	missingSince: string | null;
 };

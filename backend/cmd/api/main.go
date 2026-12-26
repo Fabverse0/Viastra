@@ -182,7 +182,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	syncer := integrations.NewSyncer(integrationService, authService.Users, time.Now, logger)
 	githubService := github.NewService(pool, integrationService, transport, time.Now, liveHandler.Publish, logger)
 	github.NewHandler(githubService, logger).Register(router, authHandler.RequireUser)
-	wakatimeService := wakatime.NewService(pool, integrationService, transport, time.Now, liveHandler.Publish)
+	wakatimeService := wakatime.NewService(pool, integrationService, transport, time.Now, liveHandler.Publish, logger)
 	wakatime.NewHandler(wakatimeService, logger).Register(router, authHandler.RequireUser)
 	jobRunner := jobs.NewRunner(pool, logger,
 		jobs.Job{Name: "send_notifications", Run: push.SendDue},

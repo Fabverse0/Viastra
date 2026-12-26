@@ -21,6 +21,7 @@ ON CONFLICT (user_id, provider) DO UPDATE SET
     unreadable_since = NULL,
     refused_at = NULL,
     refused_reason = NULL,
+    limited_since = NULL,
     synced_at = NULL,
     next_sync_at = excluded.next_sync_at,
     sync_marker = NULL;
@@ -54,6 +55,7 @@ SET scopes = '{}',
     unreadable_since = NULL,
     refused_at = NULL,
     refused_reason = NULL,
+    limited_since = NULL,
     sync_marker = NULL,
     disconnected_at = COALESCE(disconnected_at, statement_timestamp())
 WHERE user_id = $1 AND provider = $2;

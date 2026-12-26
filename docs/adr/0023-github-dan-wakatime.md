@@ -24,9 +24,10 @@ Aturan API di bawah diambil dari dokumentasi resmi pada 2026-12-26: [versi API](
    | --- | --- |
    | `token_unreadable` | Kunci enkripsi di server berubah (ADR 0014) |
    | `token_refused` | Token dicabut, salah, atau kedaluwarsa (401) |
-   | `missing_permission` | Token sah tetapi izinnya kurang (403, atau 404 untuk repo privat yang ada di daftar) |
+   | `missing_permission` | Token sah tetapi izinnya kurang (GitHub 403, atau 404 untuk repo privat yang ada di daftar; WakaTime 402 atau 403 untuk tanggal terbaru) |
+   | `service_blocked` | Layanannya menolak semua permintaan karena batas selama lebih dari sehari |
 
-   Token yang ditolak dicoba lagi sekali sehari. Kalau penolakannya cuma gangguan di sana, sambungannya pulih sendiri. Ini tidak dihitung sebagai job gagal, karena yang harus bertindak adalah pengguna.
+   Token yang ditolak dicoba lagi sekali sehari. Kalau penolakannya cuma gangguan di sana, sambungannya pulih sendiri. Ini tidak dihitung sebagai job gagal, karena yang harus bertindak adalah pengguna. Token yang rusak di database ditandai saat pertama kali gagal dibuka.
 
 ### Memanggil layanan luar
 
@@ -45,19 +46,22 @@ Aturan API di bawah diambil dari dokumentasi resmi pada 2026-12-26: [versi API](
 
 12. **Daftar repo dan commit:**
     - Daftar repo dibaca dengan `ETag`. Jawaban 304 tidak mengurangi jatah. `ETag` hanya disimpan kalau daftarnya muat satu halaman (100 repo), karena halaman pertama yang sama tidak menjamin halaman lain sama. Paling banyak 1.000 repo.
-    - Commit hanya diminta untuk repo yang `pushed_at`-nya berubah sejak terakhir dihitung. Penandanya disimpan per repo, jadi job yang terputus melanjutkan dari repo berikutnya.
+    - Commit hanya diminta untuk repo yang `pushed_at`-nya berubah sejak terakhir dihitung, atau yang dihitung dengan zona waktu lain. Penandanya ada di `github_counts`, satu baris per repo, jadi job yang terputus melanjutkan dari repo berikutnya. Tabel itu tidak ikut ekspor. Setelah pindah zona waktu, hari yang lebih lama dari 30 hari tidak dihitung ulang.
+    - **Masalah satu repo tidak menghentikan yang lain.** Hanya 401 dan batas permintaan yang dianggap masalah sambungan. Repo yang commit-nya gagal diambil ditunda: sekitar sejam kalau gangguan, sehari kalau ditolak. Status `missing_permission` baru dilaporkan setelah repo lain dihitung, dan sambungannya tetap jalan. Repo yang ditolak ditandai `commitsRefused`. Mengeluarkannya dari Jejak langsung membuat sambungannya dicoba lagi.
     - Setiap kali dihitung, **30 hari terakhir dihitung ulang penuh** dan angkanya diganti, tidak ditambahkan. Karena itu mengulang job tidak pernah menggandakan. Kalau commit-nya lebih dari 1.000, angka lama hanya boleh naik.
     - Hanya commit di branch utama yang terbaca. Pekerjaan di branch lain muncul setelah digabung, pada hari commit itu dibuat, asal belum lewat 30 hari.
     - Harinya memakai tanggal penulisan (author date), karena rebase mengubah tanggal commit.
     - **Repo publik masuk Jejak, repo privat tidak**, sampai pengguna menyalakannya sendiri. Repo privat tetap ada di daftar supaya bisa dipilih, tetapi commit-nya tidak diminta. Pilihan pengguna selalu menang atas bawaan ini.
+    - **Fork juga tidak masuk** sampai dinyalakan, karena commit yang sama biasanya ada di repo aslinya dan akan terhitung dua kali. Kalau pengguna menyalakan keduanya, keduanya dihitung.
+    - **Bawaan ini berlaku terus, bukan hanya saat repo pertama terlihat.** Repo publik yang menjadi privat langsung disembunyikan dari Jejak, termasuk peristiwa lamanya, kecuali pengguna pernah memilih sendiri. Kalau menjadi publik lagi, peristiwanya kembali dan commit-nya dihitung ulang. Repo yang ganti nama tampil dengan nama barunya, juga di hari-hari lama.
     - Mengeluarkan repo dari Jejak juga menyembunyikan peristiwa lamanya. Menyalakannya lagi mengembalikannya dari hitungan yang tersimpan.
     - Repo yang hilang dari daftar ditandai `missing_since`, tidak dihapus. Riwayatnya tetap.
 
 ### WakaTime
 
 13. **Yang dibaca adalah `durations`, bukan `summaries`.** `summaries` dipotong tengah malam, sedangkan hari di Viastra berganti pukul 03.00. `durations` memberi waktu mulai dan lama setiap sesi, jadi bisa dipotong tepat. Akibatnya izinnya lebih luas (`read_heartbeats`). Yang disimpan hanya nama project dan detiknya.
-14. **Setiap kali jalan, hari ini dan 5 hari sebelumnya dihitung ulang** dan angkanya diganti. Heartbeat dari laptop yang lama tidak tersambung ikut terhitung. Dengan batas pukul 03.00, itu paling banyak 7 tanggal, masih di dalam riwayat seminggu milik paket gratis. Kalau job tidak jalan lebih lama dari itu, hari yang terlewat tidak bisa diambil lagi.
-15. **Jawaban kosong untuk semua hari diabaikan** kalau sebelumnya ada angkanya. Lebih aman menyimpan angka lama daripada menghapus riwayat yang tidak bisa diambil lagi. Tanggal yang ditolak karena paketnya juga dilewati.
+14. **Setiap kali jalan, hari ini dan 5 hari sebelumnya dihitung ulang** dan angkanya diganti. Heartbeat dari laptop yang lama tidak tersambung ikut terhitung. Dengan batas pukul 03.00, itu paling banyak 7 tanggal, masih di dalam riwayat seminggu milik paket gratis. Kalau job tidak jalan lebih lama dari itu, hari yang terlewat tidak bisa diambil lagi. Tanggal terbaru diminta dulu, dan setiap hari disimpan begitu tanggalnya sendiri dan tanggal berikutnya diketahui. Tanggal yang gagal dilewati, jadi layanan yang lambat tetap menghasilkan sesuatu.
+15. **Jawaban kosong baru dipercaya kalau tanggal yang lebih lama masih ada isinya.** Kalau tidak, kosongnya bisa berarti tanggal itu sudah di luar riwayat paketnya, dan angka yang tersimpan dipertahankan. Tanggal lama yang ditolak karena paketnya juga dilewati.
 
 ### Angka harian di timeline yang hanya bisa ditambah
 

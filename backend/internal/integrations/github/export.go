@@ -19,10 +19,10 @@ type exportedRepo struct {
 	Language           *string            `json:"language"`
 	Url                string             `json:"url"`
 	Private            bool               `json:"private"`
+	Fork               bool               `json:"fork"`
 	PushedAt           pgtype.Timestamptz `json:"pushedAt"`
 	PortfolioCandidate bool               `json:"portfolioCandidate"`
 	InTimeline         *bool              `json:"inTimeline"`
-	CountedPushedAt    pgtype.Timestamptz `json:"countedPushedAt"`
 	MissingSince       pgtype.Timestamptz `json:"missingSince"`
 	CreatedAt          pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt          pgtype.Timestamptz `json:"updatedAt"`
@@ -53,8 +53,8 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 		}
 		exported := exportedRepo{
 			ID: row.ID, GithubID: row.GithubID, FullName: row.FullName, Description: row.Description, Language: archive.TextOrNil(row.Language),
-			Url: row.Url, Private: row.Private, PushedAt: row.PushedAt, PortfolioCandidate: row.PortfolioCandidate,
-			CountedPushedAt: row.CountedPushedAt, MissingSince: row.MissingSince, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			Url: row.Url, Private: row.Private, Fork: row.Fork, PushedAt: row.PushedAt, PortfolioCandidate: row.PortfolioCandidate,
+			MissingSince: row.MissingSince, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}
 		if row.InTimeline.Valid {
 			exported.InTimeline = &row.InTimeline.Bool

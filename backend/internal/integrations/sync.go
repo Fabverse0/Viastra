@@ -20,11 +20,17 @@ import (
 const (
 	ReasonTokenRefused      = "token_refused"
 	ReasonMissingPermission = "missing_permission"
-	reasonTokenUnreadable   = "token_unreadable"
+	// The service has refused every request for lastingLimit.
+	reasonServiceBlocked  = "service_blocked"
+	reasonTokenUnreadable = "token_unreadable"
 )
 
 // A RefusedError means that only the user can help, by connecting again.
-type RefusedError struct{ Reason string }
+type RefusedError struct {
+	Reason string
+	// Partly means that everything else was fetched, so that it goes on at the usual pace.
+	Partly bool
+}
 
 func (e RefusedError) Error() string { return "the service refused the token: " + e.Reason }
 
@@ -32,6 +38,8 @@ func (e RefusedError) Error() string { return "the service refused the token: " 
 type LimitedError struct{ Until time.Time }
 
 func (LimitedError) Error() string { return "the service limits the requests" }
+
+var errNotAllowed = errors.New("the user may not use the app")
 
 // ErrUnfinished means that the time was over before the work was. The next run goes on.
 var ErrUnfinished = errors.New("no time left")
@@ -42,6 +50,7 @@ const (
 	// recordTime is for writing down how a sync ended, also when the job is over.
 	recordTime       = 3 * time.Second
 	refusedInterval  = 24 * time.Hour
+	lastingLimit     = 24 * time.Hour
 	troubledInterval = 10 * time.Minute
 	dueBatch         = 100
 )
@@ -116,7 +125,9 @@ func (s *Syncer) syncOne(ctx, work context.Context, source Source, id pgtype.UUI
 	case errors.Is(err, ErrNotConnected):
 		return nil
 	case errors.Is(err, secret.ErrInvalid), errors.Is(err, secret.ErrUnknownKey):
-		return nil // The job that encrypts tokens again reports this and tells the user.
+		// Reported once. After that the user knows, and the job that encrypts tokens again
+		// looks whether the token can be read after all.
+		return s.service.noteUnreadable(work, id, source.Provider)
 	case err != nil:
 		return err
 	}
@@ -125,7 +136,7 @@ func (s *Syncer) syncOne(ctx, work context.Context, source Source, id pgtype.UUI
 		account, err = source.Sync(work, conn, user)
 	} else {
 		// The account is archived or may no longer sign in. It should not be first in line.
-		err = LimitedError{Until: s.now().Add(refusedInterval)}
+		err = errNotAllowed
 	}
 
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTime)
@@ -141,18 +152,32 @@ func (s *Syncer) syncOne(ctx, work context.Context, source Source, id pgtype.UUI
 		})
 	case isRefused:
 		s.logger.InfoContext(ctx, "a connected service refuses its token", "provider", source.Provider, "reason", refused.Reason)
-		return s.service.queries.RefuseSync(record, integrationsdb.RefuseSyncParams{
+		params := integrationsdb.RefuseSyncParams{
+			UserID: id, Provider: source.Provider, TokenVersion: conn.version, Reason: refused.Reason,
+			AccountName: pgtype.Text{String: account, Valid: account != ""}, NextSyncAt: instant(now.Add(refusedInterval)),
+		}
+		if refused.Partly {
+			params.SyncedAt, params.NextSyncAt = instant(now), instant(now.Add(source.Interval))
+		}
+		return s.service.queries.RefuseSync(record, params)
+	case isLimited:
+		since, err := s.service.queries.LimitSync(record, integrationsdb.LimitSyncParams{
 			UserID: id, Provider: source.Provider, TokenVersion: conn.version,
-			Reason: refused.Reason, NextSyncAt: instant(now.Add(refusedInterval)),
+			Now: instant(now), Lasting: instant(now.Add(-lastingLimit)), NextSyncAt: instant(limited.Until),
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // Disconnected meanwhile.
+		}
+		s.logger.WarnContext(ctx, "a connected service limits the requests", "provider", source.Provider, "since", since.Time, "until", limited.Until)
+		return err
 	case errors.Is(err, ErrTokensChanged):
 		return nil
 	}
 
 	next := now.Add(source.Interval)
 	switch {
-	case isLimited:
-		next, err = limited.Until, nil
+	case errors.Is(err, errNotAllowed):
+		next, err = now.Add(refusedInterval), nil
 	case work.Err() != nil || errors.Is(err, ErrUnfinished):
 		// Behind those that have been waiting for longer.
 		next, err = now, nil
@@ -191,3 +216,9 @@ func (s *Service) SetMarker(ctx context.Context, tx pgx.Tx, conn Connection, mar
 }
 
 func instant(at time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: at, Valid: true} }
+
+// RetryRefused makes a connection due again that lacks a permission, after the user
+// changed what is asked of it.
+func (s *Service) RetryRefused(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, provider string, now time.Time) error {
+	return s.queries.WithTx(tx).RetryRefused(ctx, integrationsdb.RetryRefusedParams{UserID: userID, Provider: provider, Now: instant(now)})
+}

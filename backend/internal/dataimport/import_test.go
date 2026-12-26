@@ -76,7 +76,7 @@ func TestImportRefusesAccountWithData(t *testing.T) {
 		goal = area + `INSERT INTO goals (id, user_id, area_id, title, start_date, end_date, progress_type)
 			VALUES ('ID', $1, 'ID', 'Mine', '2026-01-01', '2026-12-31', 'auto');`
 		task = `INSERT INTO tasks (id, user_id, title) VALUES ('ID', $1, 'Mine');`
-		repo = `INSERT INTO github_repos (id, user_id, github_id, full_name, url, private) VALUES ('ID', $1, 1, 'a/b', 'https://github.com/a/b', false);`
+		repo = `INSERT INTO github_repos (id, user_id, github_id, full_name, url, private, fork) VALUES ('ID', $1, 1, 'a/b', 'https://github.com/a/b', false, false);`
 
 		coding = `INSERT INTO coding_days (id, user_id, day, last_active_at) VALUES ('ID', $1, '2026-12-01', now());`
 	)

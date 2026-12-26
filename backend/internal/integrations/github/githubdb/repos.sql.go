@@ -11,8 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const forgetCount = `-- name: ForgetCount :exec
+DELETE FROM github_counts WHERE repo_id = $1 AND user_id = $2
+`
+
+type ForgetCountParams struct {
+	RepoID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) ForgetCount(ctx context.Context, arg ForgetCountParams) error {
+	_, err := q.db.Exec(ctx, forgetCount, arg.RepoID, arg.UserID)
+	return err
+}
+
 const getRepoForUpdate = `-- name: GetRepoForUpdate :one
-SELECT id, user_id, github_id, full_name, description, language, url, private, pushed_at, portfolio_candidate, in_timeline, counted_pushed_at, missing_since, created_at, updated_at FROM github_repos WHERE id = $1 AND user_id = $2 FOR UPDATE
+SELECT id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, missing_since, created_at, updated_at FROM github_repos WHERE id = $1 AND user_id = $2 FOR UPDATE
 `
 
 type GetRepoForUpdateParams struct {
@@ -32,15 +46,83 @@ func (q *Queries) GetRepoForUpdate(ctx context.Context, arg GetRepoForUpdatePara
 		&i.Language,
 		&i.Url,
 		&i.Private,
+		&i.Fork,
 		&i.PushedAt,
 		&i.PortfolioCandidate,
 		&i.InTimeline,
-		&i.CountedPushedAt,
 		&i.MissingSince,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hasRefusedRepos = `-- name: HasRefusedRepos :one
+SELECT EXISTS (
+    SELECT 1 FROM github_repos AS repo JOIN github_counts AS counts ON counts.repo_id = repo.id
+    WHERE repo.user_id = $1 AND repo.missing_since IS NULL AND counts.refused_at IS NOT NULL
+      AND COALESCE(repo.in_timeline, NOT repo.private AND NOT repo.fork)
+)
+`
+
+func (q *Queries) HasRefusedRepos(ctx context.Context, userID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRefusedRepos, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isRefused = `-- name: IsRefused :one
+SELECT EXISTS (SELECT 1 FROM github_counts WHERE repo_id = $1 AND user_id = $2 AND refused_at IS NOT NULL)
+`
+
+type IsRefusedParams struct {
+	RepoID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) IsRefused(ctx context.Context, arg IsRefusedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isRefused, arg.RepoID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listAllCommitDays = `-- name: ListAllCommitDays :many
+SELECT repo_id, user_id, day, commits, last_commit_at, created_at, updated_at FROM github_commit_days WHERE user_id = $1 AND repo_id = ANY($2::uuid[]) ORDER BY repo_id, day
+`
+
+type ListAllCommitDaysParams struct {
+	UserID  pgtype.UUID
+	RepoIds []pgtype.UUID
+}
+
+func (q *Queries) ListAllCommitDays(ctx context.Context, arg ListAllCommitDaysParams) ([]GithubCommitDay, error) {
+	rows, err := q.db.Query(ctx, listAllCommitDays, arg.UserID, arg.RepoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GithubCommitDay
+	for rows.Next() {
+		var i GithubCommitDay
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.UserID,
+			&i.Day,
+			&i.Commits,
+			&i.LastCommitAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCommitDays = `-- name: ListCommitDays :many
@@ -83,11 +165,60 @@ func (q *Queries) ListCommitDays(ctx context.Context, arg ListCommitDaysParams) 
 }
 
 const listRepos = `-- name: ListRepos :many
-SELECT id, user_id, github_id, full_name, description, language, url, private, pushed_at, portfolio_candidate, in_timeline, counted_pushed_at, missing_since, created_at, updated_at FROM github_repos WHERE user_id = $1 ORDER BY pushed_at DESC NULLS LAST, id
+SELECT repo.id, repo.user_id, repo.github_id, repo.full_name, repo.description, repo.language, repo.url, repo.private, repo.fork, repo.pushed_at, repo.portfolio_candidate, repo.in_timeline, repo.missing_since, repo.created_at, repo.updated_at, (counts.refused_at IS NOT NULL)::boolean AS refused
+FROM github_repos AS repo LEFT JOIN github_counts AS counts ON counts.repo_id = repo.id
+WHERE repo.user_id = $1
+ORDER BY repo.pushed_at DESC NULLS LAST, repo.id
 `
 
-func (q *Queries) ListRepos(ctx context.Context, userID pgtype.UUID) ([]GithubRepo, error) {
+type ListReposRow struct {
+	GithubRepo GithubRepo
+	Refused    bool
+}
+
+func (q *Queries) ListRepos(ctx context.Context, userID pgtype.UUID) ([]ListReposRow, error) {
 	rows, err := q.db.Query(ctx, listRepos, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReposRow
+	for rows.Next() {
+		var i ListReposRow
+		if err := rows.Scan(
+			&i.GithubRepo.ID,
+			&i.GithubRepo.UserID,
+			&i.GithubRepo.GithubID,
+			&i.GithubRepo.FullName,
+			&i.GithubRepo.Description,
+			&i.GithubRepo.Language,
+			&i.GithubRepo.Url,
+			&i.GithubRepo.Private,
+			&i.GithubRepo.Fork,
+			&i.GithubRepo.PushedAt,
+			&i.GithubRepo.PortfolioCandidate,
+			&i.GithubRepo.InTimeline,
+			&i.GithubRepo.MissingSince,
+			&i.GithubRepo.CreatedAt,
+			&i.GithubRepo.UpdatedAt,
+			&i.Refused,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReposForUpdate = `-- name: ListReposForUpdate :many
+SELECT id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, missing_since, created_at, updated_at FROM github_repos WHERE user_id = $1 ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) ListReposForUpdate(ctx context.Context, userID pgtype.UUID) ([]GithubRepo, error) {
+	rows, err := q.db.Query(ctx, listReposForUpdate, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -104,10 +235,10 @@ func (q *Queries) ListRepos(ctx context.Context, userID pgtype.UUID) ([]GithubRe
 			&i.Language,
 			&i.Url,
 			&i.Private,
+			&i.Fork,
 			&i.PushedAt,
 			&i.PortfolioCandidate,
 			&i.InTimeline,
-			&i.CountedPushedAt,
 			&i.MissingSince,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -123,41 +254,53 @@ func (q *Queries) ListRepos(ctx context.Context, userID pgtype.UUID) ([]GithubRe
 }
 
 const listReposToCount = `-- name: ListReposToCount :many
-SELECT id, user_id, github_id, full_name, description, language, url, private, pushed_at, portfolio_candidate, in_timeline, counted_pushed_at, missing_since, created_at, updated_at FROM github_repos
-WHERE user_id = $1
-  AND missing_since IS NULL
-  AND COALESCE(in_timeline, NOT private)
-  AND pushed_at IS NOT NULL
-  AND counted_pushed_at IS DISTINCT FROM pushed_at
-ORDER BY pushed_at DESC, id
+SELECT repo.id, repo.user_id, repo.github_id, repo.full_name, repo.description, repo.language, repo.url, repo.private, repo.fork, repo.pushed_at, repo.portfolio_candidate, repo.in_timeline, repo.missing_since, repo.created_at, repo.updated_at
+FROM github_repos AS repo LEFT JOIN github_counts AS counts ON counts.repo_id = repo.id
+WHERE repo.user_id = $1
+  AND repo.missing_since IS NULL
+  AND COALESCE(repo.in_timeline, NOT repo.private AND NOT repo.fork)
+  AND repo.pushed_at IS NOT NULL
+  AND (counts.pushed_at IS DISTINCT FROM repo.pushed_at OR counts.time_zone IS DISTINCT FROM $2::text)
+  AND (counts.retry_at IS NULL OR counts.retry_at <= $3)
+ORDER BY repo.pushed_at DESC, repo.id
 `
 
-// Those with a push that has not been counted yet.
-func (q *Queries) ListReposToCount(ctx context.Context, userID pgtype.UUID) ([]GithubRepo, error) {
-	rows, err := q.db.Query(ctx, listReposToCount, userID)
+type ListReposToCountParams struct {
+	UserID   pgtype.UUID
+	TimeZone string
+	Now      pgtype.Timestamptz
+}
+
+type ListReposToCountRow struct {
+	GithubRepo GithubRepo
+}
+
+// Those with a push that has not been counted yet, or not in this time zone.
+func (q *Queries) ListReposToCount(ctx context.Context, arg ListReposToCountParams) ([]ListReposToCountRow, error) {
+	rows, err := q.db.Query(ctx, listReposToCount, arg.UserID, arg.TimeZone, arg.Now)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GithubRepo
+	var items []ListReposToCountRow
 	for rows.Next() {
-		var i GithubRepo
+		var i ListReposToCountRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.GithubID,
-			&i.FullName,
-			&i.Description,
-			&i.Language,
-			&i.Url,
-			&i.Private,
-			&i.PushedAt,
-			&i.PortfolioCandidate,
-			&i.InTimeline,
-			&i.CountedPushedAt,
-			&i.MissingSince,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.GithubRepo.ID,
+			&i.GithubRepo.UserID,
+			&i.GithubRepo.GithubID,
+			&i.GithubRepo.FullName,
+			&i.GithubRepo.Description,
+			&i.GithubRepo.Language,
+			&i.GithubRepo.Url,
+			&i.GithubRepo.Private,
+			&i.GithubRepo.Fork,
+			&i.GithubRepo.PushedAt,
+			&i.GithubRepo.PortfolioCandidate,
+			&i.GithubRepo.InTimeline,
+			&i.GithubRepo.MissingSince,
+			&i.GithubRepo.CreatedAt,
+			&i.GithubRepo.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -170,7 +313,7 @@ func (q *Queries) ListReposToCount(ctx context.Context, userID pgtype.UUID) ([]G
 }
 
 const markMissingRepos = `-- name: MarkMissingRepos :execrows
-UPDATE github_repos SET missing_since = statement_timestamp(), updated_at = statement_timestamp()
+UPDATE github_repos SET missing_since = statement_timestamp(), updated_at = clock_timestamp()
 WHERE user_id = $1 AND missing_since IS NULL AND github_id <> ALL($2::bigint[])
 `
 
@@ -187,18 +330,59 @@ func (q *Queries) MarkMissingRepos(ctx context.Context, arg MarkMissingReposPara
 	return result.RowsAffected(), nil
 }
 
+const postponeCount = `-- name: PostponeCount :exec
+INSERT INTO github_counts (repo_id, user_id, retry_at, refused_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (repo_id) DO UPDATE SET
+    retry_at = excluded.retry_at, refused_at = COALESCE(github_counts.refused_at, excluded.refused_at)
+`
+
+type PostponeCountParams struct {
+	RepoID    pgtype.UUID
+	UserID    pgtype.UUID
+	RetryAt   pgtype.Timestamptz
+	RefusedAt pgtype.Timestamptz
+}
+
+func (q *Queries) PostponeCount(ctx context.Context, arg PostponeCountParams) error {
+	_, err := q.db.Exec(ctx, postponeCount,
+		arg.RepoID,
+		arg.UserID,
+		arg.RetryAt,
+		arg.RefusedAt,
+	)
+	return err
+}
+
+const retryCounts = `-- name: RetryCounts :exec
+UPDATE github_counts SET retry_at = NULL, refused_at = NULL WHERE user_id = $1
+`
+
+// A new token may be able to do what the last one was not.
+func (q *Queries) RetryCounts(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, retryCounts, userID)
+	return err
+}
+
 const setCounted = `-- name: SetCounted :exec
-UPDATE github_repos SET counted_pushed_at = $3 WHERE id = $1 AND user_id = $2
+INSERT INTO github_counts (repo_id, user_id, pushed_at, time_zone) VALUES ($1, $2, $3, $4)
+ON CONFLICT (repo_id) DO UPDATE SET
+    pushed_at = excluded.pushed_at, time_zone = excluded.time_zone, retry_at = NULL, refused_at = NULL
 `
 
 type SetCountedParams struct {
-	ID              pgtype.UUID
-	UserID          pgtype.UUID
-	CountedPushedAt pgtype.Timestamptz
+	RepoID   pgtype.UUID
+	UserID   pgtype.UUID
+	PushedAt pgtype.Timestamptz
+	TimeZone pgtype.Text
 }
 
 func (q *Queries) SetCounted(ctx context.Context, arg SetCountedParams) error {
-	_, err := q.db.Exec(ctx, setCounted, arg.ID, arg.UserID, arg.CountedPushedAt)
+	_, err := q.db.Exec(ctx, setCounted,
+		arg.RepoID,
+		arg.UserID,
+		arg.PushedAt,
+		arg.TimeZone,
+	)
 	return err
 }
 
@@ -206,16 +390,14 @@ const updateRepo = `-- name: UpdateRepo :one
 UPDATE github_repos
 SET portfolio_candidate = $1,
     in_timeline = $2,
-    counted_pushed_at = $3,
     updated_at = statement_timestamp()
-WHERE id = $4 AND user_id = $5
-RETURNING id, user_id, github_id, full_name, description, language, url, private, pushed_at, portfolio_candidate, in_timeline, counted_pushed_at, missing_since, created_at, updated_at
+WHERE id = $3 AND user_id = $4
+RETURNING id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, missing_since, created_at, updated_at
 `
 
 type UpdateRepoParams struct {
 	PortfolioCandidate bool
 	InTimeline         pgtype.Bool
-	CountedPushedAt    pgtype.Timestamptz
 	ID                 pgtype.UUID
 	UserID             pgtype.UUID
 }
@@ -224,7 +406,6 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (GithubR
 	row := q.db.QueryRow(ctx, updateRepo,
 		arg.PortfolioCandidate,
 		arg.InTimeline,
-		arg.CountedPushedAt,
 		arg.ID,
 		arg.UserID,
 	)
@@ -238,10 +419,10 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (GithubR
 		&i.Language,
 		&i.Url,
 		&i.Private,
+		&i.Fork,
 		&i.PushedAt,
 		&i.PortfolioCandidate,
 		&i.InTimeline,
-		&i.CountedPushedAt,
 		&i.MissingSince,
 		&i.CreatedAt,
 		&i.UpdatedAt,

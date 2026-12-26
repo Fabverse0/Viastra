@@ -252,6 +252,19 @@ func (s *Service) ReencryptTokens(ctx context.Context) error {
 	}
 }
 
+// noteUnreadable tells the user that the tokens cannot be decrypted. It returns the
+// reason only the first time.
+func (s *Service) noteUnreadable(ctx context.Context, userID pgtype.UUID, provider string) error {
+	row, err := s.queries.GetConnection(ctx, integrationsdb.GetConnectionParams{UserID: userID, Provider: provider})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get %s connection: %w", provider, err)
+	}
+	return s.reencrypt(ctx, row)
+}
+
 func (s *Service) reencrypt(ctx context.Context, row integrationsdb.Integration) error {
 	tokens, unreadable := s.open(row)
 	if unreadable != nil {

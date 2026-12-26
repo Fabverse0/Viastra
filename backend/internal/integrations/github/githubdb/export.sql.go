@@ -62,7 +62,7 @@ func (q *Queries) ExportCommitDays(ctx context.Context, arg ExportCommitDaysPara
 }
 
 const exportRepos = `-- name: ExportRepos :many
-SELECT id, user_id, github_id, full_name, description, language, url, private, pushed_at, portfolio_candidate, in_timeline, counted_pushed_at, missing_since, created_at, updated_at FROM github_repos
+SELECT id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, missing_since, created_at, updated_at FROM github_repos
 WHERE user_id = $1
   AND id > COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000')
 ORDER BY id LIMIT $3
@@ -92,10 +92,10 @@ func (q *Queries) ExportRepos(ctx context.Context, arg ExportReposParams) ([]Git
 			&i.Language,
 			&i.Url,
 			&i.Private,
+			&i.Fork,
 			&i.PushedAt,
 			&i.PortfolioCandidate,
 			&i.InTimeline,
-			&i.CountedPushedAt,
 			&i.MissingSince,
 			&i.CreatedAt,
 			&i.UpdatedAt,

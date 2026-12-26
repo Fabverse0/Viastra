@@ -9,13 +9,13 @@ CREATE TABLE github_repos (
     language            text,
     url                 text NOT NULL,
     private             boolean NOT NULL,
+    fork                boolean NOT NULL,
     pushed_at           timestamptz,
     portfolio_candidate boolean NOT NULL DEFAULT false,
-    -- The user's choice. While it is null, public repositories are in the timeline
-    -- and private ones are not.
+    -- The user's choice. While it is null, public repositories are in the timeline.
+    -- Private ones are not, and neither are forks, whose commits are often in the
+    -- original as well.
     in_timeline         boolean,
-    -- The pushed_at up to which the commits have been counted.
-    counted_pushed_at   timestamptz,
     -- Set while GitHub no longer lists the repository.
     missing_since       timestamptz,
     created_at          timestamptz NOT NULL DEFAULT now(),
@@ -40,6 +40,22 @@ CREATE TABLE github_commit_days (
 
 CREATE INDEX github_commit_days_user_idx ON github_commit_days (user_id, repo_id, day);
 
+-- How far this server is with counting the commits of a repository. Without a row it
+-- starts from the beginning, so this is neither exported nor of any worth to the user.
+CREATE TABLE github_counts (
+    repo_id    uuid PRIMARY KEY,
+    user_id    uuid NOT NULL,
+    -- The pushed_at that has been counted, and the time zone that the days are in.
+    pushed_at  timestamptz,
+    time_zone  text,
+    -- Set after GitHub failed to deliver the commits.
+    retry_at   timestamptz,
+    -- Set while the token may not read them.
+    refused_at timestamptz,
+    FOREIGN KEY (repo_id, user_id) REFERENCES github_repos (id, user_id) ON DELETE CASCADE
+);
+
 -- +goose Down
+DROP TABLE github_counts;
 DROP TABLE github_commit_days;
 DROP TABLE github_repos;

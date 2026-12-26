@@ -17,7 +17,7 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	known := map[int64]bool{}
 	repos := archive.Read(in, archive.Table[exportedRepo]{
 		Name: "githubRepos", Kind: timeline.EntityRepo, Optional: true,
-		Nullable: []string{"language", "pushedAt", "inTimeline", "countedPushedAt", "missingSince"},
+		Nullable: []string{"language", "pushedAt", "inTimeline", "missingSince"},
 	}, func(row *exportedRepo) (stored githubdb.RestoreReposParams, err error) {
 		if row.GithubID <= 0 || known[row.GithubID] {
 			return stored, archive.Invalid("githubId")
@@ -37,8 +37,8 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		}
 		stored = githubdb.RestoreReposParams{
 			ID: in.ID(row.ID), UserID: userID, GithubID: row.GithubID, FullName: row.FullName, Description: row.Description,
-			Url: row.Url, Private: row.Private, PushedAt: row.PushedAt, PortfolioCandidate: row.PortfolioCandidate,
-			CountedPushedAt: row.CountedPushedAt, MissingSince: row.MissingSince, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			Url: row.Url, Private: row.Private, Fork: row.Fork, PushedAt: row.PushedAt, PortfolioCandidate: row.PortfolioCandidate,
+			MissingSince: row.MissingSince, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}
 		if row.Language != nil {
 			stored.Language = pgtype.Text{String: *row.Language, Valid: true}

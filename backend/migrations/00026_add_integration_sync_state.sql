@@ -4,14 +4,16 @@ ALTER TABLE integrations
     ADD COLUMN account_name   text,
     -- Set while the service refuses the token, with the reason that the user sees.
     ADD COLUMN refused_at     timestamptz,
-    ADD COLUMN refused_reason text CHECK (refused_reason IN ('token_refused', 'missing_permission')),
+    ADD COLUMN refused_reason text CHECK (refused_reason IN ('token_refused', 'missing_permission', 'service_blocked')),
+    -- Since when the service has only answered that there are too many requests.
+    ADD COLUMN limited_since  timestamptz,
     ADD COLUMN synced_at      timestamptz,
     ADD COLUMN next_sync_at   timestamptz NOT NULL DEFAULT statement_timestamp(),
     -- What the service gave to ask only for changes, such as an ETag.
     ADD COLUMN sync_marker    text,
     ADD CONSTRAINT integrations_refusal_check CHECK ((refused_at IS NULL) = (refused_reason IS NULL)),
     ADD CONSTRAINT integrations_disconnected_sync_check
-        CHECK (disconnected_at IS NULL OR num_nonnulls(account_name, refused_at, sync_marker) = 0);
+        CHECK (disconnected_at IS NULL OR num_nonnulls(account_name, refused_at, limited_since, sync_marker) = 0);
 
 CREATE INDEX integrations_due_idx ON integrations (provider, next_sync_at) WHERE disconnected_at IS NULL;
 
@@ -48,6 +50,7 @@ ALTER TABLE integrations
     DROP COLUMN account_name,
     DROP COLUMN refused_at,
     DROP COLUMN refused_reason,
+    DROP COLUMN limited_since,
     DROP COLUMN synced_at,
     DROP COLUMN next_sync_at,
     DROP COLUMN sync_marker;
