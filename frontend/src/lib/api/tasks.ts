@@ -30,10 +30,8 @@ export type CreateTaskInput = {
 
 export type PatchTaskInput = Partial<CreateTaskInput> & { archived?: boolean };
 
-export type Task = Omit<Required<CreateTaskInput>, 'completed' | 'plan'> & {
+export type Task = Omit<Required<CreateTaskInput>, 'completed'> & {
 	id: string;
-	/** The API always sends it. */
-	plan?: TaskPlan | null;
 	completedAt: string | null;
 	createdAt: string;
 	updatedAt: string;
@@ -59,8 +57,8 @@ export type TaskOccurrence = {
 	/** The date that the rule gives it, also after it was moved. It names the occurrence. */
 	date: string;
 	status: OccurrenceStatus;
-	/** The day it is on now, when it was moved or has hours. The API always sends it. */
-	plan?: OccurrencePlan | null;
+	/** The day it is on now, when it was moved or has hours. */
+	plan: OccurrencePlan | null;
 	completedAt: string | null;
 };
 
@@ -72,8 +70,8 @@ export type FocusDays = { from: string; to: string; days: FocusDay[] };
 
 export type TaskDay = Focus & {
 	dueTasks: Task[];
-	/** Planned for the day, and not due on it or late. The API always sends it. */
-	plannedTasks?: Task[];
+	/** Planned for the day, and not due on it or late. */
+	plannedTasks: Task[];
 	occurrences: TaskOccurrence[];
 	completedTasks: Task[];
 	overdueTasks: Task[];

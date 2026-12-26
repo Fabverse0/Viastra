@@ -18,6 +18,7 @@ const once: Task = {
 	dueDate: '2027-01-04',
 	recurrenceRule: null,
 	recurrenceStart: null,
+	plan: null,
 	completedAt: null,
 	createdAt: '',
 	updatedAt: '',

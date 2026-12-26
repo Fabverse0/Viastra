@@ -55,7 +55,10 @@ export type DateGroup = {
 export function groupByDate(tasks: Task[], day: TaskDay): DateGroup[][] {
 	const today = day.date;
 	const tomorrow = addDays(today, 1);
-	const occurrences = new Map(day.occurrences.map((one) => [one.task.id, one]));
+	const occurrences = new Map<string, TaskDay['occurrences'][number]>();
+	for (const one of day.occurrences) {
+		if (occurrences.get(one.task.id)?.status !== 'open') occurrences.set(one.task.id, one);
+	}
 	const groups = new Map<string, DayItem[]>();
 	const add = (key: string, item: DayItem) => groups.set(key, [...(groups.get(key) ?? []), item]);
 

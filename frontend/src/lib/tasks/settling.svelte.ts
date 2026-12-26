@@ -1,7 +1,7 @@
 import { quartInOut } from 'svelte/easing';
 import { SvelteMap } from 'svelte/reactivity';
 import type { AnimationConfig } from 'svelte/animate';
-import type { DayItem } from './day';
+import { dayItemKey, type DayItem } from './day';
 
 /** How long a task that was just ticked keeps its place, so that one can see it happen. */
 export const HOLD_MS = 800;
@@ -12,7 +12,10 @@ export class Settling {
 	#held = new SvelteMap<string, DayItem>();
 	#released = -Infinity;
 
-	has = (id: string): boolean => this.#held.has(id);
+	has = (key: string): boolean => this.#held.has(key);
+
+	/** For lists with one row for each task, whichever of its occurrences was ticked. */
+	holdsTask = (taskId: string): boolean => this.items.some(({ task }) => task.id === taskId);
 
 	/** Also those that the server no longer lists, because they are done. */
 	get items(): DayItem[] {
@@ -20,7 +23,7 @@ export class Settling {
 	}
 
 	hold(item: DayItem) {
-		this.#held.set(item.task.id, item);
+		this.#held.set(dayItemKey(item), item);
 	}
 
 	letGo(id: string) {
@@ -51,11 +54,11 @@ export function withHeld<Item extends { id: string }>(
 	held: DayItem[],
 	belongs: (item: DayItem) => boolean
 ): (Item | DayItem['task'])[] {
-	const isListed = (id: string) => tasks.some((task) => task.id === id);
-	return [
-		...tasks,
-		...held.filter((item) => belongs(item) && !isListed(item.task.id)).map(({ task }) => task)
-	];
+	const result: (Item | DayItem['task'])[] = [...tasks];
+	for (const item of held) {
+		if (belongs(item) && !result.some(({ id }) => id === item.task.id)) result.push(item.task);
+	}
+	return result;
 }
 
 /** Remembers the order of a list, so that new data does not move a task that is being held. */

@@ -58,6 +58,7 @@ Progres **dihitung, tidak disimpan**, supaya angkanya tidak pernah selisih denga
 
 - **3 fokus hari ini**, dipilih pagi hari atau malam sebelumnya. Tugas lain diciutkan.
 - Tugas hari ini, termasuk tugas berulang.
+- Jadwal hari ini: kegiatan, dan tugas yang sudah diberi jam.
 - Event Google Calendar (mulai Fase 2).
 - Fokus minggu ini dan afirmasi.
 - Tombol mood satu ketukan.
@@ -225,6 +226,7 @@ viastra/
 │   │   ├── goals/
 │   │   ├── tasks/
 │   │   ├── inbox/
+│   │   ├── calendar/
 │   │   ├── dailylog/
 │   │   ├── notes/
 │   │   ├── timeline/
@@ -290,9 +292,13 @@ Rancangan ini bisa berubah dan bertambah.
 - `goal_progress_entries`: goal, nilai, catatan, waktu.
 
 **Tugas**
-- `tasks`: judul, catatan, tenggat, status, kaitan opsional ke milestone atau area, aturan RRULE, id event Calendar.
-- `task_occurrences`: kemunculan tugas berulang yang sudah dicentang, dilewati, atau dibuka kembali oleh pengguna. Tanggal kemunculannya tetap tercatat saat aturan pengulangan berubah.
+- `tasks`: judul, catatan, tenggat, status, kaitan opsional ke milestone atau area, aturan RRULE, rencana pengerjaan (tanggal, jam mulai, jam selesai) yang terpisah dari tenggat, id event Calendar.
+- `task_occurrences`: kemunculan tugas berulang yang sudah dicentang, dilewati, dibuka kembali, dipindah, atau diberi jam oleh pengguna. Tanggal aslinya tetap tercatat saat kemunculannya dipindah atau aturan pengulangannya berubah.
 - `daily_focus`: tanggal, maksimal 3 tugas fokus.
+
+**Kalender**
+- `calendar_events`: judul, catatan Markdown, area opsional, waktu mulai dan selesai atau tanggal pertama dan terakhir untuk kegiatan seharian, aturan RRULE. Kegiatan sekali yang berjam disimpan dalam UTC, sedangkan yang seharian dan berulang memakai tanggal dan jam lokal.
+- `calendar_event_occurrences`: satu kemunculan kegiatan berulang yang dipindah atau dibatalkan, dengan tanggal aslinya. Lihat ADR 0021.
 
 **Harian**
 - `inbox_items`: teks mentah, sumber (`app`, `telegram`, `mcp`), status, hasil pemilahan.
@@ -451,4 +457,5 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-26 | Review dan Pencapaian menjadi tab di Jejak. Visi (wishlist, vision board, dan afirmasi) menjadi tab di Goal, supaya menu tidak bertambah. |
 | 2026-12-26 | Aturan Kalender disetujui: kegiatan punya jam, jadwal tugas terpisah dari tenggatnya, dan memindahkan satu kemunculan tugas berulang tidak mengubah yang lain. Memindahkan ke hari yang sudah punya kemunculan tugas yang sama ditolak dulu. |
 | 2026-12-26 | Sinkron Obsidian satu arah, dari Viastra ke vault. Perubahan di Obsidian tidak dibaca kembali. |
+| 2026-12-26 | Hari ini punya kartu jadwal berisi kegiatan dan tugas yang sudah diberi jam. Tugas yang direncanakan untuk hari itu ikut di daftar tugas, dan yang dipindah menyebut hari asalnya. Kalau jadwalnya lebih banyak dari yang muat, yang sudah lewat disembunyikan lebih dulu. |
 | 2026-12-26 | Catatan dari Notion dipindahkan lewat file ekspornya, bukan lewat API. ID halamannya disimpan di frontmatter, jadi file yang sama bisa diimpor lagi tanpa menggandakan atau menimpa. Gambar dan berkas belum ikut. Lihat ADR 0024. |
