@@ -168,15 +168,21 @@ describe('planDay', () => {
 		expect(result.open[0]).toMatchObject({ occurrenceDate: '2027-01-01', status: 'open' });
 	});
 
-	it('asks for the open occurrence when another one of the task was moved here and done', () => {
+	it('lists both the open occurrence and the completed occurrence moved here', () => {
 		const run = recurring('run');
 		const done = moved(run, { date, startTime: null, endTime: null }, 'done');
 		for (const occurrences of [
 			[done, occurrence(run, 'open')],
 			[occurrence(run, 'open'), done]
 		]) {
-			const { open, closed } = plan({ occurrences });
-			expect({ open, closed }).toEqual({ open: ['run'], closed: [] });
+			const { result, open, closed } = plan({ occurrences });
+			expect({ open, closed }).toEqual({ open: ['run'], closed: ['run'] });
+			expect(result.open[0].occurrenceDate).toBe(date);
+			expect(result.closed[0].occurrenceDate).toBe(done.date);
+			const focused = plan({ focus: [run], occurrences }).result;
+			expect(focused.focus[0].occurrenceDate).toBe(date);
+			expect(focused.open).toEqual([]);
+			expect(focused.closed[0].occurrenceDate).toBe(done.date);
 		}
 	});
 });

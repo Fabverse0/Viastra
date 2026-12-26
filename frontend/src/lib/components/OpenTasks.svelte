@@ -6,7 +6,7 @@
 	import { collectPages } from '#lib/data/pages.js';
 	import { useResource, type Loaded } from '#lib/data/resource.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { DayItem } from '#lib/tasks/day.js';
+	import { dayItemKey, type DayItem } from '#lib/tasks/day.js';
 	import { goalLookupOf } from '#lib/tasks/goal-lookup.svelte.js';
 	import { groupByDate, withDay } from '#lib/tasks/groups.js';
 	import { Places, settling, withHeld } from '#lib/tasks/settling.svelte.js';
@@ -64,7 +64,9 @@
 		);
 		// An occurrence that was just ticked stays under today for a moment too.
 		const occurrences = day.occurrences.map((one) =>
-			settling.has(one.task.id) ? { ...one, status: 'open' as const } : one
+			settling.has(dayItemKey({ task: one.task, occurrenceDate: one.date }))
+				? { ...one, status: 'open' as const }
+				: one
 		);
 		return groupByDate(
 			places.keep(held, ({ id }) => id, settling.has),
@@ -97,7 +99,7 @@
 							<ShowMore {items} limit={8}>
 								{#snippet children(shown: DayItem[])}
 									<ul class="space-y-2">
-										{#each shown as item (item.task.id)}
+										{#each shown as item (dayItemKey(item))}
 											{const area = $derived(areaOf(item.task))}
 											<li animate:slide class="task">
 												<div class="min-h-5 text-caption">

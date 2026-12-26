@@ -42,6 +42,17 @@ it('keeps a ticked task that the server no longer lists, once', () => {
 	expect(ids(['b'], false)).toEqual(['b']);
 });
 
+it('holds occurrences independently and only adds the parent task once', () => {
+	const settling = new Settling();
+	const first = { ...item, occurrenceDate: '2027-01-01' };
+	const second = { ...item, occurrenceDate: '2027-01-02' };
+	settling.hold(first);
+	settling.hold(second);
+	expect(withHeld([], settling.items, () => true)).toEqual([item.task]);
+	settling.drop('a/2027-01-01');
+	expect(settling.items).toEqual([second]);
+});
+
 it('keeps a ticked task in its place, although the server lists it last or not at all', () => {
 	const places = new Places();
 	const show = (ids: string[], held: string[] = []) =>

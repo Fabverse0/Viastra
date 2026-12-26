@@ -5,7 +5,7 @@
 	import TaskLine from '#lib/components/TaskLine.svelte';
 	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { dayWords, type DayItem } from '#lib/tasks/day.js';
+	import { dayItemKey, dayWords, type DayItem } from '#lib/tasks/day.js';
 	import { groupByArea, pairShort } from '#lib/tasks/groups.js';
 	import { Places, settling } from '#lib/tasks/settling.svelte.js';
 
@@ -25,9 +25,9 @@
 	} = $props();
 
 	const { slide } = settling;
-	const isOpen = ({ task, status }: DayItem) => status === 'open' || settling.has(task.id);
+	const isOpen = (item: DayItem) => item.status === 'open' || settling.has(dayItemKey(item));
 	const places = new Places();
-	const ordered = $derived(places.keep(items, ({ task }) => task.id, settling.has));
+	const ordered = $derived(places.keep(items, dayItemKey, settling.has));
 	// Below the others and not under "no area", so that the cards above keep their place.
 	const groups = $derived([
 		...groupByArea(
@@ -67,7 +67,7 @@
 				<ShowMore {items} {limit}>
 					{#snippet children(shown: DayItem[])}
 						<ul>
-							{#each shown as item (item.task.id)}
+							{#each shown as item (dayItemKey(item))}
 								<li animate:slide>
 									<TaskLine
 										{item}
