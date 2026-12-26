@@ -45,6 +45,7 @@
 	<h2 class="text-heading">{m.data_heading()}</h2>
 	<div class="grid justify-items-start gap-3">
 		<p class="text-ink-soft">{m.data_export_note()}</p>
+		<p class="text-ink-soft">{m.data_left_out()}</p>
 		<button type="button" class="button" aria-disabled={download.pending} onclick={saveCopy}>
 			{download.pending ? m.data_exporting() : m.data_export()}
 		</button>
@@ -90,7 +91,8 @@
 			{/if}
 		</div>
 		<div role="status">
-			{#if restore.confirming}{m.data_restoring()}{:else if restore.preview}{m.data_ready()}{:else if restored && !restore.file}{m.data_done()}{/if}
+			{#if restore.confirming}{m.data_restoring()}{:else if restore.preview}{m.data_ready()}{:else if restored && !restore.file}{m.data_done()}
+				{m.data_set_up()}{/if}
 		</div>
 		{#if restore.preview}
 			{const { counts } = $derived(restore.preview.report)}
@@ -114,6 +116,7 @@
 				<p class="text-caption text-ink-soft">{m.data_none({ items: none.join(', ') })}</p>
 			{/if}
 			<p>{m.data_replace()}</p>
+			<p>{m.data_set_up()}</p>
 			<button
 				class="button button-solid"
 				type="button"
