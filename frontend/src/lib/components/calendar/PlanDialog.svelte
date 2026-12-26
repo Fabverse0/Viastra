@@ -5,7 +5,7 @@
 	import { getBoard } from '#lib/calendar/board.js';
 	import { whenText } from '#lib/calendar/describe.js';
 	import { minutesInto } from '#lib/calendar/hours.js';
-	import { planForm, planOf, withPlanStart } from '#lib/calendar/plan-form.js';
+	import { planForm, planOf, withPlanStart, type PlanForm } from '#lib/calendar/plan-form.js';
 	import { showUndo } from '#lib/calendar/undo.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -33,7 +33,8 @@
 	const isOccurrence = occurrenceDate !== null;
 	const item = entry?.kind === 'task' ? entry.item : undefined;
 	let open = $state(true);
-	let form = $state(untrack(() => planForm(target)));
+	const initialForm = untrack(() => planForm(target));
+	let edited = $state<PlanForm>();
 
 	// Only for what the form says about the task. Planning works without it.
 	const task = useResource((signal) => getTask(id, { signal }));
@@ -41,14 +42,17 @@
 	/** Whether the occurrence is not where the rule has it, or has hours of its own. */
 	const isChanged = item !== undefined && isOccurrence && (item.moved || item.startTime !== null);
 
-	// A due task can have a plan on another day, which is what gets changed then.
-	let isProposed = entry?.kind === 'deadline';
-	$effect(() => {
-		if (!isProposed || !plan) return;
-		isProposed = false;
+	// A due task can already have a plan on another day. Use it until the user edits the form.
+	const form = $derived.by(() => {
+		if (edited) return edited;
+		if (entry?.kind !== 'deadline' || !plan || plan.date < board.today) return initialForm;
 		const { date, startTime, endTime } = plan;
-		if (date >= board.today) form = { date, hasHours: true, startTime, endTime };
+		return { date, hasHours: true, startTime, endTime };
 	});
+
+	function editPlan(fields: Partial<PlanForm>) {
+		edited = { ...form, ...fields };
+	}
 
 	const done = $derived(entry ? board.ticks.isDone(entry) : false);
 
@@ -82,7 +86,7 @@
 		event.preventDefault();
 		const { date, hasHours, startTime, endTime } = form;
 		if (hasHours && startTime === endTime) return;
-		isProposed = false;
+		edited = form;
 		const when = whenText({ date, start: hasHours ? minutesInto(startTime) : null }, board.today);
 		if (occurrenceDate !== null) {
 			const text = m.calendar_others_stay({ text: m.calendar_moved({ title, when }) });
@@ -147,7 +151,11 @@
 	<form onsubmit={save}>
 		{#if isOccurrence}
 			<label class="choice mb-2">
-				<input type="checkbox" bind:checked={form.hasHours} />
+				<input
+					type="checkbox"
+					checked={form.hasHours}
+					onchange={(event) => editPlan({ hasHours: event.currentTarget.checked })}
+				/>
 				{m.calendar_plan_hours()}
 			</label>
 		{/if}
@@ -156,11 +164,9 @@
 			startTime={form.startTime}
 			endTime={form.endTime}
 			hasHours={form.hasHours}
-			ondate={(date: string) => (form.date = date)}
-			onstart={(time: string) => {
-				Object.assign(form, withPlanStart(form, time));
-			}}
-			onend={(time: string) => (form.endTime = time)}
+			ondate={(date: string) => editPlan({ date })}
+			onstart={(time: string) => editPlan(withPlanStart(form, time))}
+			onend={(time: string) => editPlan({ endTime: time })}
 		/>
 		<CalendarError error={action.error} />
 		<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>
