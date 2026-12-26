@@ -3675,7 +3675,7 @@ paths:
             application/json:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
-                properties: {error: {enum: [upload_failed, invalid_query_string, batch_not_supported]}}
+                properties: {error: {enum: [upload_failed, invalid_query_string]}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "409":
