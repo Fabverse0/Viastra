@@ -317,11 +317,11 @@ Rancangan ini bisa berubah dan bertambah.
 - `timeline_events`: waktu, tipe, sumber, entitas terkait, payload JSONB. Hanya ditambah, tidak pernah diubah.
 
 **Integrasi dan AI**
-- `github_repos`: nama, bahasa, terakhir di-push, penanda kandidat portofolio.
-- `sync_mappings`: entitas, provider (`obsidian_git`, `notion`), path atau id di sana, waktu dan hash sinkron terakhir.
-- `ai_tokens`: token MCP (disimpan dalam bentuk hash), izin per area.
+- `github_repos`: nama, bahasa, terakhir di-push, penanda kandidat portofolio, dan pilihan tampil di Jejak. Jumlah commit per repo dan hari serta waktu ngoding per hari disimpan di tabel sendiri. Lihat ADR 0023.
+- `obsidian_settings`: repo, folder, dan bagian yang dikirim. File yang berubah dikenali dari hash Git di repo, jadi tidak perlu tabel pemetaan. Lihat ADR 0025.
+- `ai_tokens` dan `ai_token_areas`: token MCP (disimpan dalam bentuk hash), masa berlaku, serta izin per jenis dan per area.
 - `ai_proposals`: usulan dari AI yang menunggu konfirmasi.
-- `audit_logs`: catatan semua aksi, termasuk aksi AI.
+- `ai_activity`: catatan setiap panggilan AI dan hasilnya, disimpan 90 hari. Ini menggantikan rencana `audit_logs`. Lihat ADR 0022.
 
 ---
 
@@ -459,3 +459,6 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-26 | Sinkron Obsidian satu arah, dari Viastra ke vault. Perubahan di Obsidian tidak dibaca kembali. |
 | 2026-12-26 | Hari ini punya kartu jadwal berisi kegiatan dan tugas yang sudah diberi jam. Tugas yang direncanakan untuk hari itu ikut di daftar tugas, dan yang dipindah menyebut hari asalnya. Kalau jadwalnya lebih banyak dari yang muat, yang sudah lewat disembunyikan lebih dulu. |
 | 2026-12-26 | Catatan dari Notion dipindahkan lewat file ekspornya, bukan lewat API. ID halamannya disimpan di frontmatter, jadi file yang sama bisa diimpor lagi tanpa menggandakan atau menimpa. Gambar dan berkas belum ikut. Lihat ADR 0024. |
+| 2026-12-26 | AI lewat MCP hanya bisa membaca bagian yang dibuka pengguna dan mengusulkan tugas, catatan, atau pencapaian. Semua izin tertutup dari awal, token berlaku paling lama 90 hari, dan item yang menaut ke hal tertutup ikut disembunyikan. Kalender belum dibuka untuk AI. Lihat ADR 0022. |
+| 2026-12-26 | GitHub dan WakaTime disambungkan dengan token yang ditempel pengguna. Repo private dan fork tidak tampil di Jejak sampai dinyalakan. Angka harian yang berubah ditulis sebagai kejadian baru, dan yang terakhir yang ditampilkan. Lihat ADR 0023. |
+| 2026-12-26 | Kiriman ke Obsidian masuk ke satu folder di repo GitHub yang wajib private. Bagiannya dipilih pengguna dan mood terpisah. Isi yang sudah terkirim tetap ada di riwayat Git. Lihat ADR 0025. |
