@@ -106,7 +106,7 @@ it('gets a yearly review with its goals and months', async () => {
 
 it('patches only the fields supplied, including explicit clears', async () => {
 	const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(Response.json(detail));
-	const patch = { nextFocus: '', completed: false };
+	const patch = { nextFocus: '', completed: false, expectedUpdatedAt: null };
 	await expect(patchReview('monthly', '2026-12-20', patch, { fetchFn })).resolves.toEqual(detail);
 	expect(fetchFn).toHaveBeenCalledWith(
 		'/api/reviews/monthly/2026-12-20',

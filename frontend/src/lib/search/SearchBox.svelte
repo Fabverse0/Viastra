@@ -7,7 +7,7 @@
 	import type { Attention } from '#lib/components/shell/attention.js';
 	import { useResource, type Resource } from '#lib/data/resource.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { attentionEntries, searchable, searchEntry, type Entry } from './entries.js';
+	import { attentionEntries, searchEntry, type Entry } from './entries.js';
 
 	let { attention, close }: { attention: Resource<Attention>; close: () => void } = $props();
 
@@ -25,16 +25,14 @@
 	const found = useResource(async (signal) => {
 		const q = query;
 		if (!q) return { q, entries: [], hasMore: false };
-		const { results, hasMore } = await search({ q, types: [...searchable] }, { signal }).catch(
-			(error: unknown) => {
-				// Text without a single letter or number has nothing to search for.
-				if (error instanceof ApiError && error.code === 'invalid_query') {
-					return { results: [], hasMore: false };
-				}
-				throw error;
+		const { results, hasMore } = await search({ q }, { signal }).catch((error: unknown) => {
+			// Text without a single letter or number has nothing to search for.
+			if (error instanceof ApiError && error.code === 'invalid_query') {
+				return { results: [], hasMore: false };
 			}
-		);
-		return { q, entries: results.map(searchEntry).filter((one) => one !== undefined), hasMore };
+			throw error;
+		});
+		return { q, entries: results.map(searchEntry), hasMore };
 	});
 	const ready = $derived(found.data?.q === wanted);
 	const entries = $derived.by((): Entry[] => {

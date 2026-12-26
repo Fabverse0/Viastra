@@ -50,8 +50,10 @@
 				return resolve('/(app)/log/[date]', { date: entityDate ?? day });
 			case 'milestone':
 				return goalId ? resolve('/(app)/goals/[id]', { id: goalId }) : resolve('/(app)/goals');
-			default:
-				return resolve('/(app)/timeline/[type]/[id]', { type, id });
+			case 'achievement':
+				return resolve('/(app)/achievements/[id]', { id });
+			case 'wishlist_item':
+				return resolve('/(app)/vision/wishlist/[id]', { id });
 		}
 	}
 </script>

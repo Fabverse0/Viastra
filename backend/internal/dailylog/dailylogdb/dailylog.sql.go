@@ -115,7 +115,7 @@ func (q *Queries) LockLog(ctx context.Context, arg LockLogParams) error {
 }
 
 const summarizeMood = `-- name: SummarizeMood :one
-SELECT count(*) AS days_recorded, COALESCE(round(avg(mood), 1), 0)::double precision AS average
+SELECT count(*) AS days_recorded, COALESCE(round(avg(mood), 3), 0)::double precision AS average
 FROM daily_logs
 WHERE user_id = $1 AND log_date BETWEEN $2 AND $3
   AND mood IS NOT NULL
@@ -141,7 +141,7 @@ func (q *Queries) SummarizeMood(ctx context.Context, arg SummarizeMoodParams) (S
 
 const summarizeMoodByMonth = `-- name: SummarizeMoodByMonth :many
 SELECT EXTRACT(MONTH FROM log_date)::integer AS month,
-       count(*) AS days_recorded, round(avg(mood), 1)::double precision AS average
+       count(*) AS days_recorded, round(avg(mood), 3)::double precision AS average
 FROM daily_logs
 WHERE user_id = $1 AND log_date BETWEEN $2 AND $3
   AND mood IS NOT NULL

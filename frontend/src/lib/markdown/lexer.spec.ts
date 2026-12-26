@@ -58,6 +58,10 @@ it.each([
 	'mailto:a@b.test',
 	'/notes/' + id,
 	'/goals?archived=true',
+	'/achievements/01900000-0000-7000-8000-000000000001',
+	'/reviews/weekly/2027-01-04',
+	'/vision?view=board',
+	'/calendar?view=day&date=2027-01-04',
 	'/'
 ])('allows %s', (href) => {
 	expect(destination(href)?.href).toBe(href);
