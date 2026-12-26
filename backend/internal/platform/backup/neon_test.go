@@ -152,7 +152,7 @@ type laptop struct {
 
 func (l *laptop) postgres(_ context.Context, stdin io.Reader, stdout io.Writer, program string, args ...string) error {
 	l.calls = append(l.calls, program+" "+strings.Join(args, " "))
-	if program == l.fail && !(program == "psql" && strings.Contains(args[len(args)-1], "pg_database")) {
+	if program == l.fail && (program != "psql" || !strings.Contains(args[len(args)-1], "pg_database")) {
 		return errors.New(program + " failed")
 	}
 	switch {
