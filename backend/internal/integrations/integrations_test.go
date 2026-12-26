@@ -226,7 +226,7 @@ func TestWithoutKeys(t *testing.T) {
 	if err := a.service.ReencryptTokens(t.Context()); err != nil {
 		t.Errorf("ReencryptTokens() error = %v", err)
 	}
-	if code, body := a.request(t, session, http.MethodGet, "/api/integrations"); code != http.StatusOK || !strings.Contains(body, `"connected"`) {
+	if code, body := a.request(t, session, http.MethodGet, "/api/integrations"); code != http.StatusOK || !strings.Contains(body, `"connected"`) || !strings.Contains(body, `"available":false`) {
 		t.Errorf("list = %d %s", code, body)
 	}
 	if code, body := a.request(t, session, http.MethodPost, "/api/integrations/github/disconnect"); code != http.StatusNoContent {
@@ -364,7 +364,7 @@ func TestListAndDisconnect(t *testing.T) {
 	session, user := a.signIn(t, "owner")
 	otherSession, other := a.signIn(t, "other")
 	const disconnect = "/api/integrations/github/disconnect"
-	if code, body := a.request(t, session, http.MethodGet, "/api/integrations"); code != http.StatusOK || body != `{"integrations":[]}` {
+	if code, body := a.request(t, session, http.MethodGet, "/api/integrations"); code != http.StatusOK || body != `{"available":true,"integrations":[]}` {
 		t.Errorf("empty list = %d %s", code, body)
 	}
 	a.connect(t, a.service, user, "github")
@@ -373,12 +373,12 @@ func TestListAndDisconnect(t *testing.T) {
 
 	const wakatime = `{"provider":"wakatime","status":"connected","reason":null,"account":null,"scopes":["read","write"],"connectedAt":"2027-01-01T03:00:00Z","disconnectedAt":null,"lastSyncedAt":null}`
 	_, body := a.request(t, session, http.MethodGet, "/api/integrations")
-	if want := `{"integrations":[` + strings.Replace(wakatime, "wakatime", "github", 1) + `,` + wakatime + `]}`; body != want {
+	if want := `{"available":true,"integrations":[` + strings.Replace(wakatime, "wakatime", "github", 1) + `,` + wakatime + `]}`; body != want {
 		t.Errorf("list = %s\nwant %s", body, want)
 	}
 
 	// The other user sees nothing and cannot end the connection.
-	if _, body := a.request(t, otherSession, http.MethodGet, "/api/integrations"); body != `{"integrations":[]}` {
+	if _, body := a.request(t, otherSession, http.MethodGet, "/api/integrations"); body != `{"available":true,"integrations":[]}` {
 		t.Errorf("list of another user = %s", body)
 	}
 	if code, body := a.request(t, otherSession, http.MethodPost, disconnect); code != http.StatusNotFound || body != `{"error":"not_found"}` {
