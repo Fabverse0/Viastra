@@ -6,6 +6,8 @@ const PROBE_TIMEOUT_MS = 20_000;
 const QUIET_MS = 3_000;
 const PAUSE_MS = 3_000;
 const GIVE_UP_MS = 3 * 60_000;
+/** One question and one pause take less than this, unless the phone froze the page. */
+const FROZEN_MS = 2 * (PROBE_TIMEOUT_MS + PAUSE_MS);
 
 /** `woken` means the answer had to be waited for, `starting` that it never came. */
 export type Woke = 'awake' | 'woken' | 'starting' | 'unreachable';
@@ -52,7 +54,8 @@ export class ServerWake {
 	}
 
 	async #poll(): Promise<Woke> {
-		const started = Date.now();
+		let started = Date.now();
+		let asked = started;
 		let slow = false;
 		const show = () => {
 			slow = true;
@@ -70,7 +73,11 @@ export class ServerWake {
 					return 'woken';
 				}
 				show();
-				if (Date.now() - started >= GIVE_UP_MS) return 'starting';
+				// Time asleep in a pocket is not time spent waiting.
+				const now = Date.now();
+				if (now - asked >= FROZEN_MS) started = now;
+				asked = now;
+				if (now - started >= GIVE_UP_MS) return 'starting';
 				await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
 			}
 		} finally {

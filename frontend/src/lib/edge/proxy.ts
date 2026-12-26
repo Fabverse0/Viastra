@@ -20,7 +20,7 @@ export async function proxy(
 		});
 	} catch {
 		// The cause can name the backend, so it is not passed on.
-		return failure(503, 'server_starting');
+		return isRead(request) ? failure(503, 'server_starting') : failure(502, 'outcome_unknown');
 	}
 
 	// The backend puts X-Request-Id on every answer. A gateway error or a web page without it
@@ -31,6 +31,11 @@ export async function proxy(
 	if (!fromHosting) return response;
 
 	await response.body?.cancel();
+	// The backend may have done the work before the way back broke, so nobody may be told that
+	// it is safe to send it again.
+	if (!isRead(request) && (response.status === 502 || response.status === 504)) {
+		return failure(502, 'outcome_unknown');
+	}
 	return failure(503, 'server_starting');
 }
 
@@ -46,6 +51,10 @@ function targetUrl(requestUrl: string, backendUrl: string | undefined): URL | un
 	target.pathname = pathname;
 	target.search = search;
 	return target;
+}
+
+function isRead(request: Request): boolean {
+	return request.method === 'GET' || request.method === 'HEAD';
 }
 
 function isWebPage(response: Response): boolean {

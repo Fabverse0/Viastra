@@ -81,6 +81,16 @@ describe('ServerWake', () => {
 		expect(wake.waking).toBe(false);
 	});
 
+	it('asks again when the page was frozen while it waited', async () => {
+		const wake = new ServerWake(server(held, up));
+		const done = wake.wait();
+		// The clock goes on while the timers of a frozen page stand still.
+		await vi.advanceTimersByTimeAsync(1_000);
+		vi.setSystemTime(Date.now() + 10 * MINUTE);
+		await vi.advanceTimersByTimeAsync(30_000);
+		await expect(done).resolves.toBe('woken');
+	});
+
 	it('expects a server to be asleep after a quarter of an hour of silence', async () => {
 		const wake = new ServerWake(server(up));
 		expect(wake.mayBeAsleep()).toBe(false);
