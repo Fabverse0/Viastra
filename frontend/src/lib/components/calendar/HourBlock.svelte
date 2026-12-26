@@ -170,6 +170,7 @@
 		padding-block: 0.1875rem 0;
 	}
 	.short b {
+		line-height: 1.4;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -233,10 +234,19 @@
 			flex: none;
 			width: 100%;
 		}
+		/* A long word ends in dots here. Broken into syllables it is harder to read. */
 		b {
 			font-size: 0.8125rem;
+			overflow: hidden;
+			overflow-wrap: normal;
+			text-overflow: ellipsis;
 		}
-		.short:not(.wide) .times {
+		.short .times {
+			display: none;
+		}
+	}
+	@container (width < 3.75rem) {
+		.times {
 			display: none;
 		}
 	}

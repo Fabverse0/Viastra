@@ -365,7 +365,7 @@
 	/* A week keeps columns that can be read, and moves sideways inside its box. */
 	@media (width < 48rem) {
 		.hours {
-			--scale: 3.125rem;
+			--scale: 3.5rem;
 			--hour: 3.25rem;
 		}
 		.hours:not(.single) {
@@ -386,6 +386,10 @@
 			z-index: 5;
 			left: 0;
 			background: #f7f7f5;
+		}
+		/* The page scrolls, so nothing has to be left out. */
+		.single .whole ul {
+			max-height: none;
 		}
 		.single .whole :global(.chip-entry) {
 			height: 2.75rem;

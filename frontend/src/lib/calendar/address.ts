@@ -36,7 +36,7 @@ export function readChoices(userId: string): Choices {
 		const kept: unknown = JSON.parse(localStorage.getItem(personalKey(userId, 'calendar')) ?? '');
 		const { view, hidden } = kept as Partial<Record<keyof Choices, unknown>>;
 		const isList = Array.isArray(hidden) && hidden.every((id) => typeof id === 'string');
-		return { view: viewOf(view), hidden: isList ? (hidden as string[]) : [] };
+		return { view: viewOf(view), hidden: isList ? hidden : [] };
 	} catch {
 		return { view: undefined, hidden: [] };
 	}

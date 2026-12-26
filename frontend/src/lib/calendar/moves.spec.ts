@@ -122,7 +122,7 @@ describe('moving an event', () => {
 		});
 		await usual.save();
 		expect(patchEventOccurrence).toHaveBeenLastCalledWith('e1', '2026-12-25', {
-			move: expect.objectContaining({ startDate: '2026-12-26', endTime: '09:40' })
+			move: expect.objectContaining({ startDate: '2026-12-26', endTime: '09:40' }) as unknown
 		});
 		expect(usual.single).toBe(true);
 		await usual.undo();
@@ -134,7 +134,7 @@ describe('moving an event', () => {
 		const moved = entry({ event: { occurrenceDate: '2026-12-18', moved: true } });
 		await moveEntry(moved, { date: '2026-12-26', start: 300 }).undo();
 		expect(patchEventOccurrence).toHaveBeenLastCalledWith('e1', '2026-12-18', {
-			move: expect.objectContaining({ startDate: '2026-12-25', startTime: '08:00' })
+			move: expect.objectContaining({ startDate: '2026-12-25', startTime: '08:00' }) as unknown
 		});
 	});
 });

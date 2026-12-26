@@ -32,6 +32,7 @@ type Active = {
 const THRESHOLD = 6;
 /** So close to the edge of the hours they start to scroll. */
 const EDGE = 48;
+const MENU = 56;
 
 /**
  * Drags with a mouse. A finger scrolls instead, and everything here can be done in a form too.
@@ -104,6 +105,16 @@ export class Drag {
 				});
 			});
 
+	/** Leaves it where it was dropped until the data on screen agrees. */
+	async #finish(drop: Drop) {
+		const slot = this.active?.slot;
+		try {
+			if (slot) await drop(slot);
+		} finally {
+			this.active = undefined;
+		}
+	}
+
 	#follow(
 		down: PointerEvent,
 		mode: Active['mode'],
@@ -133,17 +144,11 @@ export class Drag {
 				}
 				update();
 			}),
-			on(window, 'pointerup', async () => {
+			on(window, 'pointerup', () => {
 				stop();
-				const { active } = this;
-				if (!active) return;
+				if (!this.active) return;
 				swallowClick();
-				try {
-					// It stays where it was dropped until the data on screen agrees.
-					if (active.slot) await drop(active.slot);
-				} finally {
-					this.active = undefined;
-				}
+				void this.#finish(drop);
 			}),
 			on(window, 'pointercancel', () => {
 				stop();
@@ -180,16 +185,16 @@ function findPlace(x: number, y: number) {
 	return undefined;
 }
 
-/** Scrolls the hours when the pointer is near their edge. Returns whether something moved. */
+/** Scrolls the hours, or else the page, when the pointer is near an edge. Says whether it moved. */
 function scrollNear(x: number, y: number): boolean {
-	const box = document
+	const hours = document
 		.elementsFromPoint(x, y)
 		.map((element) => element.closest<HTMLElement>('[data-scroller]'))
 		.find((element) => element !== null);
-	if (!box) return false;
-	const { top, bottom } = box.getBoundingClientRect();
-	// The names of the days stay at the top.
-	const head = box.firstElementChild?.clientHeight ?? 0;
+	const box = hours ?? document.documentElement;
+	const { top, bottom } = hours?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+	// The names of the days stay at the top of the hours, and the menu at the top of the page.
+	const head = hours ? (hours.firstElementChild?.clientHeight ?? 0) : MENU;
 	const near = y < top + head + EDGE ? y - top - head - EDGE : Math.max(0, y - bottom + EDGE);
 	if (near === 0) return false;
 	const before = box.scrollTop;

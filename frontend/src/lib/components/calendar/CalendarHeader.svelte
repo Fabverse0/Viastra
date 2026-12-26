@@ -131,7 +131,7 @@
 		h1 {
 			flex: 1;
 			min-width: 0;
-			font-size: clamp(1.75rem, 2.7vw, 2.75rem);
+			font-size: clamp(1.75rem, 2.35vw, 2.75rem);
 		}
 		.header > :global(:not(h1)) {
 			flex: none;
