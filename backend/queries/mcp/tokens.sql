@@ -27,18 +27,23 @@ INSERT INTO ai_token_areas (token_id, user_id, area_id)
 SELECT sqlc.arg(token_id)::uuid, sqlc.arg(user_id)::uuid, unnest(sqlc.arg(area_ids)::uuid[]);
 
 -- name: LockToken :one
+SELECT id FROM ai_tokens
+WHERE user_id = $1 AND id = $2
+FOR UPDATE;
+
+-- name: GetTokenGrant :one
 SELECT sqlc.embed(ai_tokens),
        (revoked_at IS NULL AND expires_at > statement_timestamp())::boolean AS active,
-       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
+       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.user_id = ai_tokens.user_id
+             AND ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
 FROM ai_tokens
-WHERE ai_tokens.user_id = $1 AND ai_tokens.id = $2
-FOR UPDATE;
+WHERE ai_tokens.user_id = $1 AND ai_tokens.id = $2;
 
 -- name: ListTokens :many
 -- Those that still work come first.
 SELECT sqlc.embed(ai_tokens),
        (revoked_at IS NULL AND expires_at > statement_timestamp())::boolean AS active,
-       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
+       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.user_id = ai_tokens.user_id AND ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
 FROM ai_tokens
 WHERE ai_tokens.user_id = sqlc.arg(user_id)
 ORDER BY active DESC, id DESC
@@ -51,7 +56,7 @@ WHERE user_id = $1 AND id = $2;
 -- name: FindToken :one
 -- The only query without a user, because the token is what tells who it is.
 SELECT sqlc.embed(ai_tokens),
-       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.token_id = ai_tokens.id)::uuid[] AS area_ids
+       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.user_id = ai_tokens.user_id AND ai_token_areas.token_id = ai_tokens.id)::uuid[] AS area_ids
 FROM ai_tokens
 WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > statement_timestamp();
 

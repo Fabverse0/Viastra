@@ -213,7 +213,11 @@ func (s *Service) propose(ctx context.Context, from caller, input draft) (pgtype
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
 		// The lock makes the counts below hold, and revoking the token waits for it.
-		token, err := q.LockToken(ctx, mcpdb.LockTokenParams{UserID: from.user.ID, ID: from.tokenID})
+		_, err := q.LockToken(ctx, mcpdb.LockTokenParams{UserID: from.user.ID, ID: from.tokenID})
+		if err != nil {
+			return err
+		}
+		token, err := q.GetTokenGrant(ctx, mcpdb.GetTokenGrantParams{UserID: from.user.ID, ID: from.tokenID})
 		if err != nil {
 			return err
 		}

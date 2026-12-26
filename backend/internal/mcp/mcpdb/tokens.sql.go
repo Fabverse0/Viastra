@@ -101,7 +101,7 @@ func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (AiTok
 
 const findToken = `-- name: FindToken :one
 SELECT ai_tokens.id, ai_tokens.user_id, ai_tokens.name, ai_tokens.token_hash, ai_tokens.kinds, ai_tokens.without_area, ai_tokens.may_propose, ai_tokens.created_at, ai_tokens.expires_at, ai_tokens.last_used_at, ai_tokens.revoked_at,
-       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.token_id = ai_tokens.id)::uuid[] AS area_ids
+       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.user_id = ai_tokens.user_id AND ai_token_areas.token_id = ai_tokens.id)::uuid[] AS area_ids
 FROM ai_tokens
 WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > statement_timestamp()
 `
@@ -132,10 +132,51 @@ func (q *Queries) FindToken(ctx context.Context, tokenHash []byte) (FindTokenRow
 	return i, err
 }
 
+const getTokenGrant = `-- name: GetTokenGrant :one
+SELECT ai_tokens.id, ai_tokens.user_id, ai_tokens.name, ai_tokens.token_hash, ai_tokens.kinds, ai_tokens.without_area, ai_tokens.may_propose, ai_tokens.created_at, ai_tokens.expires_at, ai_tokens.last_used_at, ai_tokens.revoked_at,
+       (revoked_at IS NULL AND expires_at > statement_timestamp())::boolean AS active,
+       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.user_id = ai_tokens.user_id
+             AND ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
+FROM ai_tokens
+WHERE ai_tokens.user_id = $1 AND ai_tokens.id = $2
+`
+
+type GetTokenGrantParams struct {
+	UserID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+type GetTokenGrantRow struct {
+	AiToken AiToken
+	Active  bool
+	AreaIds []pgtype.UUID
+}
+
+func (q *Queries) GetTokenGrant(ctx context.Context, arg GetTokenGrantParams) (GetTokenGrantRow, error) {
+	row := q.db.QueryRow(ctx, getTokenGrant, arg.UserID, arg.ID)
+	var i GetTokenGrantRow
+	err := row.Scan(
+		&i.AiToken.ID,
+		&i.AiToken.UserID,
+		&i.AiToken.Name,
+		&i.AiToken.TokenHash,
+		&i.AiToken.Kinds,
+		&i.AiToken.WithoutArea,
+		&i.AiToken.MayPropose,
+		&i.AiToken.CreatedAt,
+		&i.AiToken.ExpiresAt,
+		&i.AiToken.LastUsedAt,
+		&i.AiToken.RevokedAt,
+		&i.Active,
+		&i.AreaIds,
+	)
+	return i, err
+}
+
 const listTokens = `-- name: ListTokens :many
 SELECT ai_tokens.id, ai_tokens.user_id, ai_tokens.name, ai_tokens.token_hash, ai_tokens.kinds, ai_tokens.without_area, ai_tokens.may_propose, ai_tokens.created_at, ai_tokens.expires_at, ai_tokens.last_used_at, ai_tokens.revoked_at,
        (revoked_at IS NULL AND expires_at > statement_timestamp())::boolean AS active,
-       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
+       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.user_id = ai_tokens.user_id AND ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
 FROM ai_tokens
 WHERE ai_tokens.user_id = $1
 ORDER BY active DESC, id DESC
@@ -189,11 +230,8 @@ func (q *Queries) ListTokens(ctx context.Context, arg ListTokensParams) ([]ListT
 }
 
 const lockToken = `-- name: LockToken :one
-SELECT ai_tokens.id, ai_tokens.user_id, ai_tokens.name, ai_tokens.token_hash, ai_tokens.kinds, ai_tokens.without_area, ai_tokens.may_propose, ai_tokens.created_at, ai_tokens.expires_at, ai_tokens.last_used_at, ai_tokens.revoked_at,
-       (revoked_at IS NULL AND expires_at > statement_timestamp())::boolean AS active,
-       ARRAY(SELECT area_id FROM ai_token_areas WHERE ai_token_areas.token_id = ai_tokens.id ORDER BY area_id)::uuid[] AS area_ids
-FROM ai_tokens
-WHERE ai_tokens.user_id = $1 AND ai_tokens.id = $2
+SELECT id FROM ai_tokens
+WHERE user_id = $1 AND id = $2
 FOR UPDATE
 `
 
@@ -202,31 +240,11 @@ type LockTokenParams struct {
 	ID     pgtype.UUID
 }
 
-type LockTokenRow struct {
-	AiToken AiToken
-	Active  bool
-	AreaIds []pgtype.UUID
-}
-
-func (q *Queries) LockToken(ctx context.Context, arg LockTokenParams) (LockTokenRow, error) {
+func (q *Queries) LockToken(ctx context.Context, arg LockTokenParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, lockToken, arg.UserID, arg.ID)
-	var i LockTokenRow
-	err := row.Scan(
-		&i.AiToken.ID,
-		&i.AiToken.UserID,
-		&i.AiToken.Name,
-		&i.AiToken.TokenHash,
-		&i.AiToken.Kinds,
-		&i.AiToken.WithoutArea,
-		&i.AiToken.MayPropose,
-		&i.AiToken.CreatedAt,
-		&i.AiToken.ExpiresAt,
-		&i.AiToken.LastUsedAt,
-		&i.AiToken.RevokedAt,
-		&i.Active,
-		&i.AreaIds,
-	)
-	return i, err
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockTokens = `-- name: LockTokens :exec

@@ -153,10 +153,14 @@ func (s *Service) patchToken(ctx context.Context, userID, id pgtype.UUID, input 
 	var token Token
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
-		current, err := q.LockToken(ctx, mcpdb.LockTokenParams{UserID: userID, ID: id})
+		_, err := q.LockToken(ctx, mcpdb.LockTokenParams{UserID: userID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
+		if err != nil {
+			return err
+		}
+		current, err := q.GetTokenGrant(ctx, mcpdb.GetTokenGrantParams{UserID: userID, ID: id})
 		if err != nil {
 			return err
 		}
@@ -170,8 +174,10 @@ func (s *Service) patchToken(ctx context.Context, userID, id pgtype.UUID, input 
 		if err != nil {
 			return err
 		}
-		if err := s.checkAreas(ctx, userID, wanted.areaIDs); err != nil {
-			return err
+		if input.AreaIDs.Set {
+			if err := s.checkAreas(ctx, userID, wanted.areaIDs); err != nil {
+				return err
+			}
 		}
 		row, err := q.UpdateToken(ctx, mcpdb.UpdateTokenParams{
 			UserID: userID, ID: id, Name: wanted.name, Kinds: wanted.kinds, WithoutArea: wanted.withoutArea, MayPropose: wanted.mayPropose,
@@ -179,10 +185,13 @@ func (s *Service) patchToken(ctx context.Context, userID, id pgtype.UUID, input 
 		if err != nil {
 			return err
 		}
+		token = tokenFromRow(row, true, wanted.areaIDs)
+		if !input.AreaIDs.Set {
+			return nil
+		}
 		if err := q.ClearTokenAreas(ctx, mcpdb.ClearTokenAreasParams{UserID: userID, TokenID: id}); err != nil {
 			return err
 		}
-		token = tokenFromRow(row, true, wanted.areaIDs)
 		return q.AddTokenAreas(ctx, mcpdb.AddTokenAreasParams{TokenID: id, UserID: userID, AreaIds: wanted.areaIDs})
 	})
 	return token, err
