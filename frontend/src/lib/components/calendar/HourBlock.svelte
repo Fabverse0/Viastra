@@ -160,7 +160,7 @@
 		align-items: center;
 		gap: 0.25rem;
 		margin-top: 0.125rem;
-		color: #33332f;
+		color: var(--color-block-note);
 		font-size: 0.8125rem;
 		line-height: 1.25;
 		white-space: nowrap;
@@ -274,8 +274,12 @@
 			filter: brightness(0.96);
 		}
 		.pull:hover {
-			background: linear-gradient(#0000 3px, #11111155 3px 5px, #0000 5px) center / 26px 8px
-				no-repeat;
+			background: linear-gradient(
+					#0000 3px,
+					color-mix(in srgb, var(--color-ink) 33%, transparent) 3px 5px,
+					#0000 5px
+				)
+				center / 26px 8px no-repeat;
 		}
 	}
 </style>

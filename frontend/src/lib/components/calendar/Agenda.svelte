@@ -127,7 +127,7 @@
 	}
 	section {
 		padding-block: 0.875rem 0.5rem;
-		border-top: 1px solid #11111117;
+		border-top: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
 	}
 	section:first-child {
 		border-top: 0;

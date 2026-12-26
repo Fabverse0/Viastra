@@ -28,7 +28,7 @@
 
 <!-- Always there, because a screen reader only announces changes inside an existing region. -->
 <div
-	class={['toast', toast.current && 'shown']}
+	class={['toast on-panel', toast.current && 'shown']}
 	role="presentation"
 	onpointerenter={toast.pause}
 	onpointerleave={toast.resume}
@@ -59,7 +59,7 @@
 		min-height: 3.625rem;
 		padding: 0.4375rem 0.4375rem 0.4375rem 1.25rem;
 		border-radius: 1.8125rem;
-		background: var(--color-ink);
+		background: var(--color-panel);
 		color: var(--color-on-ink);
 		box-shadow:
 			0 0 0 1px #ffffff38,

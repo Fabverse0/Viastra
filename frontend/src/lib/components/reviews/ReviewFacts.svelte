@@ -90,7 +90,7 @@
 	i {
 		width: 0.375rem;
 		border-radius: 0.1875rem;
-		background: #1111112e;
+		background: color-mix(in srgb, var(--color-ink) 18%, transparent);
 	}
 	.chosen {
 		background: var(--color-ink);

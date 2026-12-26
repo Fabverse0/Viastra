@@ -4,8 +4,22 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
-		<!-- Temporary neutral colour until DESIGN.md exists. Keep in step with manifest.webmanifest. -->
+		<!-- The ground of the light theme, as in manifest.webmanifest. -->
 		<meta name="theme-color" content="#efefed" />
+		<script>
+			// Before the first paint, so that a dark screen never flashes white. See lib/ui/theme.ts.
+			(function () {
+				var theme = null;
+				try {
+					theme = localStorage.getItem('viastra:theme');
+				} catch (blocked) {}
+				var dark =
+					theme === 'dark' ||
+					(theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+				document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+				if (dark) document.querySelector('meta[name="theme-color"]').content = '#171716';
+			})();
+		</script>
 		<meta name="apple-mobile-web-app-title" content="Viastra" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />

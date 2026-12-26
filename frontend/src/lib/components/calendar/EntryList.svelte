@@ -89,8 +89,8 @@
 		padding-left: 1rem;
 		padding-right: 0.25rem;
 		border-radius: 1.1875rem;
-		background: #fcfcfb;
-		box-shadow: inset 0 0 0 1px #11111114;
+		background: var(--color-button);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 8%, transparent);
 	}
 	.row.goal {
 		background: var(--color-ink);

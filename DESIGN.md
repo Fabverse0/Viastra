@@ -21,7 +21,7 @@ Contoh jadinya ada di [docs/design/](docs/design/README.md) dan bisa dibuka lang
 
 **Ciri khas yang tidak boleh hilang**: kartu Fokus hitam, garis hari 03.00 sampai 03.00, cap tanggal, centang berwarna area, dan langit di kartu sapaan. Kalau logonya ditutup, kelima hal ini yang membuat Viastra tetap dikenali.
 
-Tema terang dikerjakan lebih dulu. Tema gelap menyusul. Karena itu, komponen memakai token, bukan kode warna langsung.
+Ada tema terang dan gelap. Komponen memakai token, bukan kode warna langsung, supaya keduanya ikut berubah.
 
 ---
 
@@ -88,6 +88,19 @@ Kartu sapaan di Hari ini berubah mengikuti waktu pengguna. Ini satu-satunya grad
 | Pagi, 03.00 sampai 10.59 | `linear-gradient(165deg, #f1dccd 0, #f1e9dc 46%, #f1f0ec 100%)` |
 | Siang, 11.00 sampai 17.59 | `linear-gradient(165deg, #d3deea 0, #e4e9ec 48%, #f2f1ec 100%)` |
 | Malam, 18.00 sampai 02.59 | `linear-gradient(165deg, #d5d0e3 0, #dfdce8 45%, #eeebec 100%)` |
+
+### Tema gelap
+
+Pilihannya Ikuti perangkat (bawaan), Terang, atau Gelap, di Pengaturan, dan tersimpan per perangkat. Nilainya ada di `:root[data-theme='dark']` dalam `layout.css`.
+
+- Rasanya arang hangat, bukan hitam pekat: latar `#171716`, kartu `#272725`, dialog `#242422`, teks `#ededea`.
+- Tinta dan kertas bertukar tempat: tombol utama dan pilihan aktif menjadi terang dengan teks gelap.
+- Kartu hitam, dok, dan pesan singkat tidak ikut bertukar. Warnanya `panel` (`#3a3a36`), sedikit lebih terang dari kartu, dengan teks putih seperti di tema terang.
+- Warna area versi kuat menjadi lebih terang, versi lembut menjadi gelap. Teks di atasnya tetap `ink`.
+- `signal` menjadi `#e98154` supaya garis jam sekarang tetap jelas.
+- Langit sapaan tetap berubah menurut waktu, dengan warna yang diredupkan.
+- Bayangan hampir tidak terlihat di latar gelap, jadi kartu dibedakan lewat warnanya.
+- Warna putih atau hitam transparan ditulis lewat `raise`, `edge`, atau `ink`, bukan `#ffffff` atau `#111111`.
 
 ### Kaca
 
@@ -313,9 +326,7 @@ Cadra, Corbel, Welvy, dan sebuah dashboard HR dipakai sebagai inspirasi susunan.
 
 ## 13. Belum diputuskan
 
-- Tema gelap.
 - Ikon area tambahan (buku, kode, rumah). Butuh perubahan kecil di backend.
-- Pilihan tampilan di Pengaturan.
 - Rasa di HP Android sungguhan: kelancaran, getaran, dan jangkauan jempol belum dicoba.
 
 ---
@@ -328,3 +339,4 @@ Cadra, Corbel, Welvy, dan sebuah dashboard HR dipakai sebagai inspirasi susunan.
 | 2026-12-25 | Tempat Kalender di bar HP dipakai Goal dulu sampai halaman Kalender jadi. |
 | 2026-12-25 | Status Perlu dilirik tidak berlaku untuk goal dengan persentase yang diisi sendiri. Cincin mengisi milestone yang sedang dikerjakan sejauh kemajuannya. |
 | 2026-12-26 | Review dan Pencapaian masuk Jejak, Visi masuk Goal. |
+| 2026-12-26 | Tema gelap ditambahkan, dengan pilihan di Pengaturan. |

@@ -109,8 +109,8 @@
 		min-height: 3rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--radius-block);
-		background: #ffffff;
-		box-shadow: inset 0 0 0 1px #11111124;
+		background: var(--color-raise);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
 		text-align: left;
 	}
 	.title {
@@ -132,14 +132,14 @@
 		font-weight: 650;
 	}
 	button:active {
-		background: #f4f4f1;
+		background: var(--color-raise-hover);
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.draggable button {
 			cursor: grab;
 		}
 		button:hover {
-			box-shadow: inset 0 0 0 1px #11111155;
+			box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 33%, transparent);
 		}
 	}
 </style>

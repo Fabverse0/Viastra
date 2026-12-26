@@ -6,6 +6,7 @@
 	import { getNotificationSettings } from '#lib/api/notifications.js';
 	import Loadable from '#lib/components/Loadable.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
+	import Appearance from '#lib/components/settings/Appearance.svelte';
 	import Areas from '#lib/components/settings/Areas.svelte';
 	import Backup from '#lib/components/settings/Backup.svelte';
 	import Integrations from '#lib/components/integrations/Integrations.svelte';
@@ -92,6 +93,7 @@
 				{/snippet}
 			</Loadable>
 		</section>
+		<Appearance />
 		<Integrations />
 	</div>
 	<div class="grid min-w-0 gap-3.5 lg:col-span-6">

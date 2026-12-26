@@ -117,7 +117,7 @@
 				<AccountMenu {user} />
 			</div>
 		</header>
-		<div class="dock" role="group" aria-label={m.shell_actions()}>
+		<div class="dock on-panel" role="group" aria-label={m.shell_actions()}>
 			<button type="button" aria-keyshortcuts="Control+K" onclick={() => (searching = true)}>
 				<MagnifyingGlassIcon weight="bold" aria-hidden="true" />
 				<span class="tip">{m.search_label()} <kbd>Ctrl K</kbd></span>
@@ -230,7 +230,7 @@
 	}
 	@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
 		.glass {
-			background: linear-gradient(#ffffffb8, #fafaf8a0);
+			background: var(--glass);
 			-webkit-backdrop-filter: blur(14px) saturate(1.6);
 			backdrop-filter: blur(14px) saturate(1.6);
 		}
@@ -278,7 +278,7 @@
 		padding-inline: 0.3125rem;
 		border-radius: 2.1875rem;
 		box-shadow:
-			inset 0 0 0 1px #ffffffd9,
+			inset 0 0 0 1px color-mix(in srgb, var(--color-edge) 85%, transparent),
 			0 14px 30px -14px #00000059;
 	}
 	.bottom ul {
@@ -308,11 +308,11 @@
 		height: min(1.5rem, 7vw);
 	}
 	.bottom [aria-current] {
-		background: #fffffff0;
+		background: color-mix(in srgb, var(--color-chosen) 94%, transparent);
 		box-shadow: 0 5px 12px -7px #00000055;
 	}
 	.bottom :is(a, button:not(.plus)):active {
-		background: #ffffff99;
+		background: color-mix(in srgb, var(--color-raise) 60%, transparent);
 	}
 	.bottom .count {
 		position: absolute;
@@ -370,7 +370,7 @@
 		padding: 0.3125rem;
 		border-radius: 2rem;
 		box-shadow:
-			inset 0 0 0 1px #ffffff,
+			inset 0 0 0 1px var(--color-edge),
 			0 14px 30px -18px #00000050;
 	}
 	.pill a {
@@ -388,7 +388,7 @@
 		color: var(--color-on-ink);
 	}
 	.pill a:not([aria-current]):active {
-		background: #ffffff;
+		background: var(--color-raise);
 	}
 	.dock {
 		--color-focus-ring: #4a6b90;
@@ -402,7 +402,7 @@
 		width: 4rem;
 		padding: 0.5rem;
 		border-radius: 2rem;
-		background: var(--color-ink);
+		background: var(--color-panel);
 		box-shadow:
 			var(--shadow-float),
 			inset 0 0 0 1px #ffffff1f;
@@ -476,7 +476,7 @@
 			background: #e4e4e0;
 		}
 		.pill a:not([aria-current]):hover {
-			background: #ffffffc0;
+			background: color-mix(in srgb, var(--color-raise) 75%, transparent);
 		}
 		.plus:hover {
 			background: var(--color-ink-hover);

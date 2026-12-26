@@ -59,7 +59,7 @@
 		height: 2.25rem;
 		border: 2.5px solid var(--edge);
 		border-radius: var(--radius-tick);
-		color: var(--color-on-ink);
+		color: var(--color-check);
 		transition:
 			background-color 150ms,
 			transform 120ms var(--ease-enter);

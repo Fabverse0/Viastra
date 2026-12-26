@@ -400,7 +400,6 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 
 ## 14. Belum Diputuskan atau Menyusul
 
-- Tema gelap (setelah tema terang selesai).
 - Alur onboarding pertama kali.
 - Target performa.
 - Daftar ide parkir (diisi sambil implementasi).
@@ -462,3 +461,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-26 | AI lewat MCP hanya bisa membaca bagian yang dibuka pengguna dan mengusulkan tugas, catatan, atau pencapaian. Semua izin tertutup dari awal, token berlaku paling lama 90 hari, dan item yang menaut ke hal tertutup ikut disembunyikan. Kalender belum dibuka untuk AI. Lihat ADR 0022. |
 | 2026-12-26 | GitHub dan WakaTime disambungkan dengan token yang ditempel pengguna. Repo private dan fork tidak tampil di Jejak sampai dinyalakan. Angka harian yang berubah ditulis sebagai kejadian baru, dan yang terakhir yang ditampilkan. Lihat ADR 0023. |
 | 2026-12-26 | Kiriman ke Obsidian masuk ke satu folder di repo GitHub yang wajib private. Bagiannya dipilih pengguna dan mood terpisah. Isi yang sudah terkirim tetap ada di riwayat Git. Lihat ADR 0025. |
+| 2026-12-26 | Ada tema gelap. Pilihannya mengikuti perangkat, terang, atau gelap, dan disimpan per perangkat, bukan di akun, karena HP dan laptop dipakai di tempat yang cahayanya berbeda. |

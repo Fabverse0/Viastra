@@ -38,8 +38,8 @@
 		max-width: 100%;
 		padding: 0.3125rem;
 		border-radius: 1.875rem;
-		background: #fcfcfb9c;
-		box-shadow: inset 0 0 0 1px #ffffffd9;
+		background: color-mix(in srgb, var(--color-button) 61%, transparent);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-edge) 85%, transparent);
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
@@ -65,10 +65,10 @@
 	}
 	button:active {
 		color: var(--color-ink);
-		background: #ffffff80;
+		background: color-mix(in srgb, var(--color-raise) 50%, transparent);
 	}
 	button[aria-pressed='true'] {
-		background: #ffffff;
+		background: var(--color-chosen);
 		color: var(--color-ink);
 		box-shadow: 0 5px 14px -8px #00000055;
 	}
@@ -78,7 +78,7 @@
 	}
 	.small {
 		padding: 0.25rem;
-		background: #11111112;
+		background: color-mix(in srgb, var(--color-ink) 7%, transparent);
 		box-shadow: none;
 	}
 	.small button {

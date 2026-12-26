@@ -1355,5 +1355,10 @@
 	"obsidian_error_folder": "That folder name cannot be used. Use a plain name such as Viastra, without a leading dot or special characters.",
 	"obsidian_error_parts": "One choice is unknown. Reload the page and try again.",
 	"obsidian_error_busy": "Another send is still running. Try again shortly.",
-	"obsidian_state_stopped": "Sending stopped"
+	"obsidian_state_stopped": "Sending stopped",
+	"theme_title": "Appearance",
+	"theme_text": "Only applies to this device.",
+	"theme_system": "Follow the device",
+	"theme_light": "Light",
+	"theme_dark": "Dark"
 }

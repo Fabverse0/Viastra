@@ -81,7 +81,7 @@
 	</dl>
 
 	<!-- Plain text and in full. The border shows where the words of someone else begin and end. -->
-	<div class="mt-4 rounded-block border-[1.5px] border-line bg-white p-4">
+	<div class="mt-4 rounded-block border-[1.5px] border-line bg-raise p-4">
 		<p class="text-caption font-semibold">{m.ai_written()}</p>
 		<p class="mt-2.5 text-caption text-ink-soft">{m.ai_written_title()}</p>
 		<p id="{id}-title" dir="auto" class="isolate wrap-anywhere whitespace-pre-wrap">

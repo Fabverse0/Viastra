@@ -136,7 +136,7 @@
 		font-weight: 500;
 	}
 	[aria-pressed='true'] .number {
-		background: #11111117;
+		background: color-mix(in srgb, var(--color-ink) 9%, transparent);
 		box-shadow: inset 0 0 0 2px var(--color-ink);
 	}
 	.today .number {
@@ -169,7 +169,7 @@
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.mini button:not(.today, .stamped, [aria-pressed='true']):hover .number {
-			background: #1111110d;
+			background: color-mix(in srgb, var(--color-ink) 5%, transparent);
 		}
 	}
 </style>

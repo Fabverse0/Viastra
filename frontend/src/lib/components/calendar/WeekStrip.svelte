@@ -33,7 +33,7 @@
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		margin-inline: -1rem;
 		padding: calc(0.375rem + env(safe-area-inset-top)) 0.625rem 0.375rem;
-		background: #ebebe8;
+		background: var(--color-strip);
 	}
 	button {
 		display: grid;
@@ -63,7 +63,7 @@
 		color: var(--color-signal);
 	}
 	button:active {
-		background: #ffffff70;
+		background: color-mix(in srgb, var(--color-raise) 44%, transparent);
 	}
 	button[aria-pressed='true'] {
 		background: var(--color-ink);

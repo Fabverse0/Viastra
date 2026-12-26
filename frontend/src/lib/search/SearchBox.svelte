@@ -192,7 +192,7 @@
 		border-radius: var(--radius-block);
 	}
 	a[aria-selected='true'] {
-		background: #11111114;
+		background: color-mix(in srgb, var(--color-ink) 8%, transparent);
 	}
 	.detail {
 		display: block;

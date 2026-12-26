@@ -58,7 +58,7 @@
 		height: 1rem;
 		border: 2px solid var(--strong);
 		border-radius: 0.3125rem;
-		color: var(--color-on-ink);
+		color: var(--color-check);
 		transition: background-color 150ms;
 	}
 	.list {
@@ -95,7 +95,7 @@
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.check:hover input:not(:checked) + .box {
-			background: #ffffff;
+			background: var(--color-raise);
 		}
 	}
 </style>

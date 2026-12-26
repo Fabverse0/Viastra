@@ -2,7 +2,7 @@
 @import 'tw-animate-css';
 @import '@fontsource-variable/plus-jakarta-sans';
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is([data-theme='dark'] *));
 
 /* The values come from DESIGN.md. Change them there first. */
 @theme static {
@@ -27,6 +27,21 @@
 	--color-late-soft: #f3e3e2;
 	--color-holiday: #8f2430;
 	--color-focus-ring: #4a6b90;
+	/* The black surfaces: the focus card, the dock and messages. */
+	--color-panel: #111111;
+	--color-raise: #ffffff;
+	--color-raise-hover: #f4f4f1;
+	/* The chosen tab and place in the bar. */
+	--color-chosen: #ffffff;
+	/* On an area colour, also inside a black surface. */
+	--color-check: #ffffff;
+	--color-button: #fcfcfb;
+	--color-edge: #ffffff;
+	--color-track: #d6d6d2;
+	--color-scrim: #11111155;
+	--color-block-note: #33332f;
+	--color-grid-head: #f7f7f5;
+	--color-strip: #ebebe8;
 
 	--color-area-blue: #4a6b90;
 	--color-area-blue-soft: #e0e7ee;
@@ -91,6 +106,93 @@
 	--text-caption: 0.875rem;
 	--text-caption--line-height: 1.4;
 	--text-caption--font-weight: 550;
+}
+
+/* What is not a single colour. */
+:root {
+	color-scheme: light;
+	--glass: linear-gradient(#ffffffb8, #fafaf8a0);
+	--sky-morning: linear-gradient(165deg, #f1dccd 0, #f1e9dc 46%, #f1f0ec 100%);
+	--sky-day: linear-gradient(165deg, #d3deea 0, #e4e9ec 48%, #f2f1ec 100%);
+	--sky-night: linear-gradient(165deg, #d5d0e3 0, #dfdce8 45%, #eeebec 100%);
+	--spot-1: #d9d9d5;
+	--spot-2: #e0e0dd;
+	--spot-3: #fcfcfb;
+	--spot-4: #dcdcd8;
+}
+
+/* Warm charcoal. app.html and lib/ui/theme.svelte.ts set the attribute. */
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--color-ink: #ededea;
+	--color-ink-soft: #b9b9b3;
+	--color-ink-faint: #a2a29c;
+	--color-ground: #171716;
+	--color-paper: #272725c7;
+	--color-paper-strong: #2a2a28e0;
+	--color-sheet: #242422;
+	--color-line: #82827c;
+	--color-hairline: #ffffff1f;
+	--color-wash: #ffffff12;
+	--color-on-ink: #161615;
+	--color-on-ink-soft: #4a4a48;
+	--color-ink-hover: #d6d6d1;
+	--color-signal: #e98154;
+	--color-late: #f2aeb0;
+	--color-late-soft: #4b2729;
+	--color-holiday: #f0a0a4;
+	--color-focus-ring: #9db9d8;
+	--color-panel: #3a3a36;
+	--color-raise: #343431;
+	--color-raise-hover: #3d3d39;
+	--color-chosen: #4b4b46;
+	--color-check: #161615;
+	--color-button: #30302d;
+	--color-edge: #ffffff1a;
+	--color-track: #4a4a45;
+	--color-scrim: #000000a6;
+	--color-block-note: #d0d0ca;
+	--color-grid-head: #282826;
+	--color-strip: #1c1c1a;
+
+	--color-area-blue: #92b2d6;
+	--color-area-blue-soft: #28343f;
+	--color-area-purple: #bba6d4;
+	--color-area-purple-soft: #362f40;
+	--color-area-green: #8fbda1;
+	--color-area-green-soft: #29382e;
+	--color-area-teal: #74b6be;
+	--color-area-teal-soft: #22383a;
+	--color-area-orange: #d99f79;
+	--color-area-orange-soft: #42312a;
+	--color-area-pink: #d293be;
+	--color-area-pink-soft: #402d3a;
+	--color-area-yellow: #d2b26c;
+	--color-area-yellow-soft: #3d3524;
+	--color-area-red: #e09dac;
+	--color-area-red-soft: #432e33;
+	--color-area-gray: #aaaaa4;
+	--color-area-gray-soft: #363633;
+
+	--shadow-card: inset 0 0 0 1px #ffffff12, 0 22px 40px -30px #000000b3;
+	--shadow-float: 0 22px 40px -18px #000000cc;
+
+	--glass: linear-gradient(#3a3a36c7, #2c2c2ac2);
+	--sky-morning: linear-gradient(165deg, #4d382c 0, #38312b 46%, #292927 100%);
+	--sky-day: linear-gradient(165deg, #2a3b4d 0, #2d343a 48%, #292927 100%);
+	--sky-night: linear-gradient(165deg, #38324e 0, #302d3c 45%, #292927 100%);
+	--spot-1: #262624;
+	--spot-2: #222220;
+	--spot-3: #1d1d1b;
+	--spot-4: #252522;
+}
+/* On the black surfaces everything keeps the colours that it has in the light theme. */
+:root[data-theme='dark'] :is(.card-ink, .on-panel) {
+	--color-ink: #111111;
+	--color-ink-hover: #2c2c2a;
+	--color-on-ink: #ffffff;
+	--color-on-ink-soft: #c9c9c4;
+	--color-ink-field: #232321;
 }
 
 /* The names shadcn uses, so that pages written before the tokens above keep working. */
@@ -186,18 +288,18 @@
 		pointer-events: none;
 		will-change: transform;
 		background:
-			radial-gradient(circle at -6% 2%, #d9d9d5 0, #d9d9d500 62%),
-			radial-gradient(circle at 108% 26%, #e0e0dd 0, #e0e0dd00 46%),
-			radial-gradient(circle at 60% 52%, #fcfcfb 0, #fcfcfb00 52%),
-			radial-gradient(circle at 4% 104%, #dcdcd8 0, #dcdcd800 56%);
+			radial-gradient(circle at -6% 2%, var(--spot-1) 0, transparent 62%),
+			radial-gradient(circle at 108% 26%, var(--spot-2) 0, transparent 46%),
+			radial-gradient(circle at 60% 52%, var(--spot-3) 0, transparent 52%),
+			radial-gradient(circle at 4% 104%, var(--spot-4) 0, transparent 56%);
 	}
 	@media (width >= 48rem) {
 		body::before {
 			background:
-				radial-gradient(circle at 12% -4%, #d9d9d5 0, #d9d9d500 46%),
-				radial-gradient(circle at 74% 4%, #e0e0dd 0, #e0e0dd00 34%),
-				radial-gradient(circle at 46% 34%, #fcfcfb 0, #fcfcfb00 40%),
-				radial-gradient(circle at 100% 100%, #dcdcd8 0, #dcdcd800 44%);
+				radial-gradient(circle at 12% -4%, var(--spot-1) 0, transparent 46%),
+				radial-gradient(circle at 74% 4%, var(--spot-2) 0, transparent 34%),
+				radial-gradient(circle at 46% 34%, var(--spot-3) 0, transparent 40%),
+				radial-gradient(circle at 100% 100%, var(--spot-4) 0, transparent 44%);
 		}
 	}
 	:focus-visible {
@@ -245,7 +347,7 @@
 		--border: #ffffff33;
 		--muted: #ffffff1f;
 		--color-focus-ring: #e0e7ee;
-		background: var(--color-ink);
+		background: var(--color-panel);
 		color: var(--color-on-ink);
 	}
 
@@ -274,9 +376,9 @@
 		text-align: center;
 	}
 	.button {
-		background: #fcfcfb;
+		background: var(--color-button);
 		color: var(--color-ink);
-		box-shadow: inset 0 0 0 1px #11111126;
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 15%, transparent);
 	}
 	.button-solid {
 		background: var(--color-ink);
@@ -301,7 +403,7 @@
 		color: var(--color-ink);
 		font-size: min(1.4375rem, 7vw);
 		box-shadow:
-			inset 0 0 0 1px #ffffff,
+			inset 0 0 0 1px var(--color-edge),
 			0 8px 18px -12px #00000040;
 	}
 	.card-ink .button-solid {
@@ -319,8 +421,8 @@
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.button:hover:not(:disabled, [aria-disabled='true']) {
-			background: #ffffff;
-			box-shadow: inset 0 0 0 1px #11111155;
+			background: var(--color-raise);
+			box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 33%, transparent);
 		}
 		.button-solid:hover:not(:disabled, [aria-disabled='true']) {
 			background: var(--color-ink-hover);
@@ -332,7 +434,7 @@
 			text-decoration: underline;
 		}
 		.icon-button:hover:not(:disabled, [aria-disabled='true']) {
-			background: #ffffff;
+			background: var(--color-raise);
 		}
 		.card-ink .button-solid:hover:not(:disabled, [aria-disabled='true']) {
 			background: #e4e4e0;
@@ -350,7 +452,7 @@
 		padding: 0.625rem 0.875rem;
 		border: 1.5px solid var(--color-line);
 		border-radius: var(--radius-field);
-		background: #ffffff;
+		background: var(--color-raise);
 		color: var(--color-ink);
 		font-size: 1rem;
 		font-weight: 500;
@@ -408,7 +510,7 @@
 		line-height: 1.25;
 	}
 	.chip {
-		background: #11111112;
+		background: color-mix(in srgb, var(--color-ink) 7%, transparent);
 		color: var(--color-ink);
 	}
 	.chip-late {

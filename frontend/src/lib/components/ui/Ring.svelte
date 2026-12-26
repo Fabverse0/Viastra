@@ -71,7 +71,7 @@
 		width: 100%;
 	}
 	.track {
-		stroke: #d6d6d2;
+		stroke: var(--color-track);
 	}
 	.done {
 		stroke: var(--color-ink);
