@@ -106,7 +106,7 @@ Pengguna ingin program AI yang sudah ia pakai (Claude Code dan Codex) bisa memba
 ## Konsekuensi
 
 - Catatan yang menautkan goal Keuangan atau wishlist hilang seluruhnya dari pandangan AI, tanpa pemberitahuan. Pengguna yang heran harus membaca penjelasannya di aplikasi.
-- Setiap panggilan menyusun daftar ID dari awal. Untuk satu pengguna dengan beberapa ribu baris ini hanya beberapa query kecil.
+- Setiap panggilan menyusun daftar ID dari awal. Dengan 10.000 tugas, 3.000 catatan, 1.500 log harian, dan 30.000 tautan, satu panggilan butuh sekitar 100 sampai 460 ms pada database lokal yang dipakai bersama.
 - Teks yang sudah terkirim ke AI tidak bisa ditarik lagi. Mencabut token hanya menghentikan pembacaan berikutnya.
 - "Keluar dari semua perangkat" tidak mencabut token AI. Orang yang sempat memegang sesi pengguna bisa membuat token yang hidup lebih lama dari sesi itu, jadi halaman token harus mudah ditemukan.
 - Tautan yang ditulis di dalam blok kode tidak ada di indeks, jadi dianggap teks biasa.

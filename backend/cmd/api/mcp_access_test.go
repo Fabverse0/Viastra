@@ -150,14 +150,13 @@ func TestTokensAndSessionsDoNotMix(t *testing.T) {
 		answered := make(chan *httptest.ResponseRecorder, 1)
 		go func() {
 			answered <- a.rpc(secret, http.Header{"Mcp-Protocol-Version": {"2026-07-28"}, "Mcp-Method": {method}}, fmt.Sprintf(
-				`{"jsonrpc":"2.0","id":1,"method":%q,"params":{"notifications":{"toolsListChanged":true},"level":"info","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`, method))
+				`{"jsonrpc":"2.0","id":1,"method":%q,"params":{"notifications":{"toolsListChanged":true},"level":"info","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`, method))
 		}()
 		select {
 		case w := <-answered:
-			if !strings.Contains(w.Body.String(), `"error"`) {
-				t.Errorf("%s = %d %s, want an error", method, w.Code, w.Body)
+			if !strings.Contains(w.Body.String(), `"code":-32601`) {
+				t.Errorf("%s = %d %s, want that there is no such method", method, w.Code, w.Body)
 			}
-			t.Logf("%s = %d %s", method, w.Code, w.Body)
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s is still open after 5 seconds", method)
 		}
@@ -497,7 +496,7 @@ func TestManagingTokens(t *testing.T) {
 	session, stranger := a.signIn("owner"), a.signIn("other")
 	area := a.add(session, "/api/areas", `{"name":"Study","color":"blue","icon":"circle"}`)
 	foreign := a.add(stranger, "/api/areas", `{"name":"Theirs","color":"blue","icon":"circle"}`)
-	const tokens = "/api/ai/tokens"
+	const list = "/api/ai/tokens"
 	for body, want := range map[string]string{
 		`{"expiresInDays":1,"kinds":["notes"]}`:                                          "invalid_name",
 		`{"name":"a\u202eb","expiresInDays":1,"kinds":["notes"]}`:                        "invalid_name",
@@ -509,13 +508,13 @@ func TestManagingTokens(t *testing.T) {
 		`{"name":"A","expiresInDays":1,"kinds":["notes"],"areaIds":["x"]}`:               "invalid_area_ids",
 		`{"name":"A","expiresInDays":1,"kinds":["notes"],"areaIds":["` + foreign + `"]}`: "invalid_area_ids",
 	} {
-		if got := a.call("POST", tokens, session, body, 422)["error"]; got != want {
+		if got := a.call("POST", list, session, body, 422)["error"]; got != want {
 			t.Errorf("%s = %v, want %s", body, got, want)
 		}
 	}
-	created := a.call("POST", tokens, session, `{"name":"Codex","expiresInDays":90,"kinds":["notes","notes"]}`, 201)
+	created := a.call("POST", list, session, `{"name":"Codex","expiresInDays":90,"kinds":["notes","notes"]}`, 201)
 	token := created["token"].(map[string]any)
-	path := tokens + "/" + token["id"].(string)
+	path := list + "/" + token["id"].(string)
 	// Nothing is open that was not asked for.
 	if fmt.Sprintf("%v %v %v %v %v", token["kinds"], token["areaIds"], token["withoutArea"], token["mayPropose"], token["status"]) != "[notes] [] false false active" {
 		t.Errorf("token = %v", token)
@@ -524,11 +523,11 @@ func TestManagingTokens(t *testing.T) {
 	if days := time.Until(expires).Hours() / 24; days < 89.9 || days > 90.1 {
 		t.Errorf("the token lasts %v days, want 90", days)
 	}
-	list := a.call("GET", tokens, session, "", 200)
-	if text, _ := json.Marshal(list); strings.Contains(string(text), created["secret"].(string)) || len(list["tokens"].([]any)) != 1 {
+	listed := a.call("GET", list, session, "", 200)
+	if text, _ := json.Marshal(listed); strings.Contains(string(text), created["secret"].(string)) || len(listed["tokens"].([]any)) != 1 {
 		t.Errorf("tokens = %s", text)
 	}
-	if got := a.call("GET", tokens, stranger, "", 200)["tokens"].([]any); len(got) != 0 {
+	if got := a.call("GET", list, stranger, "", 200)["tokens"].([]any); len(got) != 0 {
 		t.Errorf("another user sees %v", got)
 	}
 	a.call("PATCH", path, stranger, `{"name":"Taken"}`, 404)
@@ -547,11 +546,11 @@ func TestManagingTokens(t *testing.T) {
 	for range 10 {
 		a.aiToken(session, aiAccess{kinds: []string{"notes"}})
 	}
-	if got := a.call("POST", tokens, session, aiAccess{kinds: []string{"notes"}}.body("Eleventh"), 409)["error"]; got != "too_many_tokens" {
+	if got := a.call("POST", list, session, aiAccess{kinds: []string{"notes"}}.body("Eleventh"), 409)["error"]; got != "too_many_tokens" {
 		t.Errorf("an eleventh token = %v", got)
 	}
 	a.aiToken(stranger, aiAccess{kinds: []string{"notes"}})
-	last := objects(a.call("GET", tokens, session, "", 200)["tokens"])
+	last := objects(a.call("GET", list, session, "", 200)["tokens"])
 	if len(last) != 11 || last[10]["status"] != "revoked" {
 		t.Errorf("%d tokens, and the last one is %v", len(last), last[len(last)-1]["status"])
 	}

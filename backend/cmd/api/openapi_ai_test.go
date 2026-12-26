@@ -11,25 +11,25 @@ import (
 
 // docsAI covers the tokens, proposals and activity of AI programs, and the MCP server.
 func docsAI(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
-	const tokens, proposals, activity = "/api/ai/tokens", "/api/ai/proposals", "/api/ai/activity"
+	const access, proposals, activity = "/api/ai/tokens", "/api/ai/proposals", "/api/ai/activity"
 	area := p.add(t, "/api/areas", `{"name":"Garden","color":"green","icon":"circle"}`)
-	created := p.ok(t, "POST", tokens, fmt.Sprintf(
+	created := p.ok(t, "POST", access, fmt.Sprintf(
 		`{"name":"Claude Code","expiresInDays":30,"kinds":["notes"],"areaIds":[%q],"withoutArea":true,"mayPropose":true}`, area))
 	secret := created["secret"].(string)
 	id := created["token"].(map[string]any)["id"].(string)
-	p.ok(t, "POST", tokens, `{"name":"Codex","expiresInDays":1,"mayPropose":true}`)
-	p.ok(t, "POST", tokens, `{"name":"Reader","expiresInDays":1,"kinds":["mood"]}`)
-	p.ok(t, "PATCH", tokens+"/"+id, fmt.Sprintf(`{"name":"Claude","kinds":["notes","goals"],"areaIds":[%q],"withoutArea":false,"mayPropose":true}`, area))
-	p.ok(t, "PATCH", tokens+"/"+id, `{}`)
+	p.ok(t, "POST", access, `{"name":"Codex","expiresInDays":1,"mayPropose":true}`)
+	p.ok(t, "POST", access, `{"name":"Reader","expiresInDays":1,"kinds":["mood"]}`)
+	p.ok(t, "PATCH", access+"/"+id, fmt.Sprintf(`{"name":"Claude","kinds":["notes","goals"],"areaIds":[%q],"withoutArea":false,"mayPropose":true}`, area))
+	p.ok(t, "PATCH", access+"/"+id, `{}`)
 	for _, c := range [][2]string{
 		{"invalid_name", `"name":""`},
 		{"invalid_kinds", `"name":"A","kinds":["inbox"]`},
 		{"invalid_area_ids", `"name":"A","areaIds":["x"]`},
 	} {
-		p.refused(t, 422, c[0], "PATCH", tokens+"/"+id, "{"+c[1]+"}")
-		p.refused(t, 422, c[0], "POST", tokens, `{"expiresInDays":1,"mayPropose":true,`+c[1]+"}")
+		p.refused(t, 422, c[0], "PATCH", access+"/"+id, "{"+c[1]+"}")
+		p.refused(t, 422, c[0], "POST", access, `{"expiresInDays":1,"mayPropose":true,`+c[1]+"}")
 	}
-	p.refused(t, 422, "invalid_expires_in_days", "POST", tokens, `{"name":"A","kinds":["notes"],"expiresInDays":91}`)
+	p.refused(t, 422, "invalid_expires_in_days", "POST", access, `{"name":"A","kinds":["notes"],"expiresInDays":91}`)
 
 	// ask sends a message to the MCP server.
 	header := func(secret string) http.Header {
@@ -84,13 +84,13 @@ func docsAI(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	p.refused(t, 422, "invalid_limit", "GET", activity+"?limit=0", "")
 	p.refused(t, 422, "invalid_cursor", "GET", activity+"?cursor=x", "")
 
-	p.ok(t, "POST", tokens+"/"+id+"/revoke", "")
-	p.refused(t, 409, "token_inactive", "PATCH", tokens+"/"+id, `{}`)
-	p.ok(t, "GET", tokens, "")
+	p.ok(t, "POST", access+"/"+id+"/revoke", "")
+	p.refused(t, 409, "token_inactive", "PATCH", access+"/"+id, `{}`)
+	p.ok(t, "GET", access, "")
 	for i := range 8 {
-		p.ok(t, "POST", tokens, fmt.Sprintf(`{"name":"More %d","expiresInDays":1,"kinds":["notes"]}`, i))
+		p.ok(t, "POST", access, fmt.Sprintf(`{"name":"More %d","expiresInDays":1,"kinds":["notes"]}`, i))
 	}
-	p.refused(t, 409, "too_many_tokens", "POST", tokens, `{"name":"Extra","expiresInDays":1,"kinds":["notes"]}`)
+	p.refused(t, 409, "too_many_tokens", "POST", access, `{"name":"Extra","expiresInDays":1,"kinds":["notes"]}`)
 
 	// Another server, because this one stops listening to the address for a while.
 	flooded := &docsApp{router: docsRouter(t.Context(), t, pool), doc: p.doc, coverage: p.coverage}
