@@ -7,6 +7,7 @@
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import Areas from '#lib/components/settings/Areas.svelte';
 	import Backup from '#lib/components/settings/Backup.svelte';
+	import Integrations from '#lib/components/integrations/Integrations.svelte';
 	import TimeLanguage from '#lib/components/settings/TimeLanguage.svelte';
 	import Schedule from '#lib/components/settings/Schedule.svelte';
 	import PushDevices from '#lib/components/settings/PushDevices.svelte';
@@ -88,6 +89,7 @@
 				{/snippet}
 			</Loadable>
 		</section>
+		<Integrations />
 	</div>
 	<div class="grid min-w-0 gap-3.5 lg:col-span-6">
 		<section class="card min-w-0">
