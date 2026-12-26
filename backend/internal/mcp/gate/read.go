@@ -232,6 +232,14 @@ func (v *View) events(from, to time.Time, types ...timeline.EventType) timeline.
 	return query
 }
 
+func (v *View) eventTitle(row timeline.SeenEvent) string {
+	kind := eventKinds[row.Type].linkType
+	if !v.visible[kind][row.EntityID] {
+		return ""
+	}
+	return v.titles[links.End{Type: kind, ID: row.EntityID}]
+}
+
 // An Event is something that happened.
 type Event struct {
 	Type       string      `json:"type"`
@@ -262,7 +270,7 @@ func (v *View) Events(ctx context.Context, from, to time.Time, cursor string, li
 	for _, row := range rows {
 		event := Event{
 			Type: string(row.Type), OccurredAt: row.OccurredAt, Day: day.Of(row.OccurredAt, v.loc).Format(time.DateOnly),
-			ItemID: row.EntityID, Title: v.openText(row.Title), Mood: row.Mood,
+			ItemID: row.EntityID, Title: v.eventTitle(row), Mood: row.Mood,
 		}
 		if row.EntityDate.Valid {
 			date := row.EntityDate.Time.Format(time.DateOnly)
@@ -332,7 +340,7 @@ func (v *View) Summarize(ctx context.Context, from, to time.Time) (Numbers, erro
 			}
 			done := &Done{Count: counts[event], Items: []DoneItem{}}
 			for _, row := range rows {
-				done.Items = append(done.Items, DoneItem{ID: row.EntityID, Title: v.openText(row.Title), Day: day.Of(row.OccurredAt, v.loc).Format(time.DateOnly)})
+				done.Items = append(done.Items, DoneItem{ID: row.EntityID, Title: v.eventTitle(row), Day: day.Of(row.OccurredAt, v.loc).Format(time.DateOnly)})
 			}
 			*field = done
 		}

@@ -83,6 +83,7 @@ type View struct {
 	visible map[string]set
 	// moodLogs lists the logs whose mood is open, whatever is in their text.
 	moodLogs set
+	titles   map[links.End]string
 }
 
 // Look calls read with a view of the data as it is now. The view is of no use afterwards.
@@ -145,6 +146,7 @@ func (v *View) see(ctx context.Context) error {
 		links.TypeNote: {}, links.TypeDailyLog: {}, links.TypeReview: {},
 	}
 	v.moodLogs = set{}
+	v.titles = make(map[links.End]string)
 	open := func(kind, linkType string, id pgtype.UUID, inOpenArea bool, texts ...string) {
 		if inOpenArea && v.grant.Opens(kind) {
 			v.visible[linkType][id] = true
@@ -155,11 +157,17 @@ func (v *View) see(ctx context.Context) error {
 			}
 		}
 	}
+	openTitled := func(kind, linkType string, id pgtype.UUID, inOpenArea bool, title string, more ...string) {
+		open(kind, linkType, id, inOpenArea, append([]string{title}, more...)...)
+		if v.visible[linkType][id] {
+			v.titles[links.End{Type: linkType, ID: id}] = title
+		}
+	}
 	for id, item := range goalAreas {
-		open(Goals, links.TypeGoal, id, v.areaOpen(item.AreaID), item.Title, item.Unit)
+		openTitled(Goals, links.TypeGoal, id, v.areaOpen(item.AreaID), item.Title, item.Unit)
 	}
 	for id, item := range milestoneAreas {
-		open(Goals, links.TypeMilestone, id, v.areaOpen(item.AreaID), item.Title)
+		openTitled(Goals, links.TypeMilestone, id, v.areaOpen(item.AreaID), item.Title)
 	}
 	for _, task := range taskPlaces {
 		area := task.AreaID
@@ -171,19 +179,19 @@ func (v *View) see(ctx context.Context) error {
 		} else {
 			inOpenArea = v.areaOpen(area)
 		}
-		open(Tasks, links.TypeTask, task.ID, inOpenArea, task.Title)
+		openTitled(Tasks, links.TypeTask, task.ID, inOpenArea, task.Title)
 	}
 	for _, achievement := range achievementPlaces {
 		// The title of an automatic achievement is that of its goal or milestone.
 		fromOpenGoal := !achievement.GoalID.Valid || v.visible[links.TypeGoal][achievement.GoalID]
-		open(Achievements, links.TypeAchievement, achievement.ID, fromOpenGoal && v.areaOpen(achievement.AreaID), achievement.Title)
+		openTitled(Achievements, links.TypeAchievement, achievement.ID, fromOpenGoal && v.areaOpen(achievement.AreaID), achievement.Title)
 		if achievement.GoalID.Valid && v.visible[links.TypeAchievement][achievement.ID] {
 			source := links.End{Type: links.TypeAchievement, ID: achievement.ID}
 			targets[source] = append(targets[source], links.End{Type: links.TypeGoal, ID: achievement.GoalID})
 		}
 	}
 	for id, fields := range noteTexts {
-		open(Notes, links.TypeNote, id, true, fields...)
+		openTitled(Notes, links.TypeNote, id, true, fields.Title, fields.Body)
 	}
 	for id, fields := range logTexts {
 		open(DailyLog, links.TypeDailyLog, id, true, fields...)

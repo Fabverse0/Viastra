@@ -12,12 +12,17 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/fulltext"
 )
 
+type ReferenceText struct {
+	Title string
+	Body  string
+}
+
 // TextFields returns the parts that can hold references in MCP results, including archived items.
-func TextFields(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (map[pgtype.UUID][]string, error) {
+func TextFields(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (map[pgtype.UUID]ReferenceText, error) {
 	rows, err := notesdb.New(tx).ListNoteTextFields(ctx, userID)
-	texts := make(map[pgtype.UUID][]string, len(rows))
+	texts := make(map[pgtype.UUID]ReferenceText, len(rows))
 	for _, row := range rows {
-		texts[row.ID] = []string{row.Title, row.Body}
+		texts[row.ID] = ReferenceText{Title: row.Title, Body: row.Body}
 	}
 	return texts, err
 }

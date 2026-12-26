@@ -41,3 +41,18 @@ func TestMCPChecksTitlesAndNextFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPTimelineUsesCurrentTitles(t *testing.T) {
+	a := newApp(t)
+	session := a.signIn("owner")
+	task := a.add(session, "/api/tasks", `{"title":"Former task title","completed":true}`)
+	note := a.add(session, "/api/notes", `{"title":"Former note title","body":"A note"}`)
+	a.call("PATCH", "/api/tasks/"+task, session, `{"title":"Current task title"}`, 200)
+	a.call("PATCH", "/api/notes/"+note, session, `{"title":"Current note title"}`, 200)
+	_, token := a.aiToken(session, aiAccess{kinds: []string{"tasks", "notes", "timeline"}, withoutArea: true})
+	result := a.tool(token, "timeline", map[string]any{})
+	if result.refused || strings.Contains(result.text, "Former") ||
+		!strings.Contains(result.text, "Current task title") || !strings.Contains(result.text, "Current note title") {
+		t.Errorf("timeline did not use both current titles: %s", result.text)
+	}
+}
