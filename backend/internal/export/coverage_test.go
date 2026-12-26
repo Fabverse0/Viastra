@@ -16,6 +16,7 @@ var notExported = map[string]bool{
 	"sessions":                true, // Credentials. They are of no use outside this server.
 	"github_counts":           true, // How far this server is with asking GitHub. It starts over elsewhere.
 	"integrations":            true, // Access to other services, encrypted for this server. Users connect again instead.
+	"obsidian_settings":       true, // What the Obsidian connection sends. It is set up again with the connection.
 	"push_subscriptions":      true, // Addresses of browsers. They work only with this server's key and one session.
 	"notification_deliveries": true, // What was sent when, so that nothing is sent twice. Not written by the user.
 	"ai_tokens":               true, // Credentials of AI programs, like sessions. A restored one would open data unasked.
