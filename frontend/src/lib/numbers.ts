@@ -43,8 +43,8 @@ export function readNumber(
 	{ min, max, decimals }: NumberLimits = amount,
 	locale = getLocale()
 ): number | null | undefined {
+	if (!text.trim()) return null;
 	const typed = bare(text);
-	if (!typed) return null;
 	if (twoReadings(typed, locale)) return undefined;
 	const grouped = /^([1-9]\d{0,2}(?:([.,])\d{3})(?:\2\d{3})*)(?:(?!\2)[.,](\d+))?$/.exec(typed);
 	const plain = /^(\d+)(?:[.,](\d+))?$/.exec(typed);

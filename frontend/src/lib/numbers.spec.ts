@@ -70,6 +70,8 @@ describe('readNumber', () => {
 	});
 
 	it.each([
+		'Rp',
+		'Rp.',
 		'lima',
 		'-5',
 		'0',
