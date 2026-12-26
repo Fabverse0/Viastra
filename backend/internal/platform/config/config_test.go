@@ -27,7 +27,7 @@ func setEnv(t *testing.T, overrides map[string]string) {
 		"VAPID_PRIVATE_KEY":           "",
 		"VAPID_SUBJECT":               "",
 		"MCP_TRUSTED_PROXIES":         "",
-		"RENDER_GIT_COMMIT":           "",
+		"RAILWAY_GIT_COMMIT_SHA":           "",
 	}
 	for key, value := range values {
 		if override, ok := overrides[key]; ok {
@@ -56,7 +56,7 @@ func TestLoadUsesDefaults(t *testing.T) {
 // The deploy workflow waits until the server reports the commit it asked for.
 func TestLoadReadsTheVersion(t *testing.T) {
 	for commit, want := range map[string]string{"": "unknown", "0a1b2c3d": "0a1b2c3d"} {
-		setEnv(t, map[string]string{"RENDER_GIT_COMMIT": commit})
+		setEnv(t, map[string]string{"RAILWAY_GIT_COMMIT_SHA": commit})
 		cfg, err := Load()
 		if err != nil || cfg.Version != want {
 			t.Errorf("Version with commit %q = %q, err = %v, want %q", commit, cfg.Version, err, want)

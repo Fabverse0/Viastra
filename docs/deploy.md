@@ -20,23 +20,23 @@ Set-Clipboard -Value $null
 
 **Yang harus sudah ada:**
 
-- Akun Cloudflare, Render, Neon, dan cron-job.org.
-- File deploy (`render.yaml` dan `.github/workflows/deploy.yml`) sudah ada di `main` di GitHub. Setelah digabung, workflow **Deploy** jalan sekali dan langsung selesai dengan tulisan "Deploy skipped". Itu wajar, karena rahasianya belum diisi.
+- Akun Cloudflare, Railway, Neon, dan cron-job.org.
+- File deploy (`.github/workflows/deploy.yml`) sudah ada di `main` di GitHub. Setelah digabung, workflow **Deploy** jalan sekali dan langsung selesai dengan tulisan "Deploy skipped". Itu wajar, karena rahasianya belum diisi.
 - Node.js 22.19 atau lebih baru. Cek dengan `node -v`.
 
 ## Daftar nilai
 
 | Nama | Dari mana | Ditaruh di mana |
 | --- | --- | --- |
-| `DATABASE_URL` (alamat **pooled**) | Neon | Render |
+| `DATABASE_URL` (alamat **pooled**) | Neon | Railway |
 | `NEON_DIRECT_URL` (alamat **direct**) | Neon | GitHub |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `.env` di laptop, atau Google Console | Render |
-| `ALLOWED_EMAILS` | email Google kamu | Render |
-| `INTEGRATION_ENCRYPTION_KEYS` | dibuat di langkah 2 | Render, password manager |
-| `JOBS_TOKEN` | dibuat di langkah 2 | Render, cron-job.org, password manager |
-| `VAPID_PRIVATE_KEY` | dibuat di langkah 2 | Render, password manager |
-| `RENDER_DEPLOY_HOOK_URL` | Render | GitHub |
-| `BACKEND_URL` (alamat backend di Render) | Render | Cloudflare Pages, GitHub |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `.env` di laptop, atau Google Console | Railway |
+| `ALLOWED_EMAILS` | email Google kamu | Railway |
+| `INTEGRATION_ENCRYPTION_KEYS` | dibuat di langkah 2 | Railway, password manager |
+| `JOBS_TOKEN` | dibuat di langkah 2 | Railway, cron-job.org, password manager |
+| `VAPID_PRIVATE_KEY` | dibuat di langkah 2 | Railway, password manager |
+| `RAILWAY_TOKEN`, `RAILWAY_SERVICE_ID`, `RAILWAY_ENVIRONMENT_ID` | Railway | GitHub |
+| `BACKEND_URL` (alamat backend di Railway) | Railway | Cloudflare Pages, GitHub |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Cloudflare | GitHub |
 
 ## 1. Neon (database)
@@ -44,7 +44,7 @@ Set-Clipboard -Value $null
 1. Di Neon Console, buat project kalau belum ada: **PostgreSQL 19**, region **Singapore**.
 2. Buka project itu, klik **Connect**.
 3. Ada saklar **Connection pooling**. Ini yang menentukan jenis alamatnya:
-   - **Menyala**: alamat **pooled**. Nama host-nya memuat `-pooler`. Dipakai aplikasi (Render).
+   - **Menyala**: alamat **pooled**. Nama host-nya memuat `-pooler`. Dipakai aplikasi (Railway).
    - **Mati**: alamat **direct**, tanpa `-pooler`. Dipakai migration (GitHub).
 4. Yang disalin cuma **connection string**, yaitu teks yang diawali `postgresql://`. Kalau yang tampil diawali `psql`, ganti formatnya.
 
@@ -52,7 +52,7 @@ Untuk memastikan alamat yang ada di clipboard itu jenis yang mana, tanpa menampi
 
 ```powershell
 $a = "$(Get-Clipboard)".Trim()
-if ($a -notmatch '^postgres(ql)?://') { 'BUKAN alamat database' } elseif (([uri]$a).Host -like '*-pooler.*') { 'POOLED: untuk DATABASE_URL di Render' } else { 'DIRECT: untuk NEON_DIRECT_URL di GitHub' }
+if ($a -notmatch '^postgres(ql)?://') { 'BUKAN alamat database' } elseif (([uri]$a).Host -like '*-pooler.*') { 'POOLED: untuk DATABASE_URL di Railway' } else { 'DIRECT: untuk NEON_DIRECT_URL di GitHub' }
 Remove-Variable a
 ```
 
@@ -75,7 +75,7 @@ Ketiganya harus **berbeda**, dan jangan pakai nilai yang ada di `.env` laptop. D
 
 Kalau `INTEGRATION_ENCRYPTION_KEYS` hilang, sambungan GitHub, WakaTime, dan Obsidian harus dibuat ulang.
 
-## 3. Render (backend)
+## 3. Railway (backend)
 
 Client ID dan client secret Google sudah ada di `.env` laptop. Fungsi ini menyalin satu nilai ke clipboard tanpa menampilkannya. Tempel dulu ke PowerShell:
 
@@ -96,39 +96,55 @@ Copy-EnvValue GOOGLE_CLIENT_SECRET
 
 Sekarang buat layanannya:
 
-1. Di Render Dashboard, klik **New** lalu **Blueprint**.
-2. Sambungkan akun GitHub, beri akses ke repo `viastra` saja, lalu pilih repo itu dan branch `main`.
-3. Render membaca `render.yaml` dan meminta nilai-nilai ini:
+1. Buka [railway.com/new](https://railway.com/new), login dengan GitHub, lalu pilih **Deploy from GitHub repo**. Beri akses ke repo `Viastra` saja.
+2. Deploy pertama gagal, karena Railway mencari aplikasi di folder paling atas. Itu wajar.
+3. Buka layanannya > **Settings**, lalu atur:
 
-   | Nama | Isi |
+   | Pengaturan | Isi |
    | --- | --- |
-   | `DATABASE_URL` | alamat **pooled** dari Neon |
-   | `GOOGLE_CLIENT_ID` | dari `.env` |
-   | `GOOGLE_CLIENT_SECRET` | dari `.env` |
-   | `ALLOWED_EMAILS` | email Google kamu. Lebih dari satu dipisah koma |
-   | `INTEGRATION_ENCRYPTION_KEYS` | dari langkah 2 |
-   | `JOBS_TOKEN` | dari langkah 2 |
-   | `VAPID_PRIVATE_KEY` | dari langkah 2 |
-   | `MCP_TRUSTED_PROXIES` | biarkan kosong |
+   | Root Directory | `/backend` |
+   | Branch | `main`, dengan deploy otomatis **dimatikan** |
+   | Region | **Southeast Asia (Singapore)** |
+   | Healthcheck Path | `/api/live` |
+   | Serverless | menyala |
+   | Networking > **Generate Domain** | port `8080` |
 
-4. Klik **Apply** atau **Deploy Blueprint**, lalu tunggu sampai statusnya **Live**. Build pertama bisa beberapa menit. Database masih kosong, jadi aplikasinya belum bisa dipakai. Itu wajar.
+4. Buka **Variables** > **Raw Editor**, lalu tempel ini dan isi yang kosong:
 
-Render hanya menanyakan nilai-nilai ini **sekali**. Mengubahnya nanti lewat menu **Environment** di layanannya.
+   ```
+   APP_ENV=production
+   LOG_LEVEL=info
+   PORT=8080
+   HTTP_ADDR=:8080
+   APP_BASE_URL=https://viastra.pages.dev
+   VAPID_SUBJECT=https://viastra.pages.dev
+   DATABASE_URL=
+   GOOGLE_CLIENT_ID=
+   GOOGLE_CLIENT_SECRET=
+   ALLOWED_EMAILS=
+   INTEGRATION_ENCRYPTION_KEYS=
+   JOBS_TOKEN=
+   VAPID_PRIVATE_KEY=
+   ```
 
-Kalau Blueprint minta kartu pembayaran, batalkan. Buat **New > Web Service** dengan isian ini: repo `viastra`, branch `main`, language **Docker**, root directory `backend`, region **Singapore**, plan **Free**, health check path `/api/live`, Auto-Deploy **Off**. Lalu isi environment variable persis seperti di `render.yaml`.
+   `DATABASE_URL` memakai alamat **pooled** dari Neon. `ALLOWED_EMAILS` berisi email Google kamu, lebih dari satu dipisah koma. Tiga yang terakhir dari langkah 2.
+5. Klik **Deploy** untuk menerapkan perubahannya, lalu tunggu sampai statusnya **Active**.
 
-Setelah jadi, catat dua hal dari halaman layanan `viastra-api`:
+Jangan memilih paket Hobby atau Pro. Kalau Railway minta kartu, berhenti dulu.
 
-- **Alamatnya** di bagian atas halaman, bentuknya `https://viastra-api.onrender.com` (bisa ada tambahan huruf acak). Ini `BACKEND_URL`. **Tanpa garis miring di akhir.**
-- **Deploy Hook** di **Settings**. Ini rahasia, dipakai di langkah 5.
+Setelah jadi, catat tiga hal:
 
-Pastikan juga di Settings, **Auto-Deploy** berstatus **Off**.
+- **Alamatnya**, bentuknya `https://<nama>.up.railway.app`. Ini `BACKEND_URL`. **Tanpa garis miring di akhir.**
+- **Dua ID di alamat browser** saat layanannya terbuka: `railway.com/project/<project>/service/<RAILWAY_SERVICE_ID>?environmentId=<RAILWAY_ENVIRONMENT_ID>`. Keduanya bukan rahasia.
+- **Project token**: **Settings** milik project > **Tokens** > buat token untuk environment `production`. Ini rahasia, dipakai di langkah 5 sebagai `RAILWAY_TOKEN`.
 
 Cek dari laptop (ganti alamatnya dengan punyamu). Jawabannya berisi `status : ok`:
 
 ```powershell
-Invoke-RestMethod https://viastra-api.onrender.com/api/live
+Invoke-RestMethod https://<nama>.up.railway.app/api/live
 ```
+
+30 hari pertama adalah masa Trial. Setelah itu akunnya pindah sendiri ke paket Free, dan region tidak bisa dipilih lagi. Kalau aplikasinya tiba-tiba terasa lambat sekitar akhir Januari 2027, cek region-nya dulu.
 
 ## 4. Cloudflare Pages (frontend)
 
@@ -145,11 +161,11 @@ npx wrangler pages project create viastra --production-branch main
 
 `wrangler login` membuka browser. Klik **Allow**.
 
-Lihat alamat yang dicetak setelah project dibuat. **Harus `https://viastra.pages.dev`.** Kalau ada tambahan huruf, nama itu sudah dipakai orang lain: berhenti di sini, karena `render.yaml`, workflow, dan Google perlu diubah dulu.
+Lihat alamat yang dicetak setelah project dibuat. **Harus `https://viastra.pages.dev`.** Kalau ada tambahan huruf, nama itu sudah dipakai orang lain: berhenti di sini, karena variabel di Railway, workflow, dan Google perlu diubah dulu.
 
 ### Isi `BACKEND_URL`
 
-Salin alamat backend dari Render, lalu:
+Salin alamat backend dari Railway, lalu:
 
 ```powershell
 npx wrangler pages secret put BACKEND_URL --project-name viastra
@@ -186,15 +202,17 @@ Tokennya hanya tampil sekali. Biarkan halamannya terbuka sampai langkah 5 selesa
 
 1. Di repo GitHub: **Settings** > **Environments** > **New environment**, beri nama persis `production`. Kalau sudah ada, buka saja.
 2. Di **Deployment branches and tags**, pilih **Selected branches and tags**, lalu tambahkan `main`. Ini membuat rahasianya hanya bisa dipakai dari `main`.
-3. Di **Environment secrets**, klik **Add secret** lima kali:
+3. Di **Environment secrets**, klik **Add environment secret** lima kali:
 
    | Nama (persis) | Isi |
    | --- | --- |
    | `NEON_DIRECT_URL` | alamat **direct** dari Neon (tanpa `-pooler`) |
-   | `RENDER_DEPLOY_HOOK_URL` | Deploy Hook dari Render |
-   | `BACKEND_URL` | alamat backend di Render, sama dengan yang di Pages |
+   | `RAILWAY_TOKEN` | project token dari Railway |
+   | `BACKEND_URL` | alamat backend di Railway, sama dengan yang di Pages |
    | `CLOUDFLARE_API_TOKEN` | token dari langkah 4 |
    | `CLOUDFLARE_ACCOUNT_ID` | Account ID dari langkah 4 |
+
+4. Di **Environment variables** (bukan secrets), tambahkan `RAILWAY_SERVICE_ID` dan `RAILWAY_ENVIRONMENT_ID`.
 
 ## 6. Deploy pertama
 
@@ -209,8 +227,8 @@ Kalau ada yang merah:
 | Langkah yang gagal | Yang diperiksa |
 | --- | --- |
 | Migrate the database | `NEON_DIRECT_URL` |
-| Start the deploy on Render | `RENDER_DEPLOY_HOOK_URL` |
-| Wait for the new backend | log di Render, dan `BACKEND_URL` di GitHub |
+| Start the deploy on Railway | `RAILWAY_TOKEN` dan dua ID-nya |
+| Wait for the new backend | log di Railway, dan `BACKEND_URL` di GitHub |
 | Deploy the frontend | token dan Account ID Cloudflare |
 | Check the way through Pages | `BACKEND_URL` di Pages. Perbaiki, lalu jalankan workflow lagi |
 
@@ -230,7 +248,7 @@ Sekarang buka `https://viastra.pages.dev` dan coba masuk. **Jangan membuat data 
 
 ## 8. cron-job.org (pengingat dan pembangun server)
 
-Server gratis Render tidur setelah 15 menit tidak ada kunjungan, dan butuh sekitar 1 menit untuk bangun. Dua cronjob ini mengurusnya. Keduanya memanggil **alamat Render langsung**, bukan `viastra.pages.dev`, supaya pengingat tetap jalan walaupun frontend sedang bermasalah.
+Server gratis Railway tidur 5 sampai 10 menit setelah tidak ada lalu lintas, dan bangun lagi saat dikunjungi. Dua cronjob ini mengurusnya. Keduanya memanggil **alamat Railway langsung**, bukan `viastra.pages.dev`, supaya pengingat tetap jalan walaupun frontend sedang bermasalah.
 
 Atur zona waktu akun (atau tiap cronjob) ke **Asia/Jakarta**.
 
@@ -239,7 +257,7 @@ Atur zona waktu akun (atau tiap cronjob) ke **Asia/Jakarta**.
 | Isian | Nilai |
 | --- | --- |
 | Judul | `Viastra jobs` |
-| URL | `https://viastra-api.onrender.com/api/internal/jobs/run` |
+| URL | `https://<nama>.up.railway.app/api/internal/jobs/run` |
 | Jadwal | custom, isi crontab `0,30 5-23 * * *` (tiap 30 menit, pukul 05.00 sampai 23.30) |
 | Request method (tab Advanced) | **POST** |
 | Header (tab Advanced) | nama `Authorization`, isi `Bearer ` diikuti `JOBS_TOKEN` |
@@ -251,16 +269,16 @@ Perhatikan: ada **satu spasi** setelah `Bearer`. Ketik `Bearer ` dulu, lalu temp
 | Isian | Nilai |
 | --- | --- |
 | Judul | `Viastra bangun` |
-| URL | `https://viastra-api.onrender.com/api/live` |
-| Jadwal | custom, isi crontab `*/10 5-23 * * *` (tiap 10 menit, pukul 05.00 sampai 24.00) |
+| URL | `https://<nama>.up.railway.app/api/live` |
+| Jadwal | custom, isi crontab `*/5 5-23 * * *` (tiap 5 menit, pukul 05.00 sampai 24.00) |
 
 ### Yang wajar terjadi
 
-Antara tengah malam dan pukul 05.00 server boleh tidur, jadi pengingat dan sinkronisasi juga berhenti di jam itu. cron-job.org hanya menunggu 30 detik, jadi panggilan pertama pukul 05.00 **bisa tercatat gagal** (timeout) saat server baru bangun. Panggilan berikutnya normal lagi.
+Antara tengah malam dan pukul 05.00 server boleh tidur, jadi pengingat dan sinkronisasi juga berhenti di jam itu. Panggilan pertama pukul 05.00 **bisa tercatat gagal** saat server baru bangun. Panggilan berikutnya normal lagi.
 
 Karena itu, **jangan** nyalakan email untuk setiap kegagalan. Nyalakan email kalau **cronjob dinonaktifkan**. cron-job.org mematikan cronjob yang gagal lebih dari 25 kali berturut-turut.
 
-Coba cronjob 1 dengan tombol **Test run** saat server bangun. Jawabannya harus **200**. Kalau **404**, `JOBS_TOKEN` di Render kosong. Kalau **401**, token di header tidak sama. Kalau **500**, ada job yang gagal: lihat log di Render.
+Coba cronjob 1 dengan tombol **Test run** saat server bangun. Jawabannya harus **200**. Kalau **404**, `JOBS_TOKEN` di Railway kosong. Kalau **401**, token di header tidak sama. Kalau **500**, ada job yang gagal: lihat log di Railway.
 
 ## 9. Memindahkan data dari laptop
 
@@ -306,7 +324,7 @@ Kalau dibuka saat server tidur, muncul pesan bahwa server sedang bangun. Tunggu 
 
 Tidak perlu apa-apa. Setiap kali perubahan digabung ke `main` dan **CI** lulus, workflow **Deploy** jalan sendiri. Kalau mau mengulang deploy, pakai **Run workflow** seperti di langkah 6. Commit yang CI-nya belum lulus ditolak.
 
-Kalau yang diubah hanya nilai di Render (menu **Environment**), pilih tombol simpan yang sekaligus men-deploy. Kalau yang diubah `BACKEND_URL` di Pages, jalankan workflow Deploy lagi.
+Kalau yang diubah hanya nilai di Railway (**Variables**), klik **Deploy** setelah menyimpannya. Kalau yang diubah `BACKEND_URL` di Pages, jalankan workflow Deploy lagi.
 
 ## Kembali ke versi sebelumnya
 
@@ -314,7 +332,7 @@ Kalau yang diubah hanya nilai di Render (menu **Environment**), pilih tombol sim
 
 **Cara cepat, kalau aplikasinya rusak sekarang:**
 
-1. Render > `viastra-api` > **Deploys** (atau **Events**) > pilih deploy yang masih baik > **Rollback**. Di paket gratis, hasil build lama hanya disimpan 7 hari. Kalau tombolnya tidak ada, pakai **Manual Deploy** > **Deploy a specific commit**.
+1. Railway > layanan backend > **Deployments** > titik tiga di deploy yang masih baik > **Rollback**.
 2. Cloudflare > **Workers & Pages** > `viastra` > **Deployments** > titik tiga di versi yang sama > **Rollback to this deployment**.
 
 Kembalikan **keduanya** ke versi yang sama. Penggabungan berikutnya ke `main` akan men-deploy versi terbaru lagi.
@@ -325,13 +343,12 @@ Database **tidak** ikut mundur. Perubahan struktur database tetap ada. Jangan me
 
 | Layanan | Jatah gratis | Kalau habis |
 | --- | --- | --- |
-| Render | 750 jam menyala per bulan untuk seluruh akun | Backend dimatikan sampai bulan depan |
-| Render | bandwidth dan menit build bulanan (lihat halaman **Billing**) | Tanpa kartu: layanan dimatikan, atau build baru ditolak dan versi lama tetap jalan |
+| Railway | $5 pemakaian per bulan (memori, CPU, dan data keluar) | Backend berhenti sampai bulan berikutnya |
 | Neon | 100 CU-jam komputasi per bulan | Database berhenti sampai bulan depan. Data tidak hilang |
 | Neon | 5 GB transfer keluar per bulan | Database berhenti sampai bulan depan |
 | Cloudflare | 100.000 panggilan `/api` per hari | `/api` tidak bisa dipakai sampai pukul 07.00 WIB. Lihat **Settings** > **Runtime** > **Fail open / closed** di project Pages |
 
-Dengan jadwal cron di atas, Render menyala sekitar 670 jam dalam bulan 31 hari. Sisanya tidak banyak, jadi **jangan menambah layanan gratis lain di akun Render yang sama**, dan jangan memperpanjang jam cronjob 2 tanpa menghitung ulang. Angka bisa berubah, jadi sesekali lihat halaman pemakaian di Render dan Neon, terutama di bulan pertama.
+Angka bisa berubah, jadi sesekali lihat halaman pemakaian di Railway dan Neon, terutama di bulan pertama.
 
 Kuota habis tidak pernah boleh diatasi dengan menambahkan kartu.
 
