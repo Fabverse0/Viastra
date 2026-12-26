@@ -350,8 +350,8 @@ func TestConnect(t *testing.T) {
 		"waka_sec":            "invalid_token",
 		"waka_tok_with space": "invalid_token",
 		"waka_" + "0123abcd-0123-4567-89ab-0123456789ab": "api_key_not_supported",
-		"0123abcd-0123-4567-89ab-0123456789ab":      "api_key_not_supported",
-		"waka_tok_somebodyElse":                     "token_refused",
+		"0123abcd-0123-4567-89ab-0123456789ab":           "api_key_not_supported",
+		"waka_tok_somebodyElse":                          "token_refused",
 	} {
 		a.want(422, "POST", path, `{"token":"`+token+`"}`, `{"error":"`+code+`"}`)
 	}
