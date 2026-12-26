@@ -115,6 +115,20 @@ describe('groupByDate', () => {
 	it('shows a recurring task today only while it is open today', () => {
 		expect(show([run, read])).toEqual([['Hari ini: run'], ['Berulang: read']]);
 	});
+
+	it('shows the open occurrence of a task, in whichever order they come', () => {
+		const run = task('run', { recurrenceRule: 'FREQ=DAILY' });
+		const open = { task: run, date: today, status: 'open', plan: null, completedAt: null } as const;
+		const done = { ...open, date: '2026-12-24', status: 'done' } as const;
+		for (const occurrences of [
+			[open, done],
+			[done, open]
+		]) {
+			const columns = groupByDate([run], { date: today, occurrences } as unknown as TaskDay);
+			expect(columns[0][0].key).toBe(today);
+			expect(columns[0][0].items[0].occurrenceDate).toBe(today);
+		}
+	});
 });
 
 it('adds what belongs to today when the list does not reach that far', () => {
