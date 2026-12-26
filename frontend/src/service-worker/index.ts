@@ -2,7 +2,7 @@ import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
 import { openPath, readPush, safePath } from './notifications.js';
-import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
+import { fetchForCache, isApiPath, isHostingFile, shellMatchesBuild } from './rules.js';
 
 const CACHE_PREFIX = 'viastra-';
 const CACHE = `${CACHE_PREFIX}${version}`;
@@ -14,7 +14,9 @@ const toPathname = (path: string) => new URL(path, self.location.href).pathname;
 const SHELL = toPathname('./');
 // Personal data lives under /api, so nothing there may enter the cache.
 const cacheable = (files: ReadonlyArray<{ path: string }>) =>
-	files.map((file) => toPathname(file.path)).filter((path) => !isApiPath(path));
+	files
+		.map((file) => toPathname(file.path))
+		.filter((path) => !isApiPath(path) && !isHostingFile(path));
 const BUILD_FILES = cacheable(immutable);
 const STATIC_FILES = cacheable(assets);
 const PRECACHED = new Set<string>([...BUILD_FILES, ...STATIC_FILES]);

@@ -1,0 +1,17 @@
+# Headers of the static files. Answers of /api come from the function and are not touched.
+/*
+	X-Content-Type-Options: nosniff
+	X-Frame-Options: DENY
+	Referrer-Policy: strict-origin-when-cross-origin
+	Permissions-Policy: camera=(), geolocation=(), microphone=()
+	Content-Security-Policy: base-uri 'self'; frame-ancestors 'none'; object-src 'none'
+
+# Every file here has a hash in its name.
+/_app/immutable/*
+	Cache-Control: public, max-age=31536000, immutable
+
+# These two keep their names from release to release.
+/index.html
+	Cache-Control: no-cache
+/service-worker.js
+	Cache-Control: no-cache
