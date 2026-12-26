@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Goal, GoalEntry, Milestone } from '#lib/api/goals.js';
 import {
+	draftGoal,
 	emptyGoalForm,
 	entryChanges,
 	entryForm,
@@ -35,6 +36,24 @@ const goal: Goal = {
 	completedAt: null,
 	archivedAt: null
 };
+
+describe('draftGoal', () => {
+	// 02:00 on 26 December in Jakarta, so the day of the user is still the 25th.
+	const night = new Date('2026-12-25T19:00:00Z');
+
+	it('opens before the day has arrived from the backend', () => {
+		expect(draftGoal(undefined, undefined, 'Asia/Jakarta', night).startDate).toBe('2026-12-25');
+	});
+
+	it('takes the day of the backend when it is there', () => {
+		expect(draftGoal(undefined, '2026-12-24', 'Asia/Jakarta', night).startDate).toBe('2026-12-24');
+	});
+
+	it('keeps what was typed', () => {
+		const typed = { ...emptyGoalForm('2026-12-01'), title: 'Run' };
+		expect(draftGoal(typed, '2026-12-24', 'Asia/Jakarta', night)).toBe(typed);
+	});
+});
 
 describe('newGoal', () => {
 	const form = {

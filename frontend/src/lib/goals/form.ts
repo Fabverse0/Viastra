@@ -10,6 +10,7 @@ import type {
 	PatchMilestoneInput,
 	ProgressType
 } from '#lib/api/goals.js';
+import { currentDay } from '#lib/dates.js';
 import { formatNumber, readNumber, wholePercent } from '#lib/numbers.js';
 
 /** An empty or wrong text becomes 0, which the backend refuses as an amount. */
@@ -43,6 +44,19 @@ export function emptyGoalForm(today: string): GoalForm {
 		targetValue: '',
 		unit: ''
 	};
+}
+
+/**
+ * The draft that the form of a new goal opens with. It does not wait for the backend,
+ * whose day is taken when it has arrived.
+ */
+export function draftGoal(
+	draft: GoalForm | undefined,
+	today: string | undefined,
+	timeZone: string,
+	now?: Date
+): GoalForm {
+	return draft ?? emptyGoalForm(today ?? currentDay(timeZone, now));
 }
 
 export function goalForm(goal: Goal): GoalForm {

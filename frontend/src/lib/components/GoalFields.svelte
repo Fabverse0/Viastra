@@ -10,8 +10,11 @@
 		areas
 	}: {
 		form: GoalForm;
-		/** Areas that can be chosen. Include the one that is chosen now, even from the archive. */
-		areas: Area[];
+		/**
+		 * Areas that can be chosen. Include the one that is chosen now, even from the archive.
+		 * Undefined while they load.
+		 */
+		areas: Area[] | undefined;
 	} = $props();
 
 	const id = $props.id();
@@ -32,8 +35,8 @@
 	<div>
 		<label for="{id}-area" class="mb-1.5 block text-sm font-semibold">{m.task_area()}</label>
 		<select id="{id}-area" class="field" bind:value={form.areaId} required>
-			<option value="" disabled>{m.goal_choose_area()}</option>
-			{#each areas as area (area.id)}
+			<option value="" disabled>{areas ? m.goal_choose_area() : m.loading()}</option>
+			{#each areas ?? [] as area (area.id)}
 				<option value={area.id}>
 					{areaLabel(area)}
 				</option>
