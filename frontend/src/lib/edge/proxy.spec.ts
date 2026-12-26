@@ -86,7 +86,14 @@ describe('proxy', () => {
 		],
 		['a bad gateway', new Response('bad gateway', { status: 502 })],
 		['an unavailable service', new Response('<html></html>', { status: 503 })],
-		['a gateway timeout', new Response(null, { status: 504 })]
+		['a gateway timeout', new Response(null, { status: 504 })],
+		[
+			'a missing server',
+			new Response('{"code":404}', {
+				status: 404,
+				headers: { 'Content-Type': 'application/json', 'X-Railway-Fallback': 'true' }
+			})
+		]
 	])('reports %s as a server that is starting', async (_, answer) => {
 		const got = await proxy(new Request(`${SITE}/api/me`), BACKEND, answering(answer));
 

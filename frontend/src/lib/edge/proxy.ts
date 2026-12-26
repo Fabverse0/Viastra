@@ -27,7 +27,10 @@ export async function proxy(
 	// comes from the hosting in front of a server that is waking up.
 	const fromHosting =
 		!response.headers.has('X-Request-Id') &&
-		(GATEWAY_ERRORS.has(response.status) || isWebPage(response));
+		(GATEWAY_ERRORS.has(response.status) ||
+			isWebPage(response) ||
+			// Railway answers 404 for a server that is not running at all.
+			response.headers.get('X-Railway-Fallback') === 'true');
 	if (!fromHosting) return response;
 
 	await response.body?.cancel();
