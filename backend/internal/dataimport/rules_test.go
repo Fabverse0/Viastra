@@ -133,6 +133,30 @@ func TestImportChecksEveryRule(t *testing.T) {
 		{"tasks", 702, row{"recurrenceStart": nil}, "", "invalid_recurrence"},
 		{"tasks", 702, row{"dueDate": "2026-12-31"}, "", "invalid_recurrence"},
 		{"tasks", 702, row{"completedAt": "2026-12-20T00:00:00Z"}, "", "invalid_recurrence"},
+		{"tasks", 701, row{"plannedDate": nil}, "", "invalid_plan"},
+		{"tasks", 701, row{"plannedEnd": nil}, "", "invalid_plan"},
+		{"tasks", 701, row{"plannedEnd": "23:00"}, "", "invalid_plan"},
+		{"tasks", 701, row{"plannedDate": "1999-12-31"}, "", "invalid_plan"},
+		{"tasks", 702, row{"plannedDate": "2026-12-31", "plannedStart": "08:00", "plannedEnd": "09:00"}, "", "invalid_recurrence"},
+		{"calendarEvents", 681, row{"title": ""}, "", "invalid_title"},
+		{"calendarEvents", 681, row{"notes": long(10001)}, "", "invalid_notes"},
+		{"calendarEvents", 681, row{"areaId": id(201)}, "areaId", "unknown_reference"},
+		{"calendarEvents", 681, row{"startsAt": nil}, "", "invalid_schedule"},
+		{"calendarEvents", 681, row{"endsAt": "2027-01-07T08:00:00Z"}, "", "invalid_schedule"},
+		{"calendarEvents", 681, row{"endsAt": "2028-02-01T08:00:00Z"}, "", "invalid_schedule"},
+		{"calendarEvents", 681, row{"startsAt": "2027-01-07T08:00:30Z"}, "startsAt", "invalid_value"},
+		{"calendarEvents", 681, row{"startsAt": "1999-01-07T08:00:00Z"}, "startsAt", "invalid_value"},
+		{"calendarEvents", 681, row{"startsAt": secret}, "startsAt", "invalid_value"},
+		{"calendarEvents", 681, row{"startDate": "2027-01-07", "endDate": "2027-01-07"}, "", "invalid_schedule"},
+		{"calendarEvents", 682, row{"endDate": "2027-01-07"}, "", "invalid_schedule"},
+		{"calendarEvents", 682, row{"startDate": "1999-12-31"}, "", "invalid_date"},
+		{"calendarEvents", 682, row{"startTime": "08:00", "endTime": "09:00"}, "", "invalid_schedule"},
+		{"calendarEvents", 681, row{"recurrenceRule": "FREQ=DAILY"}, "", "invalid_schedule"},
+		{"calendarEvents", 683, row{"recurrenceRule": "FREQ=SECONDLY"}, "", "invalid_recurrence_rule"},
+		{"calendarEvents", 683, row{"recurrenceRule": "freq=weekly"}, "", "invalid_recurrence_rule"},
+		{"calendarEvents", 683, row{"recurrenceRule": "FREQ=WEEKLY;BYDAY=FR"}, "", "invalid_recurrence"},
+		{"calendarEvents", 683, row{"endTime": nil}, "", "invalid_schedule"},
+		{"calendarEvents", 683, row{"endTime": "07:00"}, "", "invalid_schedule"},
 		{"notes", 601, row{"title": ""}, "", "invalid_title"},
 		{"notes", 601, row{"body": strings.Repeat("a", 200*1024+1)}, "", "invalid_body"},
 		{"notes", 601, row{"frontmatter": []any{}}, "", "invalid_frontmatter"},
@@ -224,6 +248,30 @@ func TestImportChecksEveryRule(t *testing.T) {
 			archive.Problem{Table: "taskOccurrences", Row: 1, Code: "date_in_future"}},
 		"occurrence done never": {func(f file) { f.rows("taskOccurrences")[0].(row)["completedAt"] = nil },
 			archive.Problem{Table: "taskOccurrences", Row: 1, Field: "completedAt", Code: "invalid_value"}},
+		"occurrence moved badly": {func(f file) { f.rows("taskOccurrences")[1].(row)["plannedStart"] = "08:00" },
+			archive.Problem{Table: "taskOccurrences", Row: 2, Code: "invalid_plan"}},
+		"occurrence done on a later day": {func(f file) { f.rows("taskOccurrences")[1].(row)["plannedDate"] = "2026-12-26" },
+			archive.Problem{Table: "taskOccurrences", Row: 2, Code: "date_in_future"}},
+		"two occurrences moved to one day": {func(f file) {
+			f.rows("taskOccurrences")[0].(row)["plannedDate"] = "2026-12-18"
+			f.rows("taskOccurrences")[1].(row)["plannedDate"] = "2026-12-18"
+		}, archive.Problem{Table: "taskOccurrences", Row: 2, Code: "invalid_occurrence"}},
+		"change of nothing": {func(f file) { f.rows("calendarEventOccurrences")[0].(row)["eventId"] = id(701) },
+			archive.Problem{Table: "calendarEventOccurrences", Row: 1, Field: "eventId", Code: "unknown_reference"}},
+		"change of an event that happens once": {func(f file) { f.rows("calendarEventOccurrences")[0].(row)["eventId"] = id(681) },
+			archive.Problem{Table: "calendarEventOccurrences", Row: 1, Code: "invalid_occurrence"}},
+		"change on another day": {func(f file) { f.rows("calendarEventOccurrences")[0].(row)["occurrenceDate"] = "2027-01-15" },
+			archive.Problem{Table: "calendarEventOccurrences", Row: 1, Code: "invalid_occurrence"}},
+		"change twice": {func(f file) { f.rows("calendarEventOccurrences")[1].(row)["occurrenceDate"] = "2027-01-14" },
+			archive.Problem{Table: "calendarEventOccurrences", Row: 2, Code: "invalid_occurrence"}},
+		"change without one": {func(f file) { f.rows("calendarEventOccurrences")[1].(row)["cancelled"] = false },
+			archive.Problem{Table: "calendarEventOccurrences", Row: 2, Code: "invalid_occurrence"}},
+		"move without hours": {func(f file) {
+			f.rows("calendarEventOccurrences")[0].(row)["startTime"] = nil
+			f.rows("calendarEventOccurrences")[0].(row)["endTime"] = nil
+		}, archive.Problem{Table: "calendarEventOccurrences", Row: 1, Code: "invalid_schedule"}},
+		"move that ends first": {func(f file) { f.rows("calendarEventOccurrences")[0].(row)["endTime"] = "09:00" },
+			archive.Problem{Table: "calendarEventOccurrences", Row: 1, Code: "invalid_schedule"}},
 		"fourth focus": {func(f file) { f.rows("dailyFocus")[0].(row)["position"] = 4 },
 			archive.Problem{Table: "dailyFocus", Row: 1, Code: "invalid_focus"}},
 		"focus slot twice": {func(f file) { f.rows("dailyFocus")[2].(row)["position"] = 1 },
@@ -283,7 +331,7 @@ func TestImportChecksEveryRule(t *testing.T) {
 
 // beforeAchievements leaves what an export had before achievements and manifesting.
 func beforeAchievements(f file) {
-	for _, table := range []string{"achievements", "affirmations", "visionItems", "wishlistItems"} {
+	for _, table := range []string{"achievements", "affirmations", "visionItems", "wishlistItems", "calendarEvents", "calendarEventOccurrences"} {
 		delete(f, table)
 	}
 	f["inboxItems"] = f.rows("inboxItems")[:1]

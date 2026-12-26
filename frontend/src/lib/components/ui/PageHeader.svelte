@@ -32,6 +32,7 @@
 		<div class="flex flex-wrap gap-2 max-md:mt-4">{@render actions()}</div>
 	{/if}
 	{#if tabs}
-		<div class="max-md:mt-4 md:w-full">{@render tabs()}</div>
+		<!-- Below the round buttons in the corner of a phone, which would leave no room for the last tab. -->
+		<div class="max-md:clear-both max-md:pt-4 md:w-full">{@render tabs()}</div>
 	{/if}
 </div>

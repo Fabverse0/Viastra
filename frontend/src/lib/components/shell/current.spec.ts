@@ -9,6 +9,10 @@ it.each([
 	['/(app)/tasks', '/(app)/tasks/[id]', 'true'],
 	['/(app)/goals', '/(app)/goals/import', 'true'],
 	['/(app)/goals', '/(app)/tasks', undefined],
+	['/(app)/goals', '/(app)/vision/wishlist/[id]', 'true'],
+	['/(app)/timeline', '/(app)/reviews', 'true'],
+	['/(app)/timeline', '/(app)/achievements/[id]', 'true'],
+	['/(app)', '/(app)/reviews', undefined],
 	['/(app)/tasks', null, undefined]
 ] as const)('%s while %s is open: %s', (place, routeId, state) => {
 	expect(currentState(place, routeId)).toBe(state);

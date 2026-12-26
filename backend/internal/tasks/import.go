@@ -9,21 +9,53 @@ import (
 
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
 	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
 )
+
+// addedPlan gives a file from before plans none.
+var addedPlan = map[string]string{"plannedDate": "null", "plannedStart": "null", "plannedEnd": "null"}
+
+// storedPlan returns a plan of a file as the API takes it, so that both follow the same
+// rules. Hours without a day are refused.
+func storedPlan(p plan) (*planInput, error) {
+	if !p.date.Valid {
+		if p.start.Valid || p.end.Valid {
+			return nil, errInvalidPlan
+		}
+		return nil, nil
+	}
+	in := &planInput{Date: p.date.Time.Format(time.DateOnly)}
+	if p.start.Valid {
+		in.StartTime = new(day.FormatClock(clockOf(p.start)))
+	}
+	if p.end.Valid {
+		in.EndTime = new(day.FormatClock(clockOf(p.end)))
+	}
+	return in, nil
+}
 
 // Import writes the tasks, their touched occurrences and the daily focus of an export
 // to an account without any. Areas and goals must have been imported before.
 func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 	tasks := archive.Read(in, archive.Table[exportedTask]{
 		Name: "tasks", Kind: links.TypeTask,
-		Nullable: []string{"areaId", "milestoneId", "dueDate", "recurrenceRule", "recurrenceStart", "completedAt", "archivedAt"},
+		Nullable: []string{
+			"areaId", "milestoneId", "dueDate", "recurrenceRule", "recurrenceStart", "completedAt", "archivedAt",
+			"plannedDate", "plannedStart", "plannedEnd",
+		},
+		Added: addedPlan,
 	}, func(row *exportedTask) (stored tasksdb.RestoreTasksParams, err error) {
+		planned, err := storedPlan(plan{row.PlannedDate, row.PlannedStart, row.PlannedEnd})
+		if err != nil {
+			return stored, err
+		}
 		fields := taskFields{
 			Title: request.Sent(row.Title), Notes: request.Sent(row.Notes), DueDate: request.SentOrNull(archive.Date(row.DueDate)),
 			RecurrenceRule:  request.SentOrNull(archive.TextOrNil(row.RecurrenceRule)),
 			RecurrenceStart: request.SentOrNull(archive.Date(row.RecurrenceStart)),
+			Plan:            request.SentOrNull(planned),
 		}
 		task, err := fields.apply(taskRow(*row), time.Time{})
 		if err != nil {
@@ -46,9 +78,9 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		task pgtype.UUID
 		date time.Time
 	}
-	touched := map[taskDay]bool{}
+	touched, movedTo := map[taskDay]bool{}, map[taskDay]bool{}
 	occurrences := archive.Read(in, archive.Table[exportedOccurrence]{
-		Name: "taskOccurrences", Nullable: []string{"completedAt"},
+		Name: "taskOccurrences", Nullable: []string{"completedAt", "plannedDate", "plannedStart", "plannedEnd"}, Added: addedPlan,
 	}, func(row *exportedOccurrence) (stored tasksdb.RestoreOccurrencesParams, err error) {
 		if _, err := in.Refer("taskId", links.TypeTask, &row.TaskID); err != nil {
 			return stored, err
@@ -60,7 +92,15 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		if !done && row.Status != "skipped" && row.Status != "open" {
 			return stored, errInvalidStatus
 		}
-		if done && row.OccurrenceDate.Time.After(in.LatestDay()) {
+		planned, err := storedPlan(plan{row.PlannedDate, row.PlannedStart, row.PlannedEnd})
+		if err == nil {
+			_, err = parsePlan(planned)
+		}
+		if err != nil {
+			return stored, err
+		}
+		on := occurrence{row.OccurrenceDate.Time, tasksdb.TaskOccurrence{PlannedDate: row.PlannedDate}}.day()
+		if done && on.After(in.LatestDay()) {
 			return stored, errDateInFuture
 		}
 		if done != row.CompletedAt.Valid {
@@ -71,6 +111,13 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 			return stored, errInvalidOccurrence
 		}
 		touched[at] = true
+		if !on.Equal(at.date) {
+			target := taskDay{row.TaskID, on}
+			if movedTo[target] {
+				return stored, errInvalidOccurrence
+			}
+			movedTo[target] = true
+		}
 		row.UserID = userID
 		return tasksdb.RestoreOccurrencesParams(*row), nil
 	})

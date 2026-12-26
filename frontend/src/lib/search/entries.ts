@@ -1,14 +1,20 @@
 import type { Component } from 'svelte';
 import type { IconComponentProps } from 'phosphor-svelte';
+import BinocularsIcon from 'phosphor-svelte/lib/BinocularsIcon';
+import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
 import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon';
+import ClipboardTextIcon from 'phosphor-svelte/lib/ClipboardTextIcon';
+import GiftIcon from 'phosphor-svelte/lib/GiftIcon';
 import NotebookIcon from 'phosphor-svelte/lib/NotebookIcon';
 import SunIcon from 'phosphor-svelte/lib/SunIcon';
 import TargetIcon from 'phosphor-svelte/lib/TargetIcon';
 import TrayIcon from 'phosphor-svelte/lib/TrayIcon';
+import TrophyIcon from 'phosphor-svelte/lib/TrophyIcon';
 import { resolve } from '$app/paths';
-import type { SearchResult, SearchType } from '#lib/api/search.js';
+import type { SearchResult } from '#lib/api/search.js';
 import { formatShortDay } from '#lib/dates.js';
 import type { Attention } from '#lib/components/shell/attention.js';
+import { calendarHref, reviewLabel } from '#lib/notes/targets.js';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Something that can be opened from the search panel. */
@@ -21,20 +27,9 @@ export type Entry = {
 	late?: boolean;
 };
 
-/** The types with a page to open. Reviews, achievements and the vision board have none yet. */
-export const searchable = [
-	'task',
-	'goal',
-	'milestone',
-	'note',
-	'inbox_item',
-	'daily_log'
-] as const satisfies SearchType[];
-
 const join = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
 
-/** Undefined for a result without a page. */
-export function searchEntry(result: SearchResult): Entry | undefined {
+export function searchEntry(result: SearchResult): Entry {
 	const { id, type, snippet, completed } = result;
 	const key = `${type}-${id}`;
 	const due = result.date && m.search_due({ date: formatShortDay(result.date) });
@@ -87,6 +82,54 @@ export function searchEntry(result: SearchResult): Entry | undefined {
 				href: resolve('/(app)/log/[date]', { date: result.date }),
 				title: snippet,
 				detail: join(m.search_log(), formatShortDay(result.date))
+			};
+		case 'review':
+			return {
+				key,
+				icon: ClipboardTextIcon,
+				href: resolve('/(app)/reviews/[kind]/[date]', { kind: result.kind, date: result.date }),
+				title: snippet,
+				detail: join(reviewLabel(result.kind), formatShortDay(result.date))
+			};
+		case 'achievement':
+			return {
+				key,
+				icon: TrophyIcon,
+				href: resolve('/(app)/achievements/[id]', { id }),
+				title: result.title,
+				detail: join(m.note_achievement(), formatShortDay(result.date))
+			};
+		case 'wishlist_item':
+			return {
+				key,
+				icon: GiftIcon,
+				href: resolve('/(app)/vision/wishlist/[id]', { id }),
+				title: result.title,
+				detail: join(m.note_wish(), completed && m.search_fulfilled())
+			};
+		case 'vision_item':
+			return {
+				key,
+				icon: BinocularsIcon,
+				href: resolve('/(app)/vision/board/[id]', { id }),
+				title: result.title,
+				detail: m.nav_vision_board()
+			};
+		case 'event':
+			return {
+				key,
+				icon: CalendarBlankIcon,
+				href: calendarHref({ event: id }),
+				title: result.title,
+				detail: join(m.note_event(), formatShortDay(result.date))
+			};
+		case 'affirmation':
+			return {
+				key,
+				icon: BinocularsIcon,
+				href: resolve('/(app)/vision') + '?view=affirmations',
+				title: snippet,
+				detail: m.nav_affirmations()
 			};
 	}
 }

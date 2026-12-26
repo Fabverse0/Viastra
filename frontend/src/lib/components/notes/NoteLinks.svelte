@@ -12,7 +12,7 @@
 		<ul class="mt-2">
 			{#each list.items as item (item.type + item.id)}
 				<li>
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- Resolved by itemHref. -->
 					<a
 						class="flex min-h-12 flex-wrap items-baseline gap-x-2 py-3 wrap-anywhere"
 						href={itemHref(item)}
@@ -21,6 +21,7 @@
 						<span class="font-semibold underline underline-offset-4">{itemTitle(item)}</span>
 						{#if item.archived}<span class="chip">{m.tasks_archived()}</span>{/if}
 					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</li>
 			{:else}
 				<li class="text-sm text-ink-soft">{m.note_no_links()}</li>

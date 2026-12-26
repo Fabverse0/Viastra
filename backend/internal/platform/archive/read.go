@@ -146,6 +146,7 @@ type Reader struct {
 	// mask turns the IDs of the file into new ones.
 	mask [16]byte
 
+	stopped  func() bool
 	links    int
 	problems []Problem
 	hasMore  bool
@@ -339,6 +340,9 @@ func Read[Row, Stored any](in *Reader, table Table[Row], check func(row *Row) (S
 		if in.hasMore {
 			break // The answer is complete.
 		}
+		if in.stopped != nil && in.stopped() {
+			break
+		}
 		id, row, err := decode(in, table, columns, raw)
 		// Later rows may refer to this one even when it has another problem. That
 		// problem is then reported once instead of in every row that refers to it.
@@ -509,6 +513,12 @@ func (in *Reader) Reject(table string, err error) {
 	problem := rowProblem(err)
 	problem.Table = table
 	in.add(problem)
+}
+
+// StopWith makes Read leave out the remaining rows once ctx has ended. What was read is
+// then incomplete, and so are the problems.
+func (in *Reader) StopWith(ctx context.Context) {
+	in.stopped = func() bool { return ctx.Err() != nil }
 }
 
 // OK reports whether the file has no problem so far.

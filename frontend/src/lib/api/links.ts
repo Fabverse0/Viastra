@@ -28,7 +28,9 @@ export type LinkedItem =
 	/** The date is the day of the log. */
 	| Item<'daily_log', { title: null; date: string }>
 	/** The date is the start of the period. */
-	| Item<'review', { title: null; date: string; kind: ReviewKind }>;
+	| Item<'review', { title: null; date: string; kind: ReviewKind }>
+	/** The date is its first day. */
+	| Item<'event', { title: string; date: string }>;
 
 export type LinkType = LinkedItem['type'];
 export type LinkList = { items: LinkedItem[]; hasMore: boolean };

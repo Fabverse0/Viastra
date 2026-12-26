@@ -42,6 +42,10 @@ export const tables: Record<DataTable, () => string> = {
 	inboxItems: m.data_inbox,
 	dailyLogs: m.data_logs,
 	reviews: m.data_reviews,
+	githubRepos: m.data_repos,
+	githubCommitDays: m.data_commit_days,
+	codingDays: m.data_coding_days,
+	codingTimes: m.data_coding_times,
 	timelineEvents: m.data_timeline
 };
 
