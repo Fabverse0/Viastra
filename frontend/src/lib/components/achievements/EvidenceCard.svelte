@@ -91,8 +91,8 @@
 	}
 
 	/** The link is gone, but what was typed for it can still become a new one. */
-	function keepTyped(used: string) {
-		if (!differs(forms[NEW], blank)) {
+	function keepTyped(used: string, { link }: Place) {
+		if (differs(forms[used], link) && !differs(forms[NEW], blank)) {
 			forms[NEW] = forms[used];
 			delete forms[used];
 			chosen = undefined;
@@ -113,7 +113,7 @@
 		const used = key;
 		await change(
 			(list) => (place ? replaceLink(list, place, link) : addLink(list, link)),
-			place ? () => keepTyped(used) : m.achievement_link_full,
+			place ? () => keepTyped(used, place) : m.achievement_link_full,
 			() => {
 				delete forms[used];
 				editing = false;
