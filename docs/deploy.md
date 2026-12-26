@@ -132,7 +132,9 @@ Invoke-RestMethod https://viastra-api.onrender.com/api/live
 
 ## 4. Cloudflare Pages (frontend)
 
-### Buat project
+### Siapkan project
+
+Kalau project `viastra` sudah dibuat lewat dashboard, lewati baris terakhir.
 
 ```powershell
 cd frontend
@@ -238,7 +240,7 @@ Atur zona waktu akun (atau tiap cronjob) ke **Asia/Jakarta**.
 | --- | --- |
 | Judul | `Viastra jobs` |
 | URL | `https://viastra-api.onrender.com/api/internal/jobs/run` |
-| Jadwal | setiap 30 menit, di menit 0 dan 30, semua jam |
+| Jadwal | custom, isi crontab `0,30 5-23 * * *` (tiap 30 menit, pukul 05.00 sampai 23.30) |
 | Request method (tab Advanced) | **POST** |
 | Header (tab Advanced) | nama `Authorization`, isi `Bearer ` diikuti `JOBS_TOKEN` |
 
@@ -254,7 +256,7 @@ Perhatikan: ada **satu spasi** setelah `Bearer`. Ketik `Bearer ` dulu, lalu temp
 
 ### Yang wajar terjadi
 
-Antara pukul 00.30 dan 05.00 server boleh tidur. cron-job.org hanya menunggu 30 detik, jadi panggilan job di jam itu **bisa tercatat gagal** (timeout). Hal yang sama bisa terjadi sekali sekitar pukul 05.00.
+Antara tengah malam dan pukul 05.00 server boleh tidur, jadi pengingat dan sinkronisasi juga berhenti di jam itu. cron-job.org hanya menunggu 30 detik, jadi panggilan pertama pukul 05.00 **bisa tercatat gagal** (timeout) saat server baru bangun. Panggilan berikutnya normal lagi.
 
 Karena itu, **jangan** nyalakan email untuk setiap kegagalan. Nyalakan email kalau **cronjob dinonaktifkan**. cron-job.org mematikan cronjob yang gagal lebih dari 25 kali berturut-turut.
 

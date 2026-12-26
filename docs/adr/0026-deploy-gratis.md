@@ -41,7 +41,7 @@ Viastra akan dipakai setiap hari, dengan syarat semuanya gratis dan tidak ada ka
 
 10. **Health check Render memakai `/api/live`, yang tidak menyentuh database.** Render memanggilnya beberapa detik sekali. Kalau memakai `/health`, Neon tidak pernah tidur dan jatah komputasinya habis di tengah bulan.
 11. **cron-job.org memanggil alamat Render langsung**, bukan `viastra.pages.dev`:
-    - `POST /api/internal/jobs/run` setiap 30 menit di menit 00 dan 30 (ADR 0020).
+    - `POST /api/internal/jobs/run` setiap 30 menit di menit 00 dan 30 (ADR 0020), dari pukul 05.00 sampai 23.30.
     - `GET /api/live` setiap 10 menit dari pukul 05.00 sampai 24.00, supaya server tidak tidur di jam pemakaian.
 
     Lewat Pages tidak ada untungnya: panggilan tanpa browser tidak butuh satu alamat, setiap panggilan memakan jatah Functions, dan deploy frontend yang rusak akan ikut menghentikan pengingat.
@@ -59,7 +59,7 @@ Viastra akan dipakai setiap hari, dengan syarat semuanya gratis dan tidak ada ka
 
 - Migration harus tetap cocok dengan versi backend sebelumnya, karena server lama masih melayani sampai yang baru siap. Kalau deploy gagal setelah migration, struktur database sudah baru sementara aplikasinya masih lama.
 - Mengembalikan versi lewat dashboard tidak mengembalikan database.
-- cron-job.org hanya menunggu 30 detik, sedangkan server yang tidur butuh sekitar 1 menit. Panggilan job antara pukul 00.30 dan 05.00 bisa tercatat gagal. Job-nya mengejar pada panggilan berikutnya.
+- cron-job.org hanya menunggu 30 detik, sedangkan server yang tidur butuh sekitar 1 menit. Karena itu job tidak dipanggil antara tengah malam dan pukul 05.00, dan panggilan pertama pukul 05.00 bisa tercatat gagal. Pengingat dan sinkronisasi berhenti di jam itu.
 - Render memberi 750 jam per bulan untuk seluruh akun. Jadwal di atas memakai sekitar 670 jam dalam bulan 31 hari, jadi tidak ada tempat untuk layanan gratis kedua di akun yang sama.
 - `MCP_TRUSTED_PROXIES` dikosongkan, karena alamat proxy di depan server tidak tetap. Batas percobaan MCP jadi berlaku bersama untuk semua pemanggil.
 - Menjalankan workflow lagi untuk commit yang sama tidak bisa menunggu versi baru, karena nomornya tidak berubah. Langkah frontend bisa berjalan selagi Render masih men-deploy ulang.
