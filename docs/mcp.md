@@ -15,35 +15,11 @@ Di Viastra, sambungan ini hanya bisa membaca data yang kamu buka dan mengirim us
 
 Token adalah kunci untuk satu program AI. Buat satu token untuk setiap program, supaya kamu tahu siapa yang membaca dan bisa mencabutnya satu per satu.
 
-Di aplikasi, buka pengaturan akses AI, lalu buat token baru. Isi namanya, masa berlakunya (1 sampai 90 hari), dan apa saja yang boleh dilihat. Token hanya tampil sekali, jadi langsung lanjut ke langkah 2.
+Di aplikasi, buka Pengaturan, lalu Akses AI, lalu buat token baru. Isi namanya, masa berlakunya (1 sampai 90 hari), dan apa saja yang boleh dibaca. Token hanya tampil sekali, jadi langsung lanjut ke langkah 2. Halaman itu juga menampilkan perintah untuk langkah 2 dan 3 dengan alamat aplikasimu.
 
-> Halaman pengaturannya masih dibuat. Sebelum halamannya ada, token bisa dibuat lewat konsol browser. Buka Viastra di browser, tekan F12, pilih Console, lalu jalankan:
->
-> ```js
-> const { areas } = await (await fetch('/api/areas')).json();
-> console.table(areas.map(({ id, name }) => ({ id, name })));
-> ```
->
-> Salin `id` area yang mau dibuka, lalu:
->
-> ```js
-> const answer = await fetch('/api/ai/tokens', {
->   method: 'POST',
->   headers: { 'Content-Type': 'application/json' },
->   body: JSON.stringify({
->     name: 'Claude Code',
->     expiresInDays: 30,
->     kinds: ['goals', 'tasks', 'timeline'],
->     areaIds: ['ID-AREA-DI-SINI'],
->     mayPropose: true
->   })
-> });
-> console.log((await answer.json()).secret);
-> ```
+Yang bisa dibuka:
 
-Pilihan untuk `kinds`:
-
-| Pilihan | Yang terbuka |
+| Nama di API | Yang terbuka |
 | --- | --- |
 | `goals` | Goal, milestone, dan progresnya |
 | `tasks` | Tugas yang selesai |
@@ -56,7 +32,7 @@ Pilihan untuk `kinds`:
 
 Dua hal yang sering bikin bingung:
 
-- Tugas dan pencapaian yang tidak punya area hanya terlihat kalau `withoutArea` diisi `true`.
+- Tugas dan pencapaian yang tidak punya area hanya terlihat kalau pilihan "Tugas dan pencapaian tanpa area" dinyalakan.
 - Catatan yang menautkan sesuatu yang tertutup, misalnya goal Keuangan, ikut tersembunyi seluruhnya. Tautannya memuat judul goal itu.
 
 ## 2. Simpan token di Windows
