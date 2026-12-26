@@ -127,6 +127,10 @@
 				{@render resultLink(resolve('/(app)/tasks/[id]', { id: current.resultId }))}
 			{:else if current.resultId !== null && current.resultType === 'note'}
 				{@render resultLink(resolve('/(app)/notes/[id]', { id: current.resultId }))}
+			{:else if current.resultId !== null && current.resultType === 'achievement'}
+				{@render resultLink(resolve('/(app)/achievements/[id]', { id: current.resultId }))}
+			{:else if current.resultId !== null && current.resultType === 'wishlist_item'}
+				{@render resultLink(resolve('/(app)/vision/wishlist/[id]', { id: current.resultId }))}
 			{/if}
 		</p>
 	{/if}

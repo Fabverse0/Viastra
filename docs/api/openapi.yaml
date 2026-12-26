@@ -72,6 +72,9 @@ info:
     the day before. This decides what "today" means everywhere, including which dates are in
     the future.
 
+    Events and plans have dates and clock times, as `HH:MM`, of the user. The date is one of their
+    own days, so 01:00 on Friday is sent and returned as Thursday at 01:00.
+
     ## Live updates
     A page that stays open can listen to `GET /api/events` to hear that data may have changed on
     another device. Every write by a signed-in user that succeeds is announced there, except the
@@ -103,6 +106,8 @@ tags:
     description: Goals with their milestones and progress entries.
   - name: Tasks
     description: Tasks, recurring tasks and the daily focus.
+  - name: Calendar
+    description: Events, together with planned tasks and deadlines.
   - name: Inbox
     description: Quick thoughts that become something else later.
   - name: Daily logs
@@ -912,6 +917,12 @@ paths:
         - {name: areaId, in: query, schema: {type: string, format: uuid}}
         - {name: milestoneId, in: query, schema: {type: string, format: uuid}}
         - {name: status, in: query, schema: {type: string, enum: [open, completed]}}
+        - name: unscheduled
+          in: query
+          description: |
+            Only open one-off tasks without a plan for today or later. A task whose planned day is over
+            is one of them, and still has that plan.
+          schema: {type: boolean, default: false}
         - {$ref: "#/components/parameters/Archived"}
         - {$ref: "#/components/parameters/Limit"}
         - {$ref: "#/components/parameters/Cursor"}
@@ -944,6 +955,7 @@ paths:
                       - invalid_milestone_id
                       - invalid_archived
                       - invalid_status
+                      - invalid_unscheduled
                       - invalid_limit
                       - invalid_cursor
         "500": {$ref: "#/components/responses/Internal"}
@@ -1001,13 +1013,14 @@ paths:
                       - invalid_date
                       - invalid_recurrence_rule
                       - invalid_recurrence
+                      - invalid_plan
         "500": {$ref: "#/components/responses/Internal"}
   /api/tasks/consistency:
     get:
       tags: [Tasks]
       operationId: getConsistency
       summary: Get the consistency score
-      description: How many occurrences of recurring tasks were done, over the last days up to today.
+      description: How many occurrences of recurring tasks were done, over the last days up to today. One that was moved counts on its new day.
       parameters:
         - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 366, default: 7}}
       responses:
@@ -1065,6 +1078,10 @@ paths:
         A task that does not recur yet needs `recurrenceStart` together with its rule. When the rule
         of a recurring task changes after it has started, the new rule starts today, unless
         `recurrenceStart` is sent too. `"recurrenceRule": null` also clears `recurrenceStart`.
+
+        When a task starts to recur, its plan goes to the occurrence of that day, if the rule has one.
+        When the rule or the start changes, open occurrences that were moved go back, unless the new
+        rule still has their date (or it is from before today) and leaves their new day free.
       parameters:
         - {$ref: "#/components/parameters/ClientId"}
       requestBody:
@@ -1109,18 +1126,23 @@ paths:
                       - invalid_date
                       - invalid_recurrence_rule
                       - invalid_recurrence
+                      - invalid_plan
         "500": {$ref: "#/components/responses/Internal"}
   /api/tasks/{id}/occurrences/{date}:
     parameters:
       - {$ref: "#/components/parameters/ItemId"}
-      - {name: date, in: path, required: true, schema: {type: string, format: date}}
+      - name: date
+        in: path
+        required: true
+        description: The date that the rule gives the occurrence, also after it was moved.
+        schema: {type: string, format: date}
     put:
       tags: [Tasks]
       operationId: setOccurrenceStatus
       summary: Complete, skip or reopen an occurrence
       description: |
         The date must follow from the rule of the task, or have been changed before. A future
-        occurrence can be skipped but not done.
+        occurrence can be skipped but not done. What counts is the day that it was moved to.
       parameters:
         - {$ref: "#/components/parameters/ClientId"}
       requestBody:
@@ -1157,6 +1179,58 @@ paths:
                 allOf: [{$ref: "#/components/schemas/Error"}]
                 properties: {error: {enum: [invalid_status, invalid_occurrence, date_in_future]}}
         "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Tasks]
+      operationId: planOccurrence
+      summary: Move one occurrence, or give it hours
+      description: |
+        Only this occurrence changes, and its status stays with it. `"plan": null` puts it back on its
+        own date. `occurrence_exists` means that the day has an occurrence of the same task already,
+        also a done or skipped one. A done occurrence cannot go to a future day. `invalid_occurrence`
+        means that the task has no occurrence of this date, or that it cannot go back to its own date
+        because the rule no longer has it.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                plan:
+                  type: [object, "null"]
+                  required: [date]
+                  additionalProperties: false
+                  properties:
+                    date: {type: string, format: date}
+                    startTime: {type: [string, "null"], description: "`HH:MM`. Both times or none."}
+                    endTime: {type: [string, "null"]}
+            example: {plan: {date: "2027-01-06", startTime: "06:00", endTime: "07:00"}}
+      responses:
+        "200":
+          description: The occurrence as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/TaskOccurrence"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [task_archived, occurrence_exists]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_plan, invalid_occurrence, date_in_future]}}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/focus:
     get:
       tags: [Tasks]
@@ -1164,7 +1238,7 @@ paths:
       summary: Count the focuses of a period
       description: |
         Only days with at least one focus, the oldest first. A focus is done as in the day view: the
-        task is completed, whenever that happened, or its occurrence of that day is done. A skipped
+        task is completed, whenever that happened, or an occurrence on that day is done. A skipped
         occurrence is not done, and an archived task is not counted. Computed when read, so reopening
         a task changes its days. `date` is the day the focus was chosen for, which changes at 03.00.
       parameters:
@@ -1249,6 +1323,226 @@ paths:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
                 properties: {error: {enum: [invalid_focus, invalid_focus_task, invalid_focus_date]}}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/calendar:
+    get:
+      tags: [Calendar]
+      operationId: getCalendar
+      summary: Get everything in the calendar
+      description: |
+        Events, planned tasks and deadlines on the days of a period. Something that runs past 03:00
+        is on both of its days, and one that ends at 03:00 sharp is not on the next. An event or
+        plan that the clock skips starts when the clock jumps. Notes are left out.
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - name: to
+          in: query
+          required: true
+          description: The last day, included. At most 62 days from `from`, counting both.
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: The calendar.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Calendar"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_range]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/calendar/events:
+    get:
+      tags: [Calendar]
+      operationId: listEvents
+      summary: List events
+      description: The last changed first. Mostly to find archived ones. Use `getCalendar` for a period.
+      parameters:
+        - {$ref: "#/components/parameters/Archived"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, nextCursor]
+                additionalProperties: false
+                properties:
+                  events:
+                    type: array
+                    items: {$ref: "#/components/schemas/Event"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_archived, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [Calendar]
+      operationId: createEvent
+      summary: Create an event
+      description: |
+        The body may be 128 KiB. `startDate` is required, and without `endDate` the event ends on the
+        same day. An event that is not `allDay` needs `startTime` and `endTime`. `404` means the area.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/EventInputFields"}]
+              required: [title, startDate]
+              unevaluatedProperties: false
+            example:
+              title: Lecture
+              startDate: "2027-01-07"
+              startTime: "08:00"
+              endTime: "09:40"
+              recurrenceRule: FREQ=WEEKLY
+      responses:
+        "201":
+          description: The new event.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422": {$ref: "#/components/responses/InvalidEvent"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/calendar/events/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    get:
+      tags: [Calendar]
+      operationId: getEvent
+      summary: Get an event
+      responses:
+        "200":
+          description: The event.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    patch:
+      tags: [Calendar]
+      operationId: patchEvent
+      summary: Change or archive an event
+      description: |
+        The body may be 128 KiB. `404` can mean the area. A date or time that is not sent stays, so moving
+        an event to another day takes both dates. `allDay` drops the times, and turning it off needs
+        both again.
+
+        A change of a repeating event is for all its occurrences, past ones included. Changed
+        occurrences that the new rule no longer has are dropped, and so are moves when `allDay`
+        changes. To keep the past, end the old event with `UNTIL` and create a new one.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf: [{$ref: "#/components/schemas/EventInputFields"}]
+              unevaluatedProperties: false
+              properties:
+                archived: {type: boolean}
+            example: {startTime: "09:00", endTime: "10:40"}
+      responses:
+        "200":
+          description: The event as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [area_archived]}}
+        "422": {$ref: "#/components/responses/InvalidEvent"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/calendar/events/{id}/occurrences/{date}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+      - name: date
+        in: path
+        required: true
+        description: The date that the rule gives the occurrence, also after it was moved.
+        schema: {type: string, format: date}
+    patch:
+      tags: [Calendar]
+      operationId: patchEventOccurrence
+      summary: Move or cancel one occurrence of a repeating event
+      description: |
+        The other occurrences stay as they are. A part of `move` that is not sent stays where the
+        occurrence is now. `"move": null` puts it back, and so does moving it to where the rule has it.
+        An occurrence that is cancelled keeps its move for when it is taken back.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                cancelled: {type: boolean}
+                move:
+                  type: [object, "null"]
+                  additionalProperties: false
+                  properties:
+                    startDate: {type: string, format: date}
+                    startTime: {type: [string, "null"], description: "`HH:MM`. Only for an event with hours."}
+                    endDate: {type: string, format: date}
+                    endTime: {type: [string, "null"], description: "`HH:MM`. Only for an event with hours."}
+            example: {move: {startDate: "2027-01-15", startTime: "10:00", endDate: "2027-01-15", endTime: "11:40"}}
+      responses:
+        "200":
+          description: The whole event as now stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not possible in the current state.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [event_archived]}}
+        "422":
+          description: A value breaks a rule. `invalid_occurrence` means that the event has none on this date.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_date, invalid_time, invalid_schedule, invalid_occurrence]}}
         "500": {$ref: "#/components/responses/Internal"}
 
   /api/inbox:
@@ -1804,6 +2098,7 @@ paths:
                 content: {type: string, description: Markdown. At most 200 KiB.}
                 nextFocus: {type: string, maxLength: 200, description: One line. Empty clears it.}
                 completed: {type: boolean}
+                expectedUpdatedAt: {type: [string, "null"], format: date-time, description: "Matches updatedAt. Send null for a review that is not stored yet."}
             example:
               content: A steady week.
               nextFocus: Sleep before eleven
@@ -1816,6 +2111,13 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The stored version changed. Read it again before retrying.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [stale_edit]}}
         "422":
           description: A value breaks a rule.
           content:
@@ -3189,6 +3491,26 @@ components:
           schema:
             allOf: [{$ref: "#/components/schemas/Error"}]
             properties: {error: {enum: [not_found]}}
+    InvalidEvent:
+      description: |
+        A value breaks a rule. `invalid_schedule` means that the event does not end after it starts,
+        lasts too long, or has times while it is `allDay`. `invalid_recurrence` means that the start is
+        not a date of the rule.
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties:
+              error:
+                enum:
+                  - invalid_title
+                  - invalid_notes
+                  - invalid_area_id
+                  - invalid_date
+                  - invalid_time
+                  - invalid_schedule
+                  - invalid_recurrence_rule
+                  - invalid_recurrence
     OrderOutdated:
       description: The list does not hold exactly the current IDs. Reload it and try again.
       content:
@@ -3529,10 +3851,22 @@ components:
           examples: ["FREQ=WEEKLY;BYDAY=MO,TH"]
         recurrenceStart: {type: [string, "null"], format: date}
         completed: {type: boolean}
+        plan:
+          type: [object, "null"]
+          description: |
+            When the user means to work on it, which never changes `dueDate`. The end is the next time
+            that the clock shows it after the start, so 23:00 to 01:00 is two hours. Not for a
+            recurring task, whose occurrences have plans instead.
+          required: [date, startTime, endTime]
+          additionalProperties: false
+          properties:
+            date: {type: string, format: date}
+            startTime: {type: string, description: "`HH:MM`. A time before 03:00 is at the end of its day."}
+            endTime: {type: string}
     Task:
       type: object
       required:
-        [id, areaId, milestoneId, title, notes, dueDate, recurrenceRule, recurrenceStart, completedAt,
+        [id, areaId, milestoneId, title, notes, dueDate, recurrenceRule, recurrenceStart, plan, completedAt,
          createdAt, updatedAt, archivedAt]
       additionalProperties: false
       properties:
@@ -3544,6 +3878,15 @@ components:
         dueDate: {type: [string, "null"], format: date}
         recurrenceRule: {type: [string, "null"]}
         recurrenceStart: {type: [string, "null"], format: date}
+        plan:
+          type: [object, "null"]
+          description: It stays when the task is completed. Always null for a recurring task.
+          required: [date, startTime, endTime]
+          additionalProperties: false
+          properties:
+            date: {type: string, format: date}
+            startTime: {type: string}
+            endTime: {type: string}
         completedAt:
           type: [string, "null"]
           format: date-time
@@ -3556,16 +3899,25 @@ components:
       enum: [open, done, skipped]
     TaskOccurrence:
       type: object
-      required: [task, date, status, completedAt]
+      required: [task, date, status, plan, completedAt]
       additionalProperties: false
       properties:
         task: {$ref: "#/components/schemas/Task"}
-        date: {type: string, format: date}
+        date: {type: string, format: date, description: "The date that the rule gives it, also after a move."}
         status: {$ref: "#/components/schemas/OccurrenceStatus"}
+        plan:
+          type: [object, "null"]
+          description: The day it is on now, when it was moved or has hours.
+          required: [date, startTime, endTime]
+          additionalProperties: false
+          properties:
+            date: {type: string, format: date}
+            startTime: {type: [string, "null"], description: "`HH:MM`. Null without hours."}
+            endTime: {type: [string, "null"]}
         completedAt: {type: [string, "null"], format: date-time}
     TaskDay:
       type: object
-      required: [date, dueTasks, occurrences, completedTasks, focus, overdueTasks]
+      required: [date, dueTasks, plannedTasks, occurrences, completedTasks, focus, overdueTasks]
       additionalProperties: false
       properties:
         date: {type: string, format: date}
@@ -3573,9 +3925,17 @@ components:
           type: array
           description: Tasks due on this date.
           items: {$ref: "#/components/schemas/Task"}
+        plannedTasks:
+          type: array
+          description: |
+            One-off tasks planned for this day that are not in `dueTasks` or `overdueTasks`, in the order
+            of their hours.
+          items: {$ref: "#/components/schemas/Task"}
         occurrences:
           type: array
-          description: Recurring tasks that fall on this date.
+          description: |
+            Recurring tasks that are on this day, moved ones included. Rarely a task is there twice,
+            when an occurrence was moved here before its rule changed.
           items: {$ref: "#/components/schemas/TaskOccurrence"}
         completedTasks:
           type: array
@@ -3600,6 +3960,133 @@ components:
           type: array
           maxItems: 3
           items: {$ref: "#/components/schemas/Task"}
+    EventInputFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200, description: One line.}
+        notes: {type: string, maxLength: 10000, description: Markdown.}
+        areaId: {type: [string, "null"], format: uuid}
+        allDay: {type: boolean, default: false, description: "Lasts whole days, from 03:00 to 03:00."}
+        startDate: {type: string, format: date, description: "In the years 2000 to 2099, like `endDate`."}
+        startTime:
+          type: [string, "null"]
+          description: "`HH:MM`. A time before 03:00 is at the end of its day. Not together with `allDay`."
+        endDate: {type: string, format: date, description: "The last day, included. At most 366 days."}
+        endTime: {type: [string, "null"], description: "`HH:MM`."}
+        recurrenceRule:
+          type: [string, "null"]
+          description: |
+            Repeats the event, with the same rules as for a task. The start must be a date of the rule.
+            Occurrences keep their local time when the clock changes.
+    EventTiming:
+      type: object
+      required: [allDay, startDate, startTime, endDate, endTime, startsAt, endsAt]
+      properties:
+        allDay: {type: boolean}
+        startDate: {type: string, format: date, description: "The user's day, so 01:00 on Friday is on Thursday."}
+        startTime: {type: [string, "null"], description: "`HH:MM` on the user's clock. Null for whole days."}
+        endDate: {type: string, format: date, description: "The last day, included."}
+        endTime: {type: [string, "null"]}
+        startsAt: {type: [string, "null"], format: date-time, description: Null for whole days.}
+        endsAt: {type: [string, "null"], format: date-time}
+    Event:
+      allOf: [{$ref: "#/components/schemas/EventTiming"}]
+      required: [id, title, notes, areaId, recurrenceRule, changes, createdAt, updatedAt, archivedAt]
+      unevaluatedProperties: false
+      description: The times of a repeating event are those of its first occurrence.
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        notes: {type: string}
+        areaId: {type: [string, "null"], format: uuid}
+        recurrenceRule: {type: [string, "null"]}
+        changes:
+          type: array
+          description: The occurrences that were moved or cancelled, the earliest first.
+          items:
+            type: object
+            required: [occurrenceDate, cancelled, move]
+            additionalProperties: false
+            properties:
+              occurrenceDate: {type: string, format: date, description: The date that the rule gives it.}
+              cancelled: {type: boolean}
+              move:
+                description: Where it was moved to. Null when it was only cancelled.
+                anyOf:
+                  - allOf: [{$ref: "#/components/schemas/EventTiming"}]
+                    unevaluatedProperties: false
+                  - type: "null"
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        archivedAt: {type: [string, "null"], format: date-time}
+    Calendar:
+      type: object
+      required: [from, to, events, tasks, deadlines]
+      additionalProperties: false
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        events:
+          type: array
+          description: Each occurrence of a repeating event on its own. By day, with whole days first.
+          items:
+            allOf: [{$ref: "#/components/schemas/EventTiming"}]
+            required: [id, title, areaId, occurrenceDate, moved]
+            unevaluatedProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              areaId: {type: [string, "null"], format: uuid}
+              occurrenceDate:
+                type: [string, "null"]
+                format: date
+                description: The date to change this occurrence by. Null for an event that happens once.
+              moved:
+                type: boolean
+                description: |
+                  The occurrence differs from what the rule gives it. Also true when only its hours changed,
+                  unlike `moved` of a task.
+        tasks:
+          type: array
+          description: Planned one-off tasks and the occurrences of recurring ones. By day, without hours first.
+          items: {$ref: "#/components/schemas/CalendarTask"}
+        deadlines:
+          type: array
+          description: |
+            Due dates of one-off tasks and milestones, and the last days of goals. Cancelled goals have none.
+          items:
+            type: object
+            required: [type, id, goalId, title, areaId, date, done]
+            additionalProperties: false
+            properties:
+              type: {type: string, enum: [goal, milestone, task]}
+              id: {type: string, format: uuid}
+              goalId: {type: [string, "null"], format: uuid, description: The goal of a milestone or the goal itself. Null for a task.}
+              title: {type: string}
+              areaId: {type: [string, "null"], format: uuid, description: "For a milestone, or a task of one, the area of its goal."}
+              date: {type: string, format: date}
+              done: {type: boolean}
+    CalendarTask:
+      type: object
+      required:
+        [id, title, areaId, milestoneId, status, date, startTime, endTime, startsAt, endsAt, occurrenceDate, moved]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        areaId: {type: [string, "null"], format: uuid, description: For a task of a milestone the area of its goal.}
+        milestoneId: {type: [string, "null"], format: uuid}
+        status: {$ref: "#/components/schemas/OccurrenceStatus"}
+        date: {type: string, format: date, description: The day it is on now.}
+        startTime: {type: [string, "null"], description: "`HH:MM`. Null for an occurrence without hours."}
+        endTime: {type: [string, "null"], description: The next time that the clock shows it after the start.}
+        startsAt: {type: [string, "null"], format: date-time}
+        endsAt: {type: [string, "null"], format: date-time}
+        occurrenceDate:
+          type: [string, "null"]
+          format: date
+          description: The date to change this occurrence by. Null for a one-off task.
+        moved: {type: boolean, description: The occurrence is on another day than the rule gave it.}
     ConsistencySummary:
       type: object
       required: [done, scheduled, percent]
@@ -3867,7 +4354,7 @@ components:
       required: [average, daysRecorded]
       additionalProperties: false
       properties:
-        average: {type: [number, "null"], description: Null when no mood was recorded.}
+        average: {type: [number, "null"], description: Rounded to three decimals. Null when no mood was recorded.}
         daysRecorded: {type: integer}
     ReviewDatedItems:
       type: object
@@ -4161,6 +4648,7 @@ components:
         - affirmation
         - vision_item
         - wishlist_item
+        - event
     SearchResult:
       type: object
       required: [type, id, title, snippet, date, kind, goalId, completed]
@@ -4176,14 +4664,14 @@ components:
           type: [string, "null"]
           format: date
           description: |
-            The day of a daily log or achievement, the start of a review's period, or the due
-            date of a task or milestone.
+            The day of a daily log or achievement, the start of a review's period, the due date of a
+            task or milestone, or the first day of an event.
         kind: {type: [string, "null"], enum: [weekly, monthly, yearly, null], description: Only for reviews.}
         goalId: {type: [string, "null"], format: uuid, description: Only for milestones.}
         completed: {type: boolean, description: "Fulfilled, for a wish."}
     LinkType:
       type: string
-      enum: [note, goal, milestone, task, daily_log, review, achievement, vision_item, wishlist_item]
+      enum: [note, goal, milestone, task, daily_log, review, achievement, vision_item, wishlist_item, event]
     LinkList:
       type: object
       required: [items, hasMore]
@@ -4203,7 +4691,7 @@ components:
               date:
                 type: [string, "null"]
                 format: date
-                description: The day of a daily log or the start of a review's period.
+                description: The day of a daily log, the start of a review's period, or the first day of an event.
               kind: {type: [string, "null"], enum: [weekly, monthly, yearly, null], description: Only for reviews.}
               goalId: {type: [string, "null"], format: uuid, description: Only for milestones.}
               archived: {type: boolean, description: Also true for a milestone whose goal is archived.}
@@ -4352,8 +4840,8 @@ components:
           description: The number of rows per table.
           required:
             [areas, goals, milestones, goalProgressEntries, achievements, affirmations, visionItems,
-             wishlistItems, tasks, taskOccurrences, dailyFocus, notes, inboxItems, dailyLogs, reviews,
-             timelineEvents]
+             wishlistItems, tasks, taskOccurrences, dailyFocus, calendarEvents, calendarEventOccurrences,
+             notes, inboxItems, dailyLogs, reviews, timelineEvents]
           additionalProperties: false
           properties:
             areas: {type: integer}
@@ -4367,6 +4855,8 @@ components:
             tasks: {type: integer}
             taskOccurrences: {type: integer}
             dailyFocus: {type: integer}
+            calendarEvents: {type: integer}
+            calendarEventOccurrences: {type: integer}
             notes: {type: integer}
             inboxItems: {type: integer}
             dailyLogs: {type: integer}

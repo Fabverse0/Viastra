@@ -29,6 +29,7 @@ const (
 	TypeAffirmation  = "affirmation"
 	TypeVisionItem   = "vision_item"
 	TypeWishlistItem = "wishlist_item"
+	TypeEvent        = "event"
 )
 
 // A Result is one item that matched. A field that its type does not have is null.
@@ -39,7 +40,8 @@ type Result struct {
 	Title pgtype.Text `json:"title"`
 	// Sources return the output of ts_headline, and the service shortens it.
 	Snippet string `json:"snippet"`
-	// The day of a daily log or achievement, the start of a review's period, or a due date.
+	// The day of a daily log or achievement, the start of a review's period, a due date, or
+	// the first day of an event.
 	Date      pgtype.Date `json:"date"`
 	Kind      pgtype.Text `json:"kind"`   // Reviews only: weekly, monthly or yearly.
 	GoalID    pgtype.UUID `json:"goalId"` // Milestones only.

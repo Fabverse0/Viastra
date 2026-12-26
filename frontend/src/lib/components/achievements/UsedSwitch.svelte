@@ -46,7 +46,7 @@
 				toast.show({
 					text: text({ title }),
 					undo: async () => {
-						await patchAchievement(id, { [name]: !next });
+						accept(await patchAchievement(id, { [name]: !next }));
 						await refreshAll();
 					}
 				});

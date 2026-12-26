@@ -26,6 +26,7 @@ const (
 	TypeAchievement  = "achievement"
 	TypeVisionItem   = "vision_item"
 	TypeWishlistItem = "wishlist_item"
+	TypeEvent        = "event"
 )
 
 const (
@@ -125,6 +126,7 @@ type Item struct {
 	ID    pgtype.UUID `json:"id"`
 	Title pgtype.Text `json:"title"` // Null for daily logs and reviews.
 	// The day of a daily log, or the start of a review's period. Clients open both by date.
+	// Also the first day of an event.
 	Date     pgtype.Date `json:"date"`
 	Kind     pgtype.Text `json:"kind"`   // Reviews only: weekly, monthly or yearly.
 	GoalID   pgtype.UUID `json:"goalId"` // Milestones only.

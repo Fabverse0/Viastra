@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,7 +22,7 @@ type PlanTask struct {
 // A DayPlan lists each task once: a focused task is only in Focus.
 type DayPlan struct {
 	Focus   []PlanTask
-	Tasks   []PlanTask // Due or recurring that day, and still open.
+	Tasks   []PlanTask // Due, planned or recurring that day, and still open.
 	Overdue []PlanTask
 }
 
@@ -44,9 +45,12 @@ func planFrom(view dayResponse) DayPlan {
 	// The status of each recurring task that occurs that day.
 	occurrences := make(map[pgtype.UUID]string, len(view.Occurrences))
 	for _, occurrence := range view.Occurrences {
-		occurrences[occurrence.Task.ID] = occurrence.Status
+		// After a move a day can have two of them. One that is done makes it done.
+		if occurrences[occurrence.Task.ID] != "done" {
+			occurrences[occurrence.Task.ID] = occurrence.Status
+		}
 	}
-	focused := make(map[pgtype.UUID]bool, len(view.Focus))
+	listed := make(map[pgtype.UUID]bool, len(view.Focus))
 	for _, task := range view.Focus {
 		status := "open"
 		switch {
@@ -55,21 +59,22 @@ func planFrom(view dayResponse) DayPlan {
 		case occurrences[task.ID] != "":
 			status = occurrences[task.ID]
 		}
-		focused[task.ID] = true
+		listed[task.ID] = true
 		plan.Focus = append(plan.Focus, planTask(task, status))
 	}
-	for _, task := range view.DueTasks {
-		if task.CompletedAt == nil && !focused[task.ID] {
+	for _, task := range slices.Concat(view.DueTasks, view.PlannedTasks) {
+		if task.CompletedAt == nil && !listed[task.ID] {
 			plan.Tasks = append(plan.Tasks, planTask(task, "open"))
 		}
 	}
 	for _, occurrence := range view.Occurrences {
-		if occurrence.Status == "open" && !focused[occurrence.Task.ID] {
+		if occurrence.Status == "open" && !listed[occurrence.Task.ID] {
+			listed[occurrence.Task.ID] = true
 			plan.Tasks = append(plan.Tasks, planTask(occurrence.Task, "open"))
 		}
 	}
 	for _, task := range view.OverdueTasks {
-		if !focused[task.ID] {
+		if !listed[task.ID] {
 			plan.Overdue = append(plan.Overdue, planTask(task, "open"))
 		}
 	}

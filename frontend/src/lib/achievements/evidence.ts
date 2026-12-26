@@ -11,10 +11,18 @@ export function linkHref(url: string): string | undefined {
 	return host && !host.includes('@') && URL.canParse(url) ? url : undefined;
 }
 
+const hasScheme = (address: string) => /^[a-z][a-z\d+.-]*:/i.test(address);
+
+/** Whether only the length is in the way. The server refuses it as well. */
+export function isTooLong(text: string): boolean {
+	const address = text.trim();
+	return (hasScheme(address) ? address : `https://${address}`).length > MAX_ADDRESS;
+}
+
 /** What was typed as a full address. Someone who copies "github.com/me" means https. */
 export function webAddress(text: string): string | undefined {
 	const address = text.trim();
-	if (/^[a-z][a-z\d+.-]*:/i.test(address)) return linkHref(address);
+	if (hasScheme(address)) return linkHref(address);
 	return /^[^/?#]+\.[^/?#]/.test(address) ? linkHref(`https://${address}`) : undefined;
 }
 
