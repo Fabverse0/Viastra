@@ -37,7 +37,7 @@ func project(t *testing.T, extra string) string {
 	write(t, filepath.Join(dir, ".env"), "BACKUP_PASSPHRASE="+passphrase+"\n"+
 		"DATABASE_URL=postgres://viastra:"+password+"@127.0.0.1:5434/viastra\n"+extra)
 	// The developer's own settings must not reach the test.
-	for _, key := range []string{"BACKUP_PASSPHRASE", "BACKUP_DIR", "BACKUP_KEEP", "DATABASE_URL", "POSTGRES_PORT"} {
+	for _, key := range []string{"BACKUP_PASSPHRASE", "BACKUP_DIR", "BACKUP_KEEP", "DATABASE_URL", "POSTGRES_PORT", "BACKUP_NEON_URL"} {
 		t.Setenv(key, "")
 	}
 	return dir
@@ -74,8 +74,9 @@ func count(t *testing.T, dir string) int {
 
 type program = func(ctx context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) error
 
-func fake(p program) func(string) backup.Postgres {
-	return func(string) backup.Postgres { return p }
+// fake stands in for the laptop's server. There is no remote one.
+func fake(p program) servers {
+	return servers{laptop: func(string) backup.Postgres { return p }}
 }
 
 func working(_ context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) error {
@@ -213,9 +214,113 @@ func TestWrongUsage(t *testing.T) {
 		{"-unknown", "create"},
 		{"-h"},
 	} {
-		err := run(t.Context(), args, io.Discard, nil)
+		err := run(t.Context(), args, io.Discard, servers{})
 		if !errors.Is(err, errUsage) {
 			t.Errorf("%q: error = %v, want the usage", args, err)
+		}
+	}
+}
+
+// Made up, and joined so that no scanner takes it for a real one.
+var neonURL = "postgresql://neondb_owner:" + "npg_" + "madeUp@ep-made-up.aws.neon.tech/neondb?sslmode=require"
+
+// standIns records every program the laptop's server is asked to run, and how
+// often the hosted database is dumped.
+func standIns(t *testing.T, calls *[]string, dumps *int) servers {
+	t.Helper()
+	return servers{
+		laptop: func(string) backup.Postgres {
+			return func(ctx context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) error {
+				if os.Getenv(backup.NeonURLKey) != "" {
+					t.Errorf("%s would inherit the address of Neon", name)
+				}
+				*calls = append(*calls, name+" "+strings.Join(args, " "))
+				noSuchDatabase := name == "psql" && strings.Contains(args[len(args)-1], "pg_database")
+				if name == "createdb" || name == "dropdb" || noSuchDatabase {
+					return nil
+				}
+				return working(ctx, stdin, stdout, name, args...)
+			}
+		},
+		neon: func(string, backup.Remote) backup.Dump {
+			return func(_ context.Context, stdout io.Writer) error {
+				*dumps++
+				_, err := io.WriteString(stdout, "dump")
+				return err
+			}
+		},
+	}
+}
+
+func TestNeonBackupIsItsOwnSource(t *testing.T) {
+	dir := project(t, "BACKUP_NEON_URL="+neonURL+"\n")
+	var calls []string
+	var dumps int
+	to := standIns(t, &calls, &dumps)
+	var out bytes.Buffer
+
+	// Without a command, -source neon makes a backup.
+	if err := run(t.Context(), []string{"-project", dir, "-source", "neon"}, &out, to); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if dumps != 1 || !strings.Contains(out.String(), "viastra-neon-") || strings.Contains(out.String(), "neondb") {
+		t.Errorf("%d dumps, output %s", dumps, out.String())
+	}
+	for _, call := range calls {
+		if strings.HasPrefix(call, "pg_dump") {
+			t.Errorf("the laptop's database was dumped: %s", call)
+		}
+	}
+	out.Reset()
+	if err := run(t.Context(), []string{"-project", dir, "-source", "neon", "check"}, &out, to); err != nil ||
+		!strings.Contains(out.String(), "viastra-neon-") {
+		t.Errorf("check: %v, %s", err, out.String())
+	}
+	wantNoBackup := run(t.Context(), []string{"-project", dir, "check"}, io.Discard, to)
+	if wantNoBackup == nil || !strings.Contains(wantNoBackup.Error(), "there is no backup") {
+		t.Errorf("check of the laptop's: %v", wantNoBackup)
+	}
+}
+
+func TestRestoreNeverWritesToNeon(t *testing.T) {
+	// Even with every setting pointed at Neon, by mistake.
+	dir := project(t, "BACKUP_NEON_URL="+neonURL+"\n")
+	var calls []string
+	var dumps int
+	to := standIns(t, &calls, &dumps)
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"-project", dir, "-source", "neon"}, &out, to); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	file := strings.TrimSpace(strings.TrimPrefix(out.String(), "Backup created and checked: "))
+	t.Setenv("DATABASE_URL", neonURL)
+	t.Setenv("BACKUP_NEON_URL", neonURL)
+	t.Setenv("PGHOST", "ep-made-up.aws.neon.tech")
+	calls, dumps = nil, 0
+	to.neon = func(string, backup.Remote) backup.Dump {
+		t.Error("restore asked for the Neon database")
+		return nil
+	}
+
+	if err := run(t.Context(), []string{"-project", dir, "restore", file, "viastra_pulih"}, io.Discard, to); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if len(calls) == 0 || strings.Contains(strings.Join(calls, "\n"), "neon.tech") {
+		t.Errorf("calls %v", calls)
+	}
+
+	calls = nil
+	for _, args := range [][]string{
+		{"-source", "neon", "restore", file, "viastra_pulih"},
+		{"restore", file, neonURL},
+	} {
+		if err := run(t.Context(), append([]string{"-project", dir}, args...), io.Discard, to); err == nil {
+			t.Errorf("%v was accepted", args[:len(args)-1])
+		}
+	}
+	for _, call := range calls {
+		if strings.Contains(call, "neon.tech") {
+			t.Errorf("the address reached %s", call)
 		}
 	}
 }

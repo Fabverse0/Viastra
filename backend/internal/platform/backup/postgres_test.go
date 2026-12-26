@@ -44,6 +44,12 @@ func realServer(t *testing.T) server {
 	return s
 }
 
+// testContainer is the container that realServer runs the programs in.
+func testContainer(t *testing.T) string {
+	t.Helper()
+	return os.Getenv("TEST_POSTGRES_CONTAINER")
+}
+
 // connect opens the named database, or the one in the URL.
 func (s server) connect(t *testing.T, database string) *pgx.Conn {
 	t.Helper()
