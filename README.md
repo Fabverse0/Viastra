@@ -42,7 +42,7 @@ Alasan di balik pilihan ini ditulis di [docs/adr](docs/adr/).
 
 ## Menjalankan secara lokal
 
-Yang dibutuhkan: Go 1.27, Node.js 22.17 atau lebih baru, Docker, [goose](https://github.com/pressly/goose), dan [air](https://github.com/air-verse/air).
+Yang dibutuhkan: Go 1.27, Node.js 22.19 atau lebih baru, Docker, [goose](https://github.com/pressly/goose), dan [air](https://github.com/air-verse/air).
 
 Salin file konfigurasi, lalu ganti semua `change-me` di `.env` dengan password yang sama. Password ini masuk ke URL, jadi pakai huruf dan angka saja.
 

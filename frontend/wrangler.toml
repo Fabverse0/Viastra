@@ -1,0 +1,4 @@
+# Cloudflare Pages. BACKEND_URL is a secret of the project and is not written here.
+name = "viastra"
+pages_build_output_dir = "build"
+compatibility_date = "2026-12-01"
