@@ -89,7 +89,12 @@ func eventsBetween(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, from, to 
 	}
 	changes := byEvent(rowsChanged)
 	items := make([]eventItem, 0, len(rows))
-	for _, row := range rows {
+	for _, found := range rows {
+		row := calendardb.CalendarEvent{
+			ID: found.ID, AreaID: found.AreaID, Title: found.Title, StartsAt: found.StartsAt, EndsAt: found.EndsAt,
+			StartDate: found.StartDate, EndDate: found.EndDate, StartTime: found.StartTime, EndTime: found.EndTime,
+			RecurrenceRule: found.RecurrenceRule,
+		}
 		if row.RecurrenceRule.Valid {
 			occurrences, err := w.occurrences(row, changes[row.ID])
 			if err != nil {
@@ -215,9 +220,28 @@ func (in eventFields) apply(row calendardb.CalendarEvent, loc *time.Location) (c
 		return row, err
 	}
 	if next != current {
+		stored := row
 		next.store(&row, loc)
+		if stored.StartsAt.Valid && row.StartsAt.Valid {
+			keepInstants(&row, stored, current, next)
+		}
 	}
 	return row, nil
+}
+
+// keepInstants gives a side that did not change its stored instant back. In an hour that
+// the clock shows twice, that can be another one than the clock time leads to.
+func keepInstants(row *calendardb.CalendarEvent, stored calendardb.CalendarEvent, current, next schedule) {
+	if next.span.StartDate.Equal(current.span.StartDate) && next.span.Start == current.span.Start {
+		row.StartsAt = stored.StartsAt
+	}
+	if next.span.EndDate.Equal(current.span.EndDate) && next.span.End == current.span.End {
+		row.EndsAt = stored.EndsAt
+	}
+	// The other side was read as the first of the two, and then it can be too early.
+	if !row.EndsAt.Time.After(row.StartsAt.Time) {
+		row.EndsAt = pgTime(row.StartsAt.Time.Add(next.span.Length()))
+	}
 }
 
 func (s *Service) create(ctx context.Context, user auth.User, in eventFields) (Event, error) {

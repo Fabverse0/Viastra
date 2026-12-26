@@ -24,6 +24,7 @@ CREATE TABLE calendar_events (
 
 CREATE INDEX calendar_events_user_starts_idx ON calendar_events (user_id, starts_at);
 CREATE INDEX calendar_events_user_date_idx ON calendar_events (user_id, start_date);
+CREATE INDEX calendar_events_area_idx ON calendar_events (area_id, user_id);
 CREATE INDEX calendar_events_user_updated_idx ON calendar_events (user_id, updated_at DESC, id DESC);
 
 -- +goose Down

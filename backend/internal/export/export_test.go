@@ -247,6 +247,8 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 			(` + id("e2") + `, $1, '2026-12-20', 'done', ` + at + `, ` + at + `, ` + at + `),
 			(` + id("e2") + `, $1, '2026-12-21', 'skipped', NULL, ` + at + `, ` + at + `)`,
 		`UPDATE tasks SET planned_date = '2027-01-09', planned_start = '23:00', planned_end = '01:30' WHERE user_id = $1 AND title = 'Beli sepatu'`,
+		`INSERT INTO task_occurrences (task_id, user_id, occurrence_date, status, planned_date, created_at, updated_at) VALUES
+			(` + id("e2") + `, $1, '2026-12-23', 'open', '2026-12-24', ` + at + `, ` + at + `)`,
 		`UPDATE task_occurrences SET planned_date = '2026-12-22' WHERE user_id = $1 AND occurrence_date = '2026-12-21'`,
 		`INSERT INTO calendar_events (id, user_id, area_id, title, notes, starts_at, ends_at, start_date, end_date, created_at, updated_at, archived_at) VALUES
 			(` + id("31") + `, $1, ` + id("a1") + `, 'Rapat [penting]', E'Bawa *laptop*\n\n<!-- lalu', '2027-01-07 18:00:00+00', '2027-01-07 19:30:00+00', NULL, NULL, ` + at + `, ` + at + `, NULL),

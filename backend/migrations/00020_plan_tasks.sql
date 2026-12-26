@@ -15,7 +15,8 @@ ALTER TABLE tasks
 CREATE INDEX tasks_user_planned_idx ON tasks (user_id, planned_date) WHERE planned_date IS NOT NULL;
 
 -- Where an occurrence was moved to, with or without hours. The occurrence keeps its
--- original date as its key, so its status stays with it.
+-- original date as its key, so its status stays with it. A row can now be open because
+-- it was moved, and not only because the user took back a tick or a skip.
 ALTER TABLE task_occurrences
     ADD COLUMN planned_date  date,
     ADD COLUMN planned_start time,

@@ -3,14 +3,17 @@ package tasks
 import (
 	"context"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/platform/request"
+	"github.com/Fabverse0/viastra/backend/internal/recurrence"
 	"github.com/Fabverse0/viastra/backend/internal/tasks/tasksdb"
 )
 
@@ -138,6 +141,14 @@ func (s *Service) planOccurrence(ctx context.Context, user auth.User, id pgtype.
 func (s *Service) storePlan(ctx context.Context, q *tasksdb.Queries, user auth.User, task taskRow, current occurrence, target plan) (occurrence, error) {
 	moved := occurrence{date: current.date, row: tasksdb.TaskOccurrence{PlannedDate: target.date}}
 	if !moved.day().Equal(current.day()) {
+		// On a date that the rule lost it is out of sight, a done one as soon as it is reopened.
+		if moved.day().Equal(current.date) {
+			if matches, err := occursOn(task, current.date); err != nil {
+				return occurrence{}, err
+			} else if !matches {
+				return occurrence{}, errInvalidOccurrence
+			}
+		}
 		if current.status() == "done" {
 			if err := checkNotAhead(user, s.now(), moved.day()); err != nil {
 				return occurrence{}, err
@@ -155,12 +166,47 @@ func (s *Service) storePlan(ctx context.Context, q *tasksdb.Queries, user auth.U
 		UserID: user.ID, TaskID: task.ID, OccurrenceDate: pgDate(current.date),
 		PlannedDate: target.date, PlannedStart: target.start, PlannedEnd: target.end,
 	})
+	// An occurrence that no view shows can still hold the day.
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "task_occurrences_moved_idx" {
+		err = errOccurrenceExists
+	}
 	return occurrence{current.date, row}, err
+}
+
+// settleReopened clears the plan of an occurrence that is no longer done when the rule of
+// today would not have kept it, or when its day has another occurrence by now.
+func settleReopened(ctx context.Context, q *tasksdb.Queries, task taskRow, reopened occurrence, today time.Time) (occurrence, error) {
+	if !reopened.row.PlannedDate.Valid {
+		return reopened, nil
+	}
+	left, err := q.ListMoves(ctx, tasksdb.ListMovesParams{UserID: task.UserID, TaskID: task.ID})
+	if err != nil {
+		return reopened, err
+	}
+	stale, err := stalePlans(task, []tasksdb.TaskOccurrence{reopened.row}, left, today)
+	if err != nil {
+		return reopened, err
+	}
+	if len(stale) == 0 && !reopened.day().Equal(reopened.date) {
+		there, err := occurrencesOn(ctx, q, task, reopened.day())
+		if err != nil {
+			return reopened, err
+		}
+		if len(there) > 1 {
+			stale = append(stale, reopened.row.OccurrenceDate)
+		}
+	}
+	if len(stale) == 0 {
+		return reopened, nil
+	}
+	reopened.row.PlannedDate, reopened.row.PlannedStart, reopened.row.PlannedEnd = pgtype.Date{}, pgtype.Time{}, pgtype.Time{}
+	return reopened, q.ClearPlans(ctx, tasksdb.ClearPlansParams{UserID: task.UserID, TaskID: task.ID, Dates: stale})
 }
 
 // carryPlan gives the plan of a task that just became recurring to its occurrence of
 // that day. A day that the rule does not have gets none.
 func carryPlan(ctx context.Context, q *tasksdb.Queries, task taskRow, planned plan) error {
+	task.ArchivedAt = pgtype.Timestamptz{} // The plan of an archived task waits for its return.
 	there, err := occurrencesOn(ctx, q, task, planned.date.Time)
 	if err != nil || len(there) != 1 || !there[0].date.Equal(planned.date.Time) {
 		return err
@@ -201,15 +247,13 @@ func stalePlans(task taskRow, plans []tasksdb.TaskOccurrence, left []pgtype.Date
 	for _, date := range left {
 		away[date.Time.Unix()] = true
 	}
-	known := map[int64]bool{}
-	produced := func(date time.Time) (bool, error) {
-		found, ok := known[date.Unix()]
-		if ok {
-			return found, nil
+	produced := func(time.Time) (bool, error) { return false, nil }
+	if task.RecurrenceRule.Valid {
+		series, err := recurrence.NewSeries(task.RecurrenceRule.String, task.RecurrenceStart.Time)
+		if err != nil {
+			return nil, err
 		}
-		found, err := occursOn(task, date)
-		known[date.Unix()] = found
-		return found, err
+		produced = series.Has
 	}
 	fits := func(row tasksdb.TaskOccurrence) (bool, error) {
 		date, planned := row.OccurrenceDate.Time, row.PlannedDate.Time
