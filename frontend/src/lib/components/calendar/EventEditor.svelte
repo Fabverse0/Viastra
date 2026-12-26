@@ -4,12 +4,7 @@
 	import { getEvent, patchEvent, type CalendarEvent } from '#lib/api/calendar.js';
 	import { describeRule } from '#lib/tasks/describe.js';
 	import { buildRule, parseRule } from '#lib/tasks/recurrence.js';
-	import {
-		endsTooEarly,
-		shownDate,
-		type EventForm,
-		type Times
-	} from '#lib/calendar/event-form.js';
+	import { endsTooEarly, shownDate, type EventForm, type Times } from '#lib/calendar/event-form.js';
 	import { showTime } from '#lib/calendar/hours.js';
 	import { showUndo } from '#lib/calendar/undo.js';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
@@ -66,9 +61,7 @@
 	/** What was typed for one occurrence. This editor can be opened for another one later. */
 	let edited = $state.raw<{ date: string | null; times: Times }>();
 	let chosen = $state<'one' | 'all'>();
-	const scope = $derived(
-		chosen ?? (occurrenceDate === null || draft?.changed ? 'all' : 'one')
-	);
+	const scope = $derived(chosen ?? (occurrenceDate === null || draft?.changed ? 'all' : 'one'));
 	const repeats = $derived(event.data?.recurrenceRule !== null);
 	/** An event cannot come back into an archived area. Empty for no area. */
 	let restoreTo = $state('');
@@ -118,9 +111,7 @@
 			() => patchEvent(eventId, { archived: true }),
 			() => {
 				open = false;
-				showUndo(m.event_archived_toast({ title }), () =>
-					patchEvent(eventId, { archived: false })
-				);
+				showUndo(m.event_archived_toast({ title }), () => patchEvent(eventId, { archived: false }));
 			}
 		);
 	}

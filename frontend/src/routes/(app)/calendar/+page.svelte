@@ -58,9 +58,7 @@
 	const roomy = new MediaQuery('min-width: 75rem');
 
 	const today = $derived(currentDay(data.user.timeZone, now()));
-	const minute = $derived(
-		minutesInto(formatClock(now(), data.user.timeZone).replace('.', ':'))
-	);
+	const minute = $derived(minutesInto(formatClock(now(), data.user.timeZone).replace('.', ':')));
 	let choices = $state.raw(readChoices(userId));
 	const address = $derived(
 		readAddress(page.url.searchParams, {
@@ -342,13 +340,7 @@
 				{#if view === 'month'}
 					{@render dayPanel()}
 				{:else}
-					<MiniMonth
-						{date}
-						{entries}
-						{stamps}
-						heading
-						onselect={(day) => show({ date: day })}
-					/>
+					<MiniMonth {date} {entries} {stamps} heading onselect={(day) => show({ date: day })} />
 				{/if}
 			</section>
 			{@render lists()}

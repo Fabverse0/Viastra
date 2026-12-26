@@ -10,7 +10,9 @@ export const blankForm = (span: Span): NewForm => ({ ...emptyEventForm(span), ki
 export function newFormChanges(blank: NewForm, form: NewForm): Partial<NewForm> {
 	const text = (value: unknown) => JSON.stringify(value);
 	return Object.fromEntries(
-		Object.entries(form).filter(([field, value]) => text(value) !== text(blank[field as keyof NewForm]))
+		Object.entries(form).filter(
+			([field, value]) => text(value) !== text(blank[field as keyof NewForm])
+		)
 	);
 }
 

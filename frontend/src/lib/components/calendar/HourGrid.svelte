@@ -314,10 +314,7 @@
 	.column {
 		position: relative;
 		border-left: 1px solid #11111117;
-		background: repeating-linear-gradient(
-			#11111117 0 1px,
-			#0000 1px calc(100% / 24)
-		);
+		background: repeating-linear-gradient(#11111117 0 1px, #0000 1px calc(100% / 24));
 		cursor: cell;
 	}
 	.column.today {

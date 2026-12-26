@@ -38,9 +38,11 @@ export function describeEntry(entry: Entry, day: string): string[] {
 	}
 	if (kind === 'deadline') {
 		words.push(
-			{ goal: m.calendar_goal_ends, milestone: m.calendar_milestone_ends, task: m.calendar_task_due }[
-				item.type
-			]()
+			{
+				goal: m.calendar_goal_ends,
+				milestone: m.calendar_milestone_ends,
+				task: m.calendar_task_due
+			}[item.type]()
 		);
 		return words;
 	}
@@ -66,12 +68,7 @@ const kindOf = (entry: Entry): string => {
 };
 
 /** Everything that a small block shows with its place, size and colour. */
-export function entryLabel(
-	entry: Entry,
-	day: string,
-	area?: string,
-	done = isDone(entry)
-): string {
+export function entryLabel(entry: Entry, day: string, area?: string, done = isDone(entry)): string {
 	return [
 		entry.title,
 		kindOf(entry),

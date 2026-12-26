@@ -4,7 +4,9 @@ import { blankForm, newFormChanges, newPlannedTask, placedForm } from './new-for
 const blank = blankForm({ date: '2027-01-07', start: 300, end: 360 });
 
 it('knows what was typed', () => {
-	expect(newFormChanges(blank, blankForm({ date: '2027-01-07', start: 300, end: 360 }))).toEqual({});
+	expect(newFormChanges(blank, blankForm({ date: '2027-01-07', start: 300, end: 360 }))).toEqual(
+		{}
+	);
 	expect(newFormChanges(blank, { ...blank, title: 'Rapat', kind: 'task' })).toEqual({
 		title: 'Rapat',
 		kind: 'task'

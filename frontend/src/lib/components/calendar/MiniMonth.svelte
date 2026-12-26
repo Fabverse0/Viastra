@@ -30,9 +30,7 @@
 
 	function dots(all: Entry[]): string[] {
 		const colors = all.map((entry) =>
-			isGoal(entry)
-				? 'var(--color-ink)'
-				: areaTones[board.areaOf(entry)?.color ?? 'gray'].strong
+			isGoal(entry) ? 'var(--color-ink)' : areaTones[board.areaOf(entry)?.color ?? 'gray'].strong
 		);
 		return [...new Set(colors)].slice(0, 3);
 	}

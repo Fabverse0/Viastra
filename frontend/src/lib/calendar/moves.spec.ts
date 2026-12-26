@@ -60,7 +60,15 @@ const entry = (part: {
 				]
 			: [],
 		deadlines: part.deadline
-			? [{ type: 'task', id: 't1', title: 'Lari', date: '2026-12-25', ...part.deadline } as Deadline]
+			? [
+					{
+						type: 'task',
+						id: 't1',
+						title: 'Lari',
+						date: '2026-12-25',
+						...part.deadline
+					} as Deadline
+				]
 			: []
 	})[0];
 const whole = { startTime: null, endTime: null } as const;

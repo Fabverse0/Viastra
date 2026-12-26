@@ -56,19 +56,31 @@ const read = (part: {
 describe('the words below a title', () => {
 	it.each([
 		[{ event: {} }, today, ['08.00 sampai 09.40']],
-		[{ event: { endDate: '2026-12-27', endTime: '05:00' } }, today, ['Sejak Sabtu, 26 Desember, 08.00', 'Sampai Minggu, 27 Desember, 05.00']],
+		[
+			{ event: { endDate: '2026-12-27', endTime: '05:00' } },
+			today,
+			['Sejak Sabtu, 26 Desember, 08.00', 'Sampai Minggu, 27 Desember, 05.00']
+		],
 		[{ event: { allDay: true, startTime: null, endTime: null } }, today, ['Seharian']],
 		[
 			{ event: { allDay: true, startTime: null, endTime: null, endDate: '2026-12-28' } },
 			today,
 			['Seharian', 'Sampai Senin, 28 Desember']
 		],
-		[{ event: { occurrenceDate: '2026-12-25', moved: true } }, today, ['08.00 sampai 09.40', 'Dipindah dari Jumat, 25 Desember']],
+		[
+			{ event: { occurrenceDate: '2026-12-25', moved: true } },
+			today,
+			['08.00 sampai 09.40', 'Dipindah dari Jumat, 25 Desember']
+		],
 		// Only its hours were changed.
 		[{ event: { occurrenceDate: today, moved: true } }, today, ['08.00 sampai 09.40']],
 		[{ task: {} }, today, []],
 		[{ task: { status: 'skipped' } }, today, ['Dilewati']],
-		[{ task: { occurrenceDate: '2026-12-25', moved: true } }, today, ['Dipindah dari Jumat, 25 Desember']],
+		[
+			{ task: { occurrenceDate: '2026-12-25', moved: true } },
+			today,
+			['Dipindah dari Jumat, 25 Desember']
+		],
 		[{ deadline: {} }, today, ['Tanggal akhir goal']],
 		[{ deadline: { type: 'milestone' } }, today, ['Tenggat milestone']],
 		[{ deadline: { type: 'task' } }, today, ['Tenggat']]
@@ -81,7 +93,17 @@ describe('the words below a title', () => {
 			from: '',
 			to: '',
 			events: [],
-			tasks: [{ id: 't', title: 'Lari', date: today, startTime: '10:00', endTime: '11:00', status: 'open', occurrenceDate: null } as CalendarTask],
+			tasks: [
+				{
+					id: 't',
+					title: 'Lari',
+					date: today,
+					startTime: '10:00',
+					endTime: '11:00',
+					status: 'open',
+					occurrenceDate: null
+				} as CalendarTask
+			],
 			deadlines: [{ type: 'task', id: 't', date: today } as Deadline]
 		});
 		expect(describeEntry(entry, today)).toEqual(['10.00 sampai 11.00', 'Tenggatnya hari ini juga']);

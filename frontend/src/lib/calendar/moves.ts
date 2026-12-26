@@ -1,11 +1,5 @@
 import { patchEvent, patchEventOccurrence, type CalendarEventItem } from '#lib/api/calendar.js';
-import {
-	getTask,
-	patchTask,
-	planOccurrence,
-	type Task,
-	type TaskPlan
-} from '#lib/api/tasks.js';
+import { getTask, patchTask, planOccurrence, type Task, type TaskPlan } from '#lib/api/tasks.js';
 import { addDays, daysBetween } from '#lib/dates.js';
 import type { Entry } from './entries';
 import { timesOf } from './event-form';
@@ -44,8 +38,7 @@ export function moveEntry(entry: Entry, slot: Slot): Change {
 	if (entry.kind === 'event') return moveEvent(entry.item, slot, entry.hours);
 	if (entry.kind === 'deadline') return moveDueTask(entry.id, slot);
 	const { id, occurrenceDate, date, startTime, endTime, moved } = entry.item;
-	const plan =
-		startTime !== null && endTime !== null ? { date, startTime, endTime } : null;
+	const plan = startTime !== null && endTime !== null ? { date, startTime, endTime } : null;
 	if (occurrenceDate === null) return moveTask({ id, plan }, slot);
 	const before = plan ?? (moved ? { date } : null);
 	const withoutHours = slot.start === null || (slot.start === undefined && !plan);

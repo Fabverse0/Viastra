@@ -243,7 +243,8 @@
 			filter: brightness(0.96);
 		}
 		.pull:hover {
-			background: linear-gradient(#0000 3px, #11111155 3px 5px, #0000 5px) center / 26px 8px no-repeat;
+			background: linear-gradient(#0000 3px, #11111155 3px 5px, #0000 5px) center / 26px 8px
+				no-repeat;
 		}
 	}
 </style>

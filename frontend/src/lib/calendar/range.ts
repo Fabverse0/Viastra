@@ -25,8 +25,7 @@ export const monthOf = (date: string) => date.slice(0, 7);
 export const weekDays = (date: string): string[] => daysFrom(mondayOf(date), 7);
 
 /** Always six weeks, so that the grid keeps its height and holds every week of the month. */
-export const monthDays = (date: string): string[] =>
-	daysFrom(mondayOf(`${monthOf(date)}-01`), 42);
+export const monthDays = (date: string): string[] => daysFrom(mondayOf(`${monthOf(date)}-01`), 42);
 
 export function viewDays(view: Exclude<View, 'agenda'>, date: string): string[] {
 	if (view === 'day') return [date];

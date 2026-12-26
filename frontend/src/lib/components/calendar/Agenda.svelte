@@ -72,11 +72,7 @@
 	}
 </script>
 
-<ErrorNote
-	error={resource.error}
-	stale={resource.data !== undefined}
-	onretry={resource.reload}
-/>
+<ErrorNote error={resource.error} stale={resource.data !== undefined} onretry={resource.reload} />
 {#if resource.data}
 	{@const { from, to } = resource.data}
 	{#if from > '2000-01-01'}
@@ -95,9 +91,7 @@
 							: formatWeekday(day)}
 					</span>
 					<small>
-						{Math.abs(daysBetween(board.today, day)) > 300
-							? formatDate(day)
-							: formatDayOfYear(day)}
+						{Math.abs(daysBetween(board.today, day)) > 300 ? formatDate(day) : formatDayOfYear(day)}
 					</small>
 				</h2>
 				<EntryList entries={list} {day} />

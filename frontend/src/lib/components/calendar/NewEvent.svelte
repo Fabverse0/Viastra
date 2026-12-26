@@ -49,7 +49,10 @@
 	// Outside the dialog, so that closing it does not lose what was typed.
 	const draft = useDraft(
 		() => blank,
-		(stored) => ({ ...stored, repeat: { ...stored.repeat, weekdays: [...stored.repeat.weekdays] } }),
+		(stored) => ({
+			...stored,
+			repeat: { ...stored.repeat, weekdays: [...stored.repeat.weekdays] }
+		}),
 		newFormChanges,
 		untrack(() => draftStore(userId, 'event.new'))
 	);
@@ -136,12 +139,7 @@
 			onchange={(kind: NewForm['kind']) => (draft.form.kind = kind)}
 		/>
 		<div class="mt-4" data-autofocus>
-			<EventFields
-				bind:form={draft.form}
-				{areas}
-				{today}
-				task={draft.form.kind === 'task'}
-			/>
+			<EventFields bind:form={draft.form} {areas} {today} task={draft.form.kind === 'task'} />
 		</div>
 		<DraftNotice draft={notice} labels={eventLabels} describe={() => ''} />
 		<CalendarError error={action.error} />

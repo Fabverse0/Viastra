@@ -73,7 +73,10 @@ export class Drag {
 
 	/** Pulls the end of a block. */
 	resize =
-		(source: () => Source & { slot: (day: string, minute: number) => Slot }, drop: Drop): Attachment<HTMLElement> =>
+		(
+			source: () => Source & { slot: (day: string, minute: number) => Slot },
+			drop: Drop
+		): Attachment<HTMLElement> =>
 		(element) =>
 			on(element, 'pointerdown', (event) => {
 				const item = source();

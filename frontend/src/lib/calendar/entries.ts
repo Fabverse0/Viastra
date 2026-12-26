@@ -1,9 +1,4 @@
-import type {
-	Calendar,
-	CalendarEventItem,
-	CalendarTask,
-	Deadline
-} from '#lib/api/calendar.js';
+import type { Calendar, CalendarEventItem, CalendarTask, Deadline } from '#lib/api/calendar.js';
 import { addDays, daysBetween } from '#lib/dates.js';
 import { DAY, MIN_BLOCK, minutesInto } from './hours';
 
@@ -85,9 +80,7 @@ export function collectEntries({ events, tasks, deadlines }: Calendar): Entry[] 
 	return [
 		...events.map(eventEntry),
 		...planned,
-		...deadlines
-			.filter(({ type, id }) => type !== 'task' || !shown.has(id))
-			.map(deadlineEntry)
+		...deadlines.filter(({ type, id }) => type !== 'task' || !shown.has(id)).map(deadlineEntry)
 	];
 }
 
@@ -100,7 +93,9 @@ export function dayEntries(entries: readonly Entry[], day: string): Entry[] {
 		if (isGoal(entry)) return -3;
 		return entry.kind === 'event' ? -2 : -1;
 	};
-	return entries.filter((entry) => isOn(entry, day)).sort((one, other) => place(one) - place(other));
+	return entries
+		.filter((entry) => isOn(entry, day))
+		.sort((one, other) => place(one) - place(other));
 }
 
 /** The deadline of a goal or milestone, which is the black chip. */
