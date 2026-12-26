@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -168,4 +169,60 @@ func TestLongListTellsPagesOnlyOfChanges(t *testing.T) {
 	if told != 1 || a.told != told {
 		t.Errorf("told %d times, then %d, want once", told, a.told)
 	}
+}
+
+// A sync holds the connection and then takes a repository. A choice must not do it the
+// other way round, or the database gives up one of the two.
+func TestChoiceDuringASync(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.one(1, "octocat/bad", true, newDay)
+	a.hub.answers["/repos/octocat/bad/commits"] = func() *http.Response { return reply(403, nil) }
+	a.connect()
+	a.sync()
+	id := a.repoID("octocat/bad")
+	a.want(200, "PATCH", reposPath+"/"+id, `{"inTimeline":true}`)
+	a.sync()
+
+	sync, err := a.db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sync.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := sync.Exec(t.Context(), "SELECT 1 FROM integrations FOR NO KEY UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	chosen := make(chan int, 1)
+	go func() {
+		code, _ := a.request(a.session, "PATCH", reposPath+"/"+id, `{"inTimeline":false}`)
+		chosen <- code
+	}()
+	// Leaves the choice the time to take what it takes first.
+	time.Sleep(500 * time.Millisecond)
+	if _, err := sync.Exec(t.Context(), "SELECT 1 FROM github_repos FOR UPDATE"); err != nil {
+		t.Errorf("the sync: %v", err)
+	}
+	if err := sync.Rollback(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if code := <-chosen; code != 200 {
+		t.Errorf("the choice = %d", code)
+	}
+}
+
+// After several wrong tokens GitHub refuses even /user with 403. A day of that is
+// something that the user should see.
+func TestLastingRefusalOfTheAccountIsShown(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.connect()
+	a.hub.answers["/user"] = func() *http.Response { return reply(403, nil) }
+	a.sync()
+	a.want(200, "GET", "/api/integrations", "", `"status":"connected"`)
+	if !strings.Contains(a.log.String(), "limits the requests") {
+		t.Errorf("log = %s", a.log)
+	}
+	a.clock = a.clock.Add(24 * time.Hour)
+	a.sync()
+	a.want(200, "GET", "/api/integrations", "", `"status":"needs_reconnect","reason":"service_blocked"`)
 }

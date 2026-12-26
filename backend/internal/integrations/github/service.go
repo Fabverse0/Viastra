@@ -142,6 +142,13 @@ func (s *Service) choose(ctx context.Context, userID, id pgtype.UUID, input choi
 		if err := auth.HoldOffImport(ctx, tx, userID); err != nil {
 			return err
 		}
+		// What GitHub refused may not matter after this choice. A sync holds the connection
+		// before it takes a repository, so this comes first as well.
+		if input.inTimeline != nil {
+			if err := s.integrations.RetryRefused(ctx, tx, userID, provider, s.now()); err != nil {
+				return err
+			}
+		}
 		q := s.queries.WithTx(tx)
 		row, err := q.GetRepoForUpdate(ctx, githubdb.GetRepoForUpdateParams{ID: id, UserID: userID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -164,12 +171,8 @@ func (s *Service) choose(ctx context.Context, userID, id pgtype.UUID, input choi
 			return err
 		}
 		if before != inTimeline(updated) {
-			// Its commits were not counted while it was left out, and what GitHub refused
-			// does not matter once it is.
+			// Its commits were not counted while it was left out.
 			if err := q.ForgetCount(ctx, githubdb.ForgetCountParams{RepoID: id, UserID: userID}); err != nil {
-				return err
-			}
-			if err := s.integrations.RetryRefused(ctx, tx, userID, provider, s.now()); err != nil {
 				return err
 			}
 		}
