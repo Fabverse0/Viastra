@@ -55,6 +55,8 @@ Ekspor (ADR 0010) menghasilkan `data.json` yang lengkap, tetapi belum ada jalan 
     - **Tabel baru** diberi `Optional: true`. Pencapaian, afirmasi, vision board, dan wishlist sudah begitu, karena ekspor lebih dulu ada.
     - **Kolom yang diganti nama, dihapus, atau berubah arti** membutuhkan versi format baru.
 17. **Kelengkapan dijaga test.** Tabel yang diekspor tetapi tidak diimpor membuat filenya sendiri ditolak, jadi test putaran penuh gagal. Test yang sama membandingkan semua kolom di database, dan menolak kolom yang contoh isinya kosong atau sama dengan nilai bawaannya. Satu file ekspor lama disimpan di `backend/internal/dataimport/testdata/` dan tidak pernah diubah, supaya kolom baru yang lupa didaftarkan di `Added` langsung ketahuan.
+18. **Data yang bisa ditulis aplikasi harus bisa dipulihkan.** Satu test mengirim ribuan permintaan acak ke API, lalu memindahkan hasilnya ke schema lain dan membandingkan semuanya. Dengan begitu aturan impor yang lebih ketat daripada API langsung ketahuan, bukan baru saat pindah server.
+19. **Pengguna diberi tahu apa yang tidak ikut**, sebelum mengunduh, saat pratinjau, dan setelah pemulihan. Tabel yang tidak diekspor harus disebut di pesan `data_left_out` dan `data_set_up` kalau pengguna perlu mengaturnya lagi.
 
 ## Alternatif yang tidak dipilih
 
@@ -68,6 +70,7 @@ Ekspor (ADR 0010) menghasilkan `data.json` yang lengkap, tetapi belum ada jalan 
 
 - Yang berbeda setelah pemulihan: semua ID, nomor urut peristiwa (urutannya sama), serta identitas akun. Sesi login dan akun Google tidak ada di file.
 - Alamat halaman yang disimpan di luar aplikasi, dan ID yang ditulis sebagai teks biasa atau di dalam kode, tidak lagi menuju data yang benar.
+- Di server gratis (512 MB, ADR 0026) batasnya cukup: `data.json` 61 MB memakai paling banyak 332 MB saat diukur di laptop. Cloudflare membatasi unggahan 100 MB, jadi batas 64 MB di sini yang lebih dulu tercapai.
 - Isi file ditahan di memori selama impor. Satu pengguna hanya bisa menjalankan satu impor pada satu waktu. Penanda itu dan batas dua impor ada di memori proses, jadi berlaku per server.
 - Selama kunci ditahan, penulisan lain dari pengguna yang sama menunggu, dan masing-masing memakai satu koneksi database. Untuk 50.000 baris lamanya sekitar 5 detik, hampir semuanya waktu menulis. Kasus terburuknya sekitar 300.000 baris, yang menahan kunci 47 sampai 76 detik di laptop yang sedang sibuk. Pengguna yang mengirim banyak permintaan selama itu masih bisa menghabiskan koneksi untuk pengguna lain.
 - Tempat impor sudah terpakai sejak file mulai diunggah. Dua unggahan yang sangat lambat membuat pengguna lain mendapat `server_busy` sampai 10 menit. Dua akun yang terus mengulanginya bisa menahan kedua tempat tanpa batas waktu, dan belum ada yang mencegahnya. Ini diterima selama penggunanya masih satu. Sebelum pendaftaran dibuka untuk umum, perlu ada pembatasan per akun.
