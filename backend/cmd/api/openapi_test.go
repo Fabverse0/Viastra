@@ -6,11 +6,13 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"path"
 	"reflect"
@@ -81,6 +83,7 @@ func docsConfig(t *testing.T) config.Config {
 		BaseURL: "http://localhost:5173", GoogleClientID: "unused", GoogleClientSecret: "unused",
 		AllowedEmails: docsEmails, IntegrationKeys: docsKeys(t), JobsToken: secret.New(docsJobsToken),
 		PushKey: docsPushKey(t), PushSubject: "https://viastra.example",
+		MCPTrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
 	}
 	for field, value := range reflect.ValueOf(cfg).Fields() {
 		if value.IsZero() {
@@ -497,12 +500,47 @@ func (a *docsApp) check(t *testing.T, call docsCall, r *http.Request, got *httpt
 	if len(response.Content) == 0 && len(sent) != 0 && got.Code != http.StatusSeeOther {
 		t.Errorf("docs/api/openapi.yaml: %s %s has no content, but the server sent %s", name, code, docsShorten(sent))
 	}
-	if media := response.Content["application/json"]; media != nil {
+	// An answer that can also be plain text has no fields then.
+	mediaType, err := docsResponseMediaType(response.Content, got.Header().Get("Content-Type"))
+	if err != nil {
+		t.Errorf("%s %s: %v", name, code, err)
+		return
+	}
+	if mediaType == "application/json" {
+		media := response.Content[mediaType]
 		value := docsDecode(t, sent)
 		a.coverage.see(media.Schema, docsNote(name, code), value)
 		if object, ok := value.(map[string]any); ok && object["error"] != nil {
 			a.coverage.seen[docsNote(name, code, object["error"].(string))] = true
 		}
+	}
+}
+
+func docsResponseMediaType(content openapi3.Content, header string) (string, error) {
+	if len(content) == 0 {
+		return "", nil
+	}
+	mediaType, _, _ := strings.Cut(header, ";")
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	if content[mediaType] == nil {
+		return "", fmt.Errorf("undocumented response Content-Type %q", header)
+	}
+	return mediaType, nil
+}
+
+func TestDocsResponseMediaType(t *testing.T) {
+	jsonOnly := openapi3.Content{"application/json": {}}
+	for _, header := range []string{"text/plain", "application/jsonp", ""} {
+		if _, err := docsResponseMediaType(jsonOnly, header); err == nil {
+			t.Errorf("JSON response accepted Content-Type %q", header)
+		}
+	}
+	if got, err := docsResponseMediaType(jsonOnly, "application/json; charset=utf-8"); err != nil || got != "application/json" {
+		t.Errorf("valid JSON media type = %q, %v", got, err)
+	}
+	either := openapi3.Content{"application/json": {}, "text/plain": {}}
+	if got, err := docsResponseMediaType(either, "text/plain; charset=utf-8"); err != nil || got != "text/plain" {
+		t.Errorf("documented plain text = %q, %v", got, err)
 	}
 }
 

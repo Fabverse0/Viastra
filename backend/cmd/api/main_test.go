@@ -138,10 +138,11 @@ func (s stream) next() bool {
 // than the second in which a stream holds events back.
 func settle() { time.Sleep(1300 * time.Millisecond) }
 
-// Writes that no open page is told about. Both run without a known user.
+// Writes that no open page is told about. They run without a signed-in user.
 var unannounced = []string{
 	"POST /api/auth/logout",       // Its streams end with the session.
 	"POST /api/internal/jobs/run", // A job that changes what a user sees has to publish it itself.
+	"POST /api/mcp",               // Only a new proposal changes something, and that is announced on its own.
 }
 
 // Every route that can change data has to reach the other devices, including the

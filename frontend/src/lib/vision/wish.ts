@@ -2,6 +2,7 @@ import type { Goal } from '#lib/api/goals.js';
 import type { LinkedGoal, Wish } from '#lib/api/manifesting.js';
 import { isOpen } from '#lib/goals/describe.js';
 import { emptyGoalForm, type GoalForm } from '#lib/goals/form.js';
+import { formatNumber } from '#lib/numbers.js';
 
 export type WishState = 'open' | 'locked' | 'fulfilled';
 
@@ -51,5 +52,5 @@ export function promoteForm(wish: Wish, today: string): GoalForm {
 	const { title, description, estimatedPrice } = wish;
 	const form = { ...emptyGoalForm(today), title, description };
 	if (estimatedPrice === null) return form;
-	return { ...form, progressType: 'target', targetValue: estimatedPrice };
+	return { ...form, progressType: 'target', targetValue: formatNumber(estimatedPrice) };
 }

@@ -574,29 +574,24 @@ func TestTwoPagesWithOneID(t *testing.T) {
 	}
 }
 
-// The router gives every body a short time. An upload of 100 MB takes longer, so the
-// handler has to take its own.
+// The router gives every body 10 seconds. An upload of 100 MB takes longer, so the
+// handler has to take its own time.
 func TestSlowUploadOutlivesTheDeadlineOfTheRouter(t *testing.T) {
 	app := newTestApp(t)
 	owner := app.signIn(t, "owner")
 	file := zipOf(t, entry{"P " + startID + ".md", "# P\n\nx"})
 	// Only a real connection has a deadline.
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
-			t.Error(err)
-		}
-		app.router.ServeHTTP(w, r)
-	}))
+	server := httptest.NewServer(app.router)
 	defer server.Close()
 	body, upload := io.Pipe()
 	defer func() { _ = upload.Close() }()
 	go func() {
 		_, _ = upload.Write(file[:len(file)/2])
-		time.Sleep(time.Second)
+		time.Sleep(11 * time.Second)
 		_, _ = upload.Write(file[len(file)/2:])
 		_ = upload.Close()
 	}()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+importPath, body)
 	if err != nil {

@@ -59,6 +59,14 @@ Props: `items` (`{ value, label, count? }[]`), `value`, `label` (what is being c
 <Tabs items={views} value={view} label={m.tasks_filter_status()} fill onchange={show} />
 ```
 
+### NumberField
+
+A field for an amount or a percentage, with its label. `value` (bindable) is the text as it was typed, so keep text in the form and use `readNumber` of `#lib/numbers.js` to get the number. It says how "15000000" was read, and refuses what could mean two things. Never use `type="number"` for an amount: it reads "15.000" as 15. Props: `label`, `limits` (`amount` or `wholePercent`), `wrong` (the message), `required`, `readonly`, `children` (a button beside it).
+
+```svelte
+<NumberField bind:value={form.targetValue} label={m.goal_target()} required />
+```
+
 ### Dialog
 
 A dialog on a laptop and a sheet at the bottom of a phone. Escape, the back gesture, the close button and a click outside close it, and focus goes back to the button that opened it. Props: `open` (bindable), `title`, `onclose`, `kind` (`panel` is for search). The content only exists while it is open, so keep text that must survive closing outside of it. `children` gets a `close` function. Put `data-autofocus` on the field to start in, or around a component that has a `.field`.

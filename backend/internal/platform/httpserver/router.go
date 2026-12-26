@@ -20,6 +20,7 @@ func NewRouter(logger *slog.Logger, db Pinger, baseURL string) (*chi.Mux, error)
 	r := chi.NewRouter()
 	// Recovery runs inside request logging, so a panic is still logged as a 500.
 	r.Use(requestID)
+	r.Use(limitBodyReadTime)
 	r.Use(requestLogger(logger))
 	r.Use(recoverer(logger))
 	r.Use(csrf.Handler)
