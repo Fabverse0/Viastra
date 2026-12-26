@@ -27,7 +27,6 @@ import (
 const (
 	endpointPath    = "/api/mcp"
 	maxRequestBytes = 128 * 1024
-	bodyTimeout     = 10 * time.Second
 	callTimeout     = 15 * time.Second
 	logTimeout      = 3 * time.Second
 	// The database pool is small, and the app must stay usable while an AI program reads.
@@ -132,11 +131,10 @@ func bearer(r *http.Request) (token string, sent bool) {
 	return strings.TrimSpace(token), true
 }
 
-// readBody gives up on a sender that is too slow, which the server itself does not. The
-// deadline must be gone afterwards, or it would end the request while it is answered.
+// The router has already set the upload deadline. Free the connection for the
+// response once the whole body has been read.
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	in := http.NewResponseController(w)
-	_ = in.SetReadDeadline(time.Now().Add(bodyTimeout)) // Tests have no connection.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err == nil {
 		_ = in.SetReadDeadline(time.Time{})
