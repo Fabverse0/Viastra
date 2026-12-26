@@ -43,9 +43,13 @@ export class FileImport<Report extends { dryRun: boolean }> {
 		if (!file || this.action.pending || !allowed()) return false;
 		this.confirming = true;
 		const ok = await this.action.run(async () => {
-			this.done = await this.#send(file, { dryRun: false });
+			try {
+				this.done = await this.#send(file, { dryRun: false });
+			} finally {
+				// The button goes away now, so that the action finds a new place for the focus.
+				this.preview = undefined;
+			}
 		});
-		this.preview = undefined;
 		this.confirming = false;
 		return ok;
 	}
