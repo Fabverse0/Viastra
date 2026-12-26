@@ -87,6 +87,7 @@
 		return rule !== null && !parseRule(rule) ? rule : null;
 	});
 	/** Whether dates that were moved or called off may have to go back. */
+	const invalidRange = $derived(draft ? endsTooEarly(draft.form, draft.changes) : false);
 	const dropsChanges = $derived(
 		(event.data?.changes.length ?? 0) > 0 &&
 			['recurrenceRule', 'startDate', 'allDay'].some((field) => field in (draft?.changes ?? {}))
@@ -94,7 +95,7 @@
 
 	async function save(submit: SubmitEvent) {
 		submit.preventDefault();
-		if (!draft?.changed || action.pending || endsTooEarly(draft.form)) return;
+		if (!draft?.changed || action.pending || invalidRange) return;
 		const mine = draft;
 		await mine.save(action, (changes) => patchEvent(eventId, changes), {
 			fresh: () => getEvent(eventId),
@@ -212,6 +213,7 @@
 						areas={choosableAreas(areas, draft.stored.areaId ?? '')}
 						{today}
 						{customRule}
+						{invalidRange}
 						startsReading
 					/>
 					{#if dropsChanges}

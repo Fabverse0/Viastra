@@ -174,6 +174,13 @@ describe('where a form opens', () => {
 		expect(defaultSpan('2027-01-08', '2027-01-07', 680).start).toBe(360);
 	});
 
+	it('allows metadata edits with an unchanged time range during a repeated hour', () => {
+		const event = { ...lecture, startTime: '01:45', endTime: '01:15' };
+		const form = eventForm(event);
+		expect(endsTooEarly(form, { title: 'Updated' })).toBe(false);
+		expect(endsTooEarly({ ...form, endTime: '01:20' }, { endTime: '01:20' })).toBe(true);
+	});
+
 	it('knows where one occurrence is', () => {
 		const night = { ...lecture, startTime: '23:00', endDate: '2027-01-08', endTime: '04:00' };
 		expect(occurrenceTimes(night, '2027-01-21')).toEqual({
@@ -196,5 +203,17 @@ describe('where a form opens', () => {
 		expect(shownDate(trip, '2028-01-08')).toBe('2027-01-07');
 		const over = { ...lecture, recurrenceRule: 'FREQ=WEEKLY;BYDAY=TH;UNTIL=20270114' };
 		expect(shownDate(over, '2027-02-08')).toBe('2027-01-07');
+	});
+
+	it('chooses an actual occurrence after cancellations and moves', () => {
+		const cancelled = { occurrenceDate: '2027-01-07', cancelled: true, move: null };
+		const shift = { ...lecture, startDate: '2027-01-16', endDate: '2027-01-16' };
+		const moved = { occurrenceDate: '2027-01-14', cancelled: false, move: shift };
+		const movedLater = { ...moved, move: { ...shift, startDate: '2027-02-01' } };
+		expect(shownDate({ ...lecture, changes: [cancelled] }, '2027-01-07')).toBe('2027-01-14');
+		expect(shownDate({ ...lecture, changes: [cancelled, moved] }, '2027-01-07')).toBe('2027-01-16');
+		expect(shownDate({ ...lecture, changes: [cancelled, movedLater] }, '2027-01-07')).toBe(
+			'2027-01-21'
+		);
 	});
 });

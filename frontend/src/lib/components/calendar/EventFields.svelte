@@ -17,6 +17,7 @@
 		today,
 		task = false,
 		customRule = null,
+		invalidRange,
 		startsReading = false
 	}: {
 		form: EventForm;
@@ -29,6 +30,7 @@
 		customRule?: string | null;
 		/** Shows notes that are there already as they look, instead of as Markdown. */
 		startsReading?: boolean;
+		invalidRange?: boolean;
 	} = $props();
 
 	const id = $props.id();
@@ -71,7 +73,7 @@
 				{m.event_all_day()}
 			</label>
 			<div class="mt-1.5">
-				<TimeFields times={form} allDay={form.allDay} onchange={setTimes} />
+				<TimeFields times={form} allDay={form.allDay} early={invalidRange} onchange={setTimes} />
 			</div>
 		</div>
 

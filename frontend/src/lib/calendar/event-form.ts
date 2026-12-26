@@ -126,7 +126,16 @@ export function withStart(times: Times, startDate: string, startTime: string): T
 	return timesOf({ date: startDate, start, end: Math.max(start, start + length) });
 }
 
-export function endsTooEarly(form: Times & { allDay: boolean }): boolean {
+export function endsTooEarly(
+	form: Times & { allDay: boolean },
+	changes?: PatchEventInput
+): boolean {
+	if (
+		changes &&
+		!['allDay', 'startDate', 'startTime', 'endDate', 'endTime'].some((field) => field in changes)
+	) {
+		return false;
+	}
 	const { startDate, startTime, endDate, endTime, allDay } = form;
 	if (!startDate || !endDate) return false;
 	if (allDay) return endDate < startDate;
@@ -154,8 +163,28 @@ export function occurrenceTimes(event: CalendarEvent, date: string): Times {
 }
 
 /** The day to show for a link to an event: its next one, or else its first. */
-export function shownDate({ recurrenceRule, startDate }: CalendarEvent, today: string): string {
+export function shownDate(
+	{ recurrenceRule, startDate, changes }: CalendarEvent,
+	today: string
+): string {
 	const repeat = recurrenceRule === null ? null : parseRule(recurrenceRule);
-	const next = repeat && nextDate(repeat, startDate, today);
-	return next && (!repeat.until || next <= repeat.until) ? next : startDate;
+	if (!repeat) return startDate;
+	const replaced = new Set(changes.map(({ occurrenceDate }) => occurrenceDate));
+	const moved = changes
+		.flatMap(({ cancelled, move }) => (!cancelled && move ? [move.startDate] : []))
+		.sort();
+
+	const firstOnOrAfter = (from: string) => {
+		if (repeat.until && from > repeat.until) return moved.find((date) => date >= from);
+		let date = nextDate(repeat, startDate, from);
+		while (date && (!repeat.until || date <= repeat.until) && replaced.has(date)) {
+			date = nextDate(repeat, startDate, addDays(date, 1));
+		}
+		const earliestMove = moved.find((date) => date >= from);
+		if (!date || (repeat.until && date > repeat.until)) return earliestMove;
+		return earliestMove && earliestMove < date ? earliestMove : date;
+	};
+
+	const first = moved[0] && moved[0] < startDate ? moved[0] : startDate;
+	return firstOnOrAfter(today) ?? firstOnOrAfter(first) ?? startDate;
 }

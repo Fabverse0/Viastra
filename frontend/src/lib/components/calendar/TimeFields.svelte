@@ -6,11 +6,13 @@
 	let {
 		times,
 		allDay,
+		early,
 		onchange
-	}: { times: Times; allDay: boolean; onchange: (times: Times) => void } = $props();
+	}: { times: Times; allDay: boolean; early?: boolean; onchange: (times: Times) => void } =
+		$props();
 
 	const id = $props.id();
-	const early = $derived(endsTooEarly({ ...times, allDay }));
+	const invalidRange = $derived(early ?? endsTooEarly({ ...times, allDay }));
 	const night = $derived(
 		allDay
 			? undefined
@@ -57,8 +59,8 @@
 			min={times.startDate || '2000-01-01'}
 			max="2099-12-31"
 			required
-			aria-invalid={early || undefined}
-			aria-describedby={early ? `${id}-early` : undefined}
+			aria-invalid={invalidRange || undefined}
+			aria-describedby={invalidRange ? `${id}-early` : undefined}
 			bind:value={() => times.endDate, (endDate) => onchange({ ...times, endDate })}
 		/>
 	</div>
@@ -70,8 +72,8 @@
 				type="time"
 				class="field"
 				required
-				aria-invalid={early || undefined}
-				aria-describedby={early ? `${id}-early` : undefined}
+				aria-invalid={invalidRange || undefined}
+				aria-describedby={invalidRange ? `${id}-early` : undefined}
 				bind:value={() => times.endTime, (endTime) => onchange({ ...times, endTime })}
 			/>
 		</div>
@@ -79,7 +81,7 @@
 </div>
 <div role="status" class="text-caption">
 	{#if night}<p id="{id}-night" class="mt-2 text-ink-soft">{night}</p>{/if}
-	{#if early}
+	{#if invalidRange}
 		<p id="{id}-early" class="mt-2 text-late">
 			{allDay ? m.event_too_early_days() : m.event_too_early()}
 		</p>
