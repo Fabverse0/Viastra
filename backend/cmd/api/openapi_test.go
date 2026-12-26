@@ -32,6 +32,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/auth"
 	"github.com/Fabverse0/viastra/backend/internal/platform/config"
 	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
+	"github.com/Fabverse0/viastra/backend/internal/platform/token"
 	"github.com/Fabverse0/viastra/backend/internal/platform/webpush"
 )
 
@@ -83,7 +84,7 @@ func docsConfig(t *testing.T) config.Config {
 	t.Helper()
 	cfg := config.Config{
 		Env: "development", LogLevel: slog.LevelError, HTTPAddr: "unused", DatabaseURL: "unused",
-		BaseURL: "http://localhost:5173", GoogleClientID: "unused", GoogleClientSecret: "unused",
+		BaseURL: "http://localhost:5173", GoogleClientID: "unused", GoogleClientSecret: docsClientSecret,
 		AllowedEmails: docsEmails, IntegrationKeys: docsKeys(t), JobsToken: secret.New(docsJobsToken),
 		PushKey: docsPushKey(t), PushSubject: "https://viastra.example",
 		MCPTrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
@@ -573,10 +574,14 @@ func docsPath(path string, value func(parameter string) string) string {
 	return strings.Join(parts, "/")
 }
 
+// docsClientSecret also signs the sessions, as in the real server.
+const docsClientSecret = "unused"
+
 // docsSignIn returns the session and the ID of a new user.
 func docsSignIn(t *testing.T, pool *pgxpool.Pool, email string) (session string, id pgtype.UUID) {
 	t.Helper()
 	service := auth.NewService(pool, docsEmails)
+	service.UseTokens(token.NewIssuer(docsClientSecret))
 	session, err := service.SignIn(t.Context(), auth.Identity{GoogleID: email, Email: email, Name: "Sample User"})
 	if err != nil {
 		t.Fatal(err)
