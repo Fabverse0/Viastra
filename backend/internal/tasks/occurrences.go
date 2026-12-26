@@ -205,6 +205,15 @@ func (s *Service) setOccurrence(ctx context.Context, user auth.User, id pgtype.U
 		if err != nil {
 			return err
 		}
+		if wasDone && !done {
+			today, err := dayOf(user, s.now())
+			if err != nil {
+				return err
+			}
+			if current, err = settleReopened(ctx, q, task, current, today); err != nil {
+				return err
+			}
+		}
 		response = occurrenceFrom(taskFromRow(task), current)
 		if wasDone != done {
 			return appendCompletion(ctx, tx, task, pgDate(date), done)

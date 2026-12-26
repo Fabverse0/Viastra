@@ -10,13 +10,14 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/calendar/calendardb"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/platform/archive"
+	"github.com/Fabverse0/viastra/backend/internal/recurrence"
 )
 
 // Import writes the events of an export to an account without any. Areas must have
 // been imported before.
 func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
-	// The schedules of the events that are fine, by their ID in the file.
-	schedules := map[pgtype.UUID]schedule{}
+	// The repeating events that are fine, by their ID in the file.
+	repeating := map[pgtype.UUID]repeatingEvent{}
 	events := archive.Read(in, archive.Table[exportedEvent]{
 		Name: "calendarEvents", Kind: links.TypeEvent, Optional: true,
 		Nullable: []string{"areaId", "startsAt", "endsAt", "startDate", "endDate", "startTime", "endTime", "recurrenceRule", "archivedAt"},
@@ -28,7 +29,12 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 			return stored, err
 		}
 		if row.RecurrenceRule.Valid {
-			schedules[row.ID] = row.days()
+			days := row.days()
+			series, err := days.series()
+			if err != nil {
+				return stored, err
+			}
+			repeating[row.ID] = repeatingEvent{days, series}
 		}
 		if _, err := in.Refer("areaId", "area", &row.AreaID); err != nil {
 			return stored, err
@@ -51,12 +57,12 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		Name: "calendarEventOccurrences", Optional: true,
 		Nullable: []string{"startDate", "endDate", "startTime", "endTime"},
 	}, func(row *exportedChange) (stored calendardb.RestoreChangesParams, err error) {
-		event, repeats := schedules[row.EventID]
+		event := repeating[row.EventID]
 		at := eventDay{row.EventID, row.OccurrenceDate.Time}
 		if _, err := in.Refer("eventId", links.TypeEvent, &row.EventID); err != nil {
 			return stored, err
 		}
-		if err := row.check(event, repeats); err != nil {
+		if err := row.check(event); err != nil {
 			return stored, err
 		}
 		if seen[at] {
@@ -81,6 +87,13 @@ func Import(userID pgtype.UUID, in *archive.Reader) archive.Write {
 		_, err = q.RestoreChanges(ctx, changes)
 		return err
 	}
+}
+
+// A repeatingEvent has its rule ready for all its changes. It is empty for an event that
+// happens once.
+type repeatingEvent struct {
+	schedule schedule
+	series   *recurrence.Series
 }
 
 // days is the schedule of an event that is not stored as instants.
@@ -127,11 +140,11 @@ func checkDays(startDate, endDate pgtype.Date, start, end pgtype.Time, s schedul
 	return s.check()
 }
 
-func (row exportedChange) check(event schedule, repeats bool) error {
-	if _, ok := parseDate(row.OccurrenceDate.Time.Format(time.DateOnly)); !ok || !repeats {
+func (row exportedChange) check(event repeatingEvent) error {
+	if _, ok := parseDate(row.OccurrenceDate.Time.Format(time.DateOnly)); !ok || event.series == nil {
 		return errInvalidOccur
 	}
-	occurs, err := event.occursOn(row.OccurrenceDate.Time)
+	occurs, err := event.series.Has(row.OccurrenceDate.Time)
 	if err != nil || !occurs {
 		return errInvalidOccur
 	}
@@ -142,7 +155,7 @@ func (row exportedChange) check(event schedule, repeats bool) error {
 		return nil
 	}
 	at := storedDays(row.StartDate, row.EndDate, row.StartTime, row.EndTime)
-	if at.allDay != event.allDay {
+	if at.allDay != event.schedule.allDay {
 		return errInvalidSchedule
 	}
 	return checkDays(row.StartDate, row.EndDate, row.StartTime, row.EndTime, at)

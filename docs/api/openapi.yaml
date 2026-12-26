@@ -1186,7 +1186,9 @@ paths:
       description: |
         Only this occurrence changes, and its status stays with it. `"plan": null` puts it back on its
         own date. `occurrence_exists` means that the day has an occurrence of the same task already,
-        also a done or skipped one. A done occurrence cannot go to a future day.
+        also a done or skipped one. A done occurrence cannot go to a future day. `invalid_occurrence`
+        means that the task has no occurrence of this date, or that it cannot go back to its own date
+        because the rule no longer has it.
       parameters:
         - {$ref: "#/components/parameters/ClientId"}
       requestBody:
@@ -3971,7 +3973,11 @@ components:
                 type: [string, "null"]
                 format: date
                 description: The date to change this occurrence by. Null for an event that happens once.
-              moved: {type: boolean}
+              moved:
+                type: boolean
+                description: |
+                  The occurrence differs from what the rule gives it. Also true when only its hours changed,
+                  unlike `moved` of a task.
         tasks:
           type: array
           description: Planned one-off tasks and the occurrences of recurring ones. By day, without hours first.

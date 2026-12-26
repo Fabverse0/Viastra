@@ -163,7 +163,7 @@ func taskItem(out *archive.Archive, row tasksdb.ExportTasksRow, dates map[string
 		b.WriteString(" · archived " + out.ShortTime(row.ArchivedAt))
 	}
 	b.WriteString("\n")
-	for _, status := range []struct{ name, label string }{{"done", "Done"}, {"skipped", "Skipped"}, {"open", "Reopened"}, {plannedDates, "Planned"}} {
+	for _, status := range []struct{ name, label string }{{"done", "Done"}, {"skipped", "Skipped"}, {"open", "Open"}, {plannedDates, "Planned"}} {
 		if len(dates[status.name]) > 0 {
 			fmt.Fprintf(&b, "  - %s: %s\n", status.label, strings.Join(dates[status.name], ", "))
 		}

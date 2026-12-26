@@ -99,12 +99,14 @@ func (s *Service) run(ctx context.Context, userID pgtype.UUID, upload []byte, dr
 	if err != nil {
 		return Result{}, err
 	}
+	in.StopWith(ctx)
 	writes := make([]archive.Write, 0, len(s.targets))
 	for _, target := range s.targets {
+		writes = append(writes, target(userID, in))
+		// Rows that were left out would look like mistakes in the file.
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
-		writes = append(writes, target(userID, in))
 	}
 	if problems, hasMore := in.Finish(); len(problems) > 0 {
 		return Result{}, invalidFile{problems: problems, hasMore: hasMore}

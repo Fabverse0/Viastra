@@ -62,6 +62,7 @@ Yang sudah diputuskan pengguna:
     - hari barunya tidak ditempati kemunculan lain menurut aturan baru.
 
     Selain itu perpindahannya dibatalkan, dan kemunculannya kembali mengikuti aturan. Contohnya, latihan Senin yang terlewat dan dipindah ke Rabu tetap ada walaupun aturannya diganti hari Selasa.
+    Syarat yang sama diperiksa saat kemunculan yang sudah selesai dibuka kembali, supaya perpindahan yang tidak cocok lagi tidak menahan hari yang terlihat kosong. Kemunculan yang tanggal aslinya tidak lagi dihasilkan aturan tidak bisa dikembalikan (`invalid_occurrence`), karena di sana ia akan hilang. Ia masih bisa dipindah ke hari lain.
 26. **Tugas sekali yang menjadi berulang**: rencananya pindah ke kemunculan di hari yang sama. Kalau aturannya tidak punya hari itu, rencananya dilepas, karena tugasnya sekarang punya hari sendiri. Sebaliknya, saat aturan dihapus, perpindahan yang belum selesai ikut hilang.
 
 ### Kegiatan berulang
@@ -104,4 +105,5 @@ Yang sudah diputuskan pengguna:
 - Jam kedua dari jam yang berulang saat jam zona dimundurkan tidak bisa dipilih.
 - Tugas berulang tidak punya jam tetap. Jam diberikan per kemunculan.
 - Rangkuman pagi belum menyebut kegiatan.
+- Membatalkan migration 00020 menghapus semua rencana tugas dan perpindahan kemunculan. Kemunculannya kembali ke tanggal aslinya.
 - Membatalkan migration 00022 menghapus kegiatan berulang, karena skema sebelumnya tidak bisa menyimpannya.
