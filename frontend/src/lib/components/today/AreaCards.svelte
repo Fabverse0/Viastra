@@ -5,7 +5,7 @@
 	import TaskLine from '#lib/components/TaskLine.svelte';
 	import AreaLabel from '#lib/components/ui/AreaLabel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { DayItem } from '#lib/tasks/day.js';
+	import { dayWords, type DayItem } from '#lib/tasks/day.js';
 	import { groupByArea, pairShort } from '#lib/tasks/groups.js';
 	import { Places, settling } from '#lib/tasks/settling.svelte.js';
 
@@ -69,7 +69,14 @@
 						<ul>
 							{#each shown as item (item.task.id)}
 								<li animate:slide>
-									<TaskLine {item} color={area?.color} today={date} showDue={false} skippable />
+									<TaskLine
+										{item}
+										color={area?.color}
+										today={date}
+										showDue={false}
+										details={dayWords(item, date)}
+										skippable
+									/>
 								</li>
 							{/each}
 						</ul>

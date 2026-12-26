@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { OccurrenceStatus, Task, TaskDay, TaskOccurrence } from '#lib/api/tasks.js';
-import { doneTasks, planDay, withFocus } from './day';
+import type {
+	OccurrencePlan,
+	OccurrenceStatus,
+	Task,
+	TaskDay,
+	TaskOccurrence
+} from '#lib/api/tasks.js';
+import { dayWords, doneTasks, planDay, withFocus } from './day';
 
 const date = '2027-01-04';
 
@@ -14,6 +20,7 @@ function task(id: string, fields: Partial<Task> = {}): Task {
 		dueDate: null,
 		recurrenceRule: null,
 		recurrenceStart: null,
+		plan: null,
 		completedAt: null,
 		createdAt: '',
 		updatedAt: '',
@@ -27,13 +34,21 @@ const occurrence = (of: Task, status: OccurrenceStatus): TaskOccurrence => ({
 	task: of,
 	date,
 	status,
+	plan: null,
 	completedAt: status === 'done' ? `${date}T03:00:00Z` : null
+});
+/** An occurrence of another day that is on this one now. */
+const moved = (of: Task, plan: OccurrencePlan, status: OccurrenceStatus = 'open') => ({
+	...occurrence(of, status),
+	date: '2027-01-01',
+	plan
 });
 
 const dayWith = (fields: Partial<TaskDay>): TaskDay => ({
 	date,
 	focus: [],
 	dueTasks: [],
+	plannedTasks: [],
 	occurrences: [],
 	completedTasks: [],
 	overdueTasks: [],
@@ -78,7 +93,9 @@ describe('planDay', () => {
 	it('takes the status of a recurring focus task from its occurrence', () => {
 		const run = recurring('run');
 		const { result } = plan({ focus: [run], occurrences: [occurrence(run, 'done')] });
-		expect(result.focus).toEqual([{ task: run, occurrenceDate: date, status: 'done' }]);
+		expect(result.focus).toEqual([
+			{ task: run, occurrenceDate: date, status: 'done', plan: null }
+		]);
 	});
 
 	it('leaves out the status buttons of a recurring focus task that no longer falls on the day', () => {
@@ -123,13 +140,80 @@ describe('planDay', () => {
 	it('takes the status of a focus task that no longer recurs from the task', () => {
 		const changed = task('changed');
 		const { result } = plan({ focus: [changed], occurrences: [occurrence(changed, 'done')] });
-		expect(result.focus).toEqual([{ task: changed, occurrenceDate: null, status: 'open' }]);
+		expect(result.focus).toEqual([
+			{ task: changed, occurrenceDate: null, status: 'open', plan: null }
+		]);
 	});
 
 	it('does not ask today for a task without a date that no longer recurs', () => {
 		const changed = task('changed');
 		const { open, closed } = plan({ occurrences: [occurrence(changed, 'done')] });
 		expect({ open, closed }).toEqual({ open: [], closed: ['changed'] });
+	});
+
+	it('lists tasks that are planned for the day after those that are due', () => {
+		const planned = task('planned', { plan: { date, startTime: '19:00', endTime: '20:00' } });
+		const ready = task('ready', { completedAt: '2027-01-03T03:00:00Z' });
+		const { open, closed } = plan({
+			dueTasks: [task('due', { dueDate: date })],
+			plannedTasks: [planned, ready],
+			occurrences: [occurrence(recurring('run'), 'open')]
+		});
+		expect({ open, closed }).toEqual({ open: ['due', 'planned', 'run'], closed: ['ready'] });
+	});
+
+	it('ticks a moved occurrence under the date that the rule gave it', () => {
+		const run = recurring('run');
+		const { result } = plan({
+			occurrences: [moved(run, { date, startTime: null, endTime: null })]
+		});
+		expect(result.open[0]).toMatchObject({ occurrenceDate: '2027-01-01', status: 'open' });
+	});
+
+	it('asks for the open occurrence when another one of the task was moved here and done', () => {
+		const run = recurring('run');
+		const done = moved(run, { date, startTime: null, endTime: null }, 'done');
+		for (const occurrences of [
+			[done, occurrence(run, 'open')],
+			[occurrence(run, 'open'), done]
+		]) {
+			const { open, closed } = plan({ occurrences });
+			expect({ open, closed }).toEqual({ open: ['run'], closed: [] });
+		}
+	});
+});
+
+describe('dayWords', () => {
+	const words = (day: Partial<TaskDay>) =>
+		planDay(dayWith(day)).open.map((item) => dayWords(item, date));
+
+	it('gives the hours of a plan for this day', () => {
+		const hours = { startTime: '23:00', endTime: '01:00' };
+		expect(
+			words({
+				dueTasks: [
+					task('now', { dueDate: date, plan: { date, ...hours } }),
+					task('tomorrow', { dueDate: date, plan: { date: '2027-01-05', ...hours } }),
+					task('never', { dueDate: date })
+				]
+			})
+		).toEqual([['23.00 sampai 01.00'], [], []]);
+	});
+
+	it('says from which day an occurrence was moved', () => {
+		const run = recurring('run');
+		expect(
+			words({ occurrences: [moved(run, { date, startTime: '06:00', endTime: '07:00' })] })
+		).toEqual([['06.00 sampai 07.00', 'Dipindah dari Jumat, 1 Januari']]);
+		expect(words({ occurrences: [moved(run, { date, startTime: null, endTime: null })] })).toEqual(
+			[['Dipindah dari Jumat, 1 Januari']]
+		);
+	});
+
+	it('does not call an occurrence moved that only got hours', () => {
+		const run = { ...occurrence(recurring('run'), 'open') };
+		const plan = { date, startTime: '06:00', endTime: '07:00' };
+		expect(words({ occurrences: [{ ...run, plan }] })).toEqual([['06.00 sampai 07.00']]);
 	});
 });
 

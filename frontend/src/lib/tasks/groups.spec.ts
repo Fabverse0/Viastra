@@ -14,6 +14,7 @@ const task = (id: string, fields: Partial<Task> = {}): Task => ({
 	dueDate: null,
 	recurrenceRule: null,
 	recurrenceStart: null,
+	plan: null,
 	completedAt: null,
 	createdAt: '',
 	updatedAt: '',
@@ -78,9 +79,10 @@ describe('groupByDate', () => {
 		date: today,
 		focus: [],
 		dueTasks: [],
+		plannedTasks: [],
 		occurrences: [
-			{ task: run, date: today, status: 'open', completedAt: null },
-			{ task: read, date: today, status: 'done', completedAt: '' }
+			{ task: run, date: today, status: 'open', plan: null, completedAt: null },
+			{ task: read, date: today, status: 'done', plan: null, completedAt: '' }
 		],
 		completedTasks: [],
 		overdueTasks: []
@@ -121,9 +123,10 @@ it('adds what belongs to today when the list does not reach that far', () => {
 		date: today,
 		focus: [],
 		dueTasks: [task('due', { dueDate: today }), task('done', { dueDate: today, completedAt: '' })],
+		plannedTasks: [],
 		occurrences: [
-			{ task: run, date: today, status: 'open', completedAt: null },
-			{ task: task('skipped'), date: today, status: 'skipped', completedAt: null }
+			{ task: run, date: today, status: 'open', plan: null, completedAt: null },
+			{ task: task('skipped'), date: today, status: 'skipped', plan: null, completedAt: null }
 		],
 		completedTasks: [],
 		overdueTasks: [
