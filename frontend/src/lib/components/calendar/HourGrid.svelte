@@ -25,6 +25,7 @@
 		loaded,
 		timeZone,
 		scroll,
+		todayJump,
 		onopen,
 		onnew
 	}: {
@@ -35,6 +36,7 @@
 		timeZone: string;
 		/** On a phone one day scrolls with the page. Otherwise it scrolls in its own box. */
 		scroll: 'box' | 'page';
+		todayJump: number;
 		/** Opens one day of a week. */
 		onopen: (day: string) => void;
 		/** A place on empty hours was chosen. */
@@ -71,6 +73,19 @@
 		untrack(() => open(box as HTMLElement, body as HTMLElement));
 	});
 
+	let lastJump = 0;
+	$effect(() => {
+		if (!loaded || !todayJump || lastJump === todayJump || !box || !body) return;
+		lastJump = todayJump;
+		const [container, grid] = [box, body];
+		untrack(() => scrollToToday(container, grid));
+	});
+
+	function scrollToToday(box: HTMLElement, body: HTMLElement) {
+		const column = body.querySelector<HTMLElement>('.column')?.offsetWidth ?? 0;
+		box.scrollLeft = Math.max(0, days.indexOf(board.today) - 1) * column;
+	}
+
 	function open(box: HTMLElement, body: HTMLElement) {
 		const starts = columns.flatMap(({ segments }) => segments.map(({ start }) => start));
 		const perMinute = body.offsetHeight / DAY;
@@ -79,8 +94,7 @@
 			const visible = (box.clientHeight - (head?.offsetHeight ?? 0)) / perMinute;
 			box.scrollTop = openingMinute({ starts, now, visible }) * perMinute;
 			// A phone shows three days of a week at once. The day before today stays in sight too.
-			const column = body.querySelector<HTMLElement>('.column')?.offsetWidth ?? 0;
-			box.scrollLeft = Math.max(0, days.indexOf(board.today) - 1) * column;
+			scrollToToday(box, body);
 			return;
 		}
 		const BAR = 100;

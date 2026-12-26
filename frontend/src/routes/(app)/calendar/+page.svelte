@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { getCalendar } from '#lib/api/calendar.js';
@@ -118,6 +118,12 @@
 		go(next, next.view === view && view === 'month' && monthOf(next.date) === month);
 	}
 
+	let todayJumps = $state(0);
+	function showToday() {
+		todayJumps++;
+		show({ date: today });
+	}
+
 	function hide(ids: string[]) {
 		choices = { ...choices, hidden: ids };
 		writeChoices(userId, choices);
@@ -154,11 +160,17 @@
 
 	// Search and links in notes name an event in the address.
 	let linked: string | undefined;
-	$effect(() => {
-		const { event } = address;
+	afterNavigate(({ to }) => {
+		const { event } = readAddress(to?.url.searchParams ?? page.url.searchParams, { view, date });
 		if (event === linked) return;
+		const previous = linked;
 		linked = event;
-		if (event) untrack(() => edit(event, null));
+		const editor = editors.find(({ id }) => id === previous);
+		if (editor) {
+			if (editor.changed) editor.open = false;
+			else editors = editors.filter(({ id }) => id !== previous);
+		}
+		if (event) edit(event, null);
 	});
 
 	function showLinked(id: string, day: string) {
@@ -291,6 +303,7 @@
 				{entries}
 				{loaded}
 				timeZone={data.user.timeZone}
+				todayJump={!wide.current && view === 'week' && date === today ? todayJumps : 0}
 				scroll={view === 'day' && !wide.current ? 'page' : 'box'}
 				onopen={(day: string) => show({ view: 'day', date: day })}
 				onnew={(span: Span) => creator?.start(span)}
@@ -325,7 +338,15 @@
 	<AreaFilter areas={active} {hidden} onchange={hide} />
 {/snippet}
 
-<CalendarHeader {view} {date} {today} wide={wide.current} onshow={show} {create} />
+<CalendarHeader
+	{view}
+	{date}
+	{today}
+	wide={wide.current}
+	onshow={show}
+	ontoday={showToday}
+	{create}
+/>
 
 {#each unsaved as editor (editor.id)}
 	<p class="mb-3 flex flex-wrap items-center gap-x-3 rounded-block bg-wash py-1 pr-2 pl-4">

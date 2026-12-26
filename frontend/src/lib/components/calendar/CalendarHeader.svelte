@@ -12,6 +12,7 @@
 		today,
 		wide,
 		onshow,
+		ontoday,
 		create
 	}: {
 		view: View;
@@ -19,6 +20,7 @@
 		today: string;
 		wide: boolean;
 		onshow: (change: { view?: View; date?: string }) => void;
+		ontoday: () => void;
 		/** The button for a new event. */
 		create: Snippet;
 	} = $props();
@@ -66,7 +68,7 @@
 		>
 			<CaretLeftIcon weight="bold" size="1.25rem" aria-hidden="true" />
 		</button>
-		<button type="button" class="button" onclick={() => onshow({ date: today })}>
+		<button type="button" class="button" onclick={ontoday}>
 			{m.calendar_today()}
 		</button>
 		<button
