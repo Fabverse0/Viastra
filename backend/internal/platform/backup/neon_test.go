@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Joined, so that no scanner takes it for a real one.
@@ -145,16 +146,19 @@ type laptop struct {
 	calls []string
 	users string
 	fail  string
+	// left are the databases the server lists.
+	left string
 }
 
 func (l *laptop) postgres(_ context.Context, stdin io.Reader, stdout io.Writer, program string, args ...string) error {
 	l.calls = append(l.calls, program+" "+strings.Join(args, " "))
-	if program == l.fail {
+	if program == l.fail && !(program == "psql" && strings.Contains(args[len(args)-1], "pg_database")) {
 		return errors.New(program + " failed")
 	}
 	switch {
 	case program == "psql" && strings.Contains(args[len(args)-1], "pg_database"):
-		return nil // No database of that name yet.
+		_, err := io.WriteString(stdout, l.left)
+		return err
 	case program == "psql":
 		_, err := io.WriteString(stdout, l.users+"\n")
 		return err
@@ -204,6 +208,27 @@ func TestNeonBackupIsRestoredOnTheLaptopFirst(t *testing.T) {
 	restore := "pg_restore --dbname=" + created + " --single-transaction --no-owner"
 	if !slices.Contains(l.calls, restore) || l.calls[len(l.calls)-1] != "dropdb "+created {
 		t.Errorf("calls %v", l.calls)
+	}
+}
+
+func TestNeonBackupDropsOnlyItsOwnOldLeftovers(t *testing.T) {
+	old := "viastra_check_20200101t000000z_abcdef"
+	recent := "viastra_check_" + strings.ToLower(time.Now().UTC().Format(timeLayout)) + "_abcdef"
+	l := &laptop{users: "1", left: strings.Join([]string{
+		"viastra", old, recent, "viastra_check_mine", old + "_x", "x" + old,
+	}, "\n")}
+	if _, err := neonBackup(t.TempDir(), l).Create(t.Context(), ""); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	var dropped []string
+	for _, call := range l.calls {
+		if name, ok := strings.CutPrefix(call, "dropdb "); ok {
+			dropped = append(dropped, name)
+		}
+	}
+	// The second one is the database of this backup itself.
+	if len(dropped) != 2 || dropped[0] != old || dropped[1] == recent {
+		t.Errorf("dropped %v", dropped)
 	}
 }
 
