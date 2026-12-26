@@ -37,7 +37,9 @@ const (
 
 var (
 	// backupName matches only the files Create makes. Nothing else is ever removed.
-	backupName   = regexp.MustCompile(`^viastra-(neon-)?\d{8}T\d{6}Z-[A-Z2-7]{6}\.dump\.age$`)
+	backupName = regexp.MustCompile(`^viastra-(neon-)?\d{8}T\d{6}Z-[A-Z2-7]{6}\.dump\.age$`)
+	// checkName matches only the databases tryRestore makes.
+	checkName    = regexp.MustCompile(`^viastra_check_(\d{8}t\d{6}z)_[a-z2-7]{6}$`)
 	databaseName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 )
 
@@ -77,8 +79,9 @@ func (b Backup) own(name string) bool {
 
 // Create writes a new backup, checks it, and only then removes the oldest ones.
 // It dumps database on the laptop, or the remote one for Neon, where database is
-// empty. A Neon backup must also restore on the laptop before it is kept. It returns a path whenever the new backup is good, even if an
-// error says that old ones were not removed.
+// empty. A Neon backup must also restore on the laptop before it is kept. It
+// returns a path whenever the new backup is good, even if an error says that old
+// ones were not removed.
 func (b Backup) Create(ctx context.Context, database string) (string, error) {
 	if !b.Neon {
 		if err := checkDatabaseName(database); err != nil {
@@ -133,12 +136,17 @@ func (b Backup) Create(ctx context.Context, database string) (string, error) {
 	return path, nil
 }
 
+const checkPrefix = "viastra_check_"
+
 const countUsers = "SELECT count(*) FROM users"
 
 // tryRestore loads the backup at path into a database made for this alone,
 // counts its users, and drops it again.
 func (b Backup) tryRestore(ctx context.Context, path string) (users string, err error) {
-	database := "viastra_check_" + strings.ToLower(rand.Text())
+	if err := b.dropLeftovers(ctx); err != nil {
+		return "", err
+	}
+	database := checkPrefix + strings.ToLower(time.Now().UTC().Format(timeLayout)+"_"+rand.Text()[:6])
 	if err := b.Postgres(ctx, nil, io.Discard, "createdb", "--template=template0", database); err != nil {
 		return "", err
 	}
@@ -150,6 +158,29 @@ func (b Backup) tryRestore(ctx context.Context, path string) (users string, err 
 		return "", err
 	}
 	return b.query(ctx, database, countUsers)
+}
+
+// dropLeftovers removes the databases of trial restores that were killed. They
+// hold readable personal data. Recent ones may belong to a run that is still going.
+func (b Backup) dropLeftovers(ctx context.Context) error {
+	names, err := b.query(ctx, "postgres", "SELECT datname FROM pg_database WHERE starts_with(datname, '"+checkPrefix+"')")
+	if err != nil {
+		return err
+	}
+	for name := range strings.FieldsSeq(names) {
+		match := checkName.FindStringSubmatch(name)
+		if match == nil {
+			continue
+		}
+		made, err := time.Parse(timeLayout, strings.ToUpper(match[1]))
+		if err != nil || time.Since(made) < stalePartialAge {
+			continue
+		}
+		if err := b.Postgres(ctx, nil, io.Discard, "dropdb", name); err != nil {
+			return fmt.Errorf("drop what an older trial restore left: %w", err)
+		}
+	}
+	return nil
 }
 
 // load puts all of the backup into database in one transaction, so it gets

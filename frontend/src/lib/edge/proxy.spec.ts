@@ -96,6 +96,24 @@ describe('proxy', () => {
 		await expect(got.json()).resolves.toEqual({ error: 'server_starting' });
 	});
 
+	it.each([
+		['a lost connection', () => Promise.reject(new Error('reset'))],
+		['a bad gateway', () => Promise.resolve(new Response('bad gateway', { status: 502 }))],
+		['a gateway timeout', () => Promise.resolve(new Response(null, { status: 504 }))]
+	])('does not promise that a write was lost after %s', async (_, answer) => {
+		const request = () => new Request(`${SITE}/api/tasks`, { method: 'POST', body: '{}' });
+		const got = await proxy(request(), BACKEND, vi.fn<typeof fetch>(answer));
+
+		expect(got.status).toBe(502);
+		await expect(got.json()).resolves.toEqual({ error: 'outcome_unknown' });
+	});
+
+	it('knows that a write did not reach a server that is starting', async () => {
+		const request = new Request(`${SITE}/api/tasks`, { method: 'POST', body: '{}' });
+		const got = await proxy(request, BACKEND, answering(new Response('', { status: 503 })));
+		await expect(got.json()).resolves.toEqual({ error: 'server_starting' });
+	});
+
 	it('does not say where the backend is when it cannot be reached', async () => {
 		const fetchFn = vi.fn<typeof fetch>(() =>
 			Promise.reject(new Error(`connect ECONNREFUSED ${BACKEND}`))

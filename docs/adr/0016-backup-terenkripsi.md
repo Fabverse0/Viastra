@@ -30,7 +30,7 @@ Aplikasi pindah ke Neon, jadi datanya tidak lagi ada di laptop. Backupnya tetap 
 14. **Setiap backup Neon dicoba dipulihkan.** Selain pemeriksaan poin 5, isinya dipulihkan ke database sementara `viastra_check_…` di laptop, penggunanya dihitung di situ (bukan dengan query ke Neon), lalu database itu dihapus. Kalau gagal dipulihkan, file-nya tidak disimpan. Dump-nya memakai `--no-privileges`, karena `GRANT` untuk role milik Neon menggagalkan pemulihan di server lain.
 15. **Retensi terpisah.** Nama filenya `viastra-neon-…`. `BACKUP_KEEP` dihitung per sumber, jadi backup Neon dan backup laptop tidak saling menggeser, dan `check` tanpa nama file memilih yang terbaru dari sumber yang dipilih.
 
-Konsekuensinya: laptop masih butuh Docker dengan container PostgreSQL yang menyala, dan setiap backup membangunkan Neon sebentar. Kalau perintahnya dimatikan paksa di tengah uji pemulihan, database `viastra_check_…` bisa tertinggal di laptop dan boleh dihapus.
+Konsekuensinya: laptop masih butuh Docker dengan container PostgreSQL yang menyala, dan setiap backup membangunkan Neon sebentar. Kalau perintahnya dimatikan paksa di tengah uji pemulihan, database `viastra_check_…` bisa tertinggal di laptop. Backup Neon berikutnya menghapusnya kalau umurnya sudah lebih dari 24 jam.
 
 ## Alternatif yang tidak dipilih
 

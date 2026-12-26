@@ -26,10 +26,12 @@ func NewRouter(logger *slog.Logger, db Pinger, baseURL string) (*chi.Mux, error)
 	r.Use(csrf.Handler)
 	r.Use(rejectMalformedQuery)
 
-	// Hosting platforms probe /health. The frontend only reaches paths under /api.
-	health := healthHandler(logger, db)
-	r.Get("/health", health)
-	r.Get("/api/health", health)
+	// Both ask the database, so they only exist where that costs nothing.
+	if db != nil {
+		health := healthHandler(logger, db)
+		r.Get("/health", health)
+		r.Get("/api/health", health)
+	}
 
 	return r, nil
 }

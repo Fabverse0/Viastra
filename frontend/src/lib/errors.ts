@@ -36,7 +36,8 @@ const byCode: Record<string, () => string> = {
 	invalid_evidence: m.error_evidence,
 	invalid_linkedin_posted_on: m.error_future,
 	document_too_large: m.error_document_size,
-	server_starting: m.server_starting
+	server_starting: m.server_starting,
+	outcome_unknown: m.error_timeout
 };
 
 /** Says what went wrong in the user's language, and what to do about it. */

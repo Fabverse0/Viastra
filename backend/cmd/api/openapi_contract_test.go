@@ -27,6 +27,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/platform/database/dbtest"
 	"github.com/Fabverse0/viastra/backend/internal/platform/day"
 	"github.com/Fabverse0/viastra/backend/internal/platform/secret"
+	"github.com/Fabverse0/viastra/backend/internal/platform/token"
 )
 
 const docsNoSuchID = "019b0000-0000-7000-8000-000000000000"
@@ -1104,7 +1105,7 @@ func docsCommonErrors(t *testing.T, p docsPerson, days docsDays) {
 			signIn, session, header = true, "", http.Header{"Authorization": {"Bearer " + docsJobsToken}}
 		}
 		if pattern == "/api/mcp" {
-			signIn, session, header = true, "", http.Header{"Authorization": {"Bearer viastra_ai_" + strings.Repeat("A", 26)}}
+			signIn, session, header = true, "", http.Header{"Authorization": {"Bearer viastra_ai_" + token.NewIssuer(docsClientSecret).New()}}
 		}
 
 		got := p.send(t, docsCall{method: method, path: path})

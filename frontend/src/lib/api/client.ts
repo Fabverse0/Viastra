@@ -124,7 +124,7 @@ export async function request<T>(path: `/${string}`, options: RequestOptions = {
 			const sleeping = error.code === 'server_starting';
 			// The person decides whether to send a write again.
 			if (method !== 'GET') {
-				if (sleeping) void wake.wait();
+				if (sleeping || error.code === 'outcome_unknown') void wake.wait();
 				throw error;
 			}
 			if (attempt === MAX_ATTEMPTS || !(sleeping || error.kind === 'timeout')) throw error;

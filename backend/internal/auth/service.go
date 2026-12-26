@@ -4,7 +4,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Fabverse0/viastra/backend/internal/auth/authdb"
+	"github.com/Fabverse0/viastra/backend/internal/platform/token"
 )
 
 const (
@@ -44,12 +44,16 @@ type User struct {
 type Service struct {
 	queries       *authdb.Queries
 	allowedEmails []string
+	tokens        token.Issuer
 }
 
 // NewService expects allowedEmails in lower case.
 func NewService(db authdb.DBTX, allowedEmails []string) *Service {
 	return &Service{queries: authdb.New(db), allowedEmails: allowedEmails}
 }
+
+// UseTokens makes sessions with an issuer that signs them. Call it before serving.
+func (s *Service) UseTokens(tokens token.Issuer) { s.tokens = tokens }
 
 // SignIn creates or updates the user and returns a new session token.
 func (s *Service) SignIn(ctx context.Context, identity Identity) (string, error) {
@@ -68,16 +72,16 @@ func (s *Service) SignIn(ctx context.Context, identity Identity) (string, error)
 		return "", fmt.Errorf("save user: %w", err)
 	}
 
-	token := rand.Text()
+	session := s.tokens.New()
 	err = s.queries.CreateSession(ctx, authdb.CreateSessionParams{
 		UserID:    user.ID,
-		TokenHash: hashToken(token),
+		TokenHash: hashToken(session),
 		ExpiresAt: newExpiry(),
 	})
 	if err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
-	return token, nil
+	return session, nil
 }
 
 // Authenticate returns the owner of a session token. extended reports whether
@@ -104,6 +108,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, ex
 }
 
 func (s *Service) activeSession(ctx context.Context, token string) (authdb.GetActiveSessionRow, error) {
+	if !s.tokens.Issued(token) {
+		return authdb.GetActiveSessionRow{}, ErrNoSession
+	}
 	row, err := s.queries.GetActiveSession(ctx, hashToken(token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, ErrNoSession
@@ -137,6 +144,9 @@ func toUser(row authdb.User) User {
 }
 
 func (s *Service) SignOut(ctx context.Context, token string) error {
+	if !s.tokens.Issued(token) {
+		return nil
+	}
 	if err := s.queries.RevokeSession(ctx, hashToken(token)); err != nil {
 		return fmt.Errorf("revoke session: %w", err)
 	}

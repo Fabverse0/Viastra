@@ -75,7 +75,7 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	from := address(r, e.trustedProxies...)
 	token, sent := bearer(r)
 	who, err := caller{}, error(errNoAccess)
-	if wellFormed(token) {
+	if e.service.wellFormed(token) {
 		// AI programs call several tools at once, so a request waits for its turn.
 		waiting, cancel := context.WithTimeout(r.Context(), logTimeout)
 		select {

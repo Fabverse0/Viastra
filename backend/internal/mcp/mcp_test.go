@@ -49,12 +49,13 @@ func TestHasHidden(t *testing.T) {
 }
 
 func TestWellFormed(t *testing.T) {
+	s := &Service{}
 	good := tokenPrefix + "ABCDEFGHIJKLMNOPQRSTUVW234"
 	for token, want := range map[string]bool{
 		good: true, "": false, tokenPrefix: false, good + "A": false, good[1:]: false, strings.ToLower(good): false,
 		tokenPrefix + "ABCDEFGHIJKLMNOPQRSTUVW018": false, tokenPrefix + strings.Repeat("é", 13): false,
 	} {
-		if got := wellFormed(token); got != want {
+		if got := s.wellFormed(token); got != want {
 			t.Errorf("wellFormed(%q) = %v, want %v", token, got, want)
 		}
 	}
