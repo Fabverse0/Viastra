@@ -28,11 +28,13 @@ func (q *Queries) ClearFocus(ctx context.Context, arg ClearFocusParams) error {
 const countFocusDays = `-- name: CountFocusDays :many
 SELECT f.focus_date,
        count(*) AS total,
-       count(*) FILTER (WHERE t.completed_at IS NOT NULL OR o.task_id IS NOT NULL) AS done
+       count(*) FILTER (WHERE t.completed_at IS NOT NULL OR EXISTS (
+           SELECT 1 FROM task_occurrences o
+           WHERE o.user_id = f.user_id AND o.task_id = f.task_id AND o.status = 'done'
+             AND COALESCE(o.planned_date, o.occurrence_date) = f.focus_date
+       )) AS done
 FROM daily_focus f
 JOIN tasks t ON t.id = f.task_id AND t.user_id = f.user_id
-LEFT JOIN task_occurrences o ON o.user_id = f.user_id AND o.task_id = f.task_id
-     AND o.occurrence_date = f.focus_date AND o.status = 'done'
 WHERE f.user_id = $1
   AND f.focus_date BETWEEN $2 AND $3
   AND t.archived_at IS NULL
@@ -52,7 +54,7 @@ type CountFocusDaysRow struct {
 	Done      int64
 }
 
-// Done as in the day view: the task is completed, or its occurrence of that day is done.
+// Done as in the day view: the task is completed, or an occurrence on that day is done.
 func (q *Queries) CountFocusDays(ctx context.Context, arg CountFocusDaysParams) ([]CountFocusDaysRow, error) {
 	rows, err := q.db.Query(ctx, countFocusDays, arg.UserID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -92,7 +94,8 @@ func (q *Queries) InsertFocus(ctx context.Context, arg InsertFocusParams) error 
 
 const listFocusTasks = `-- name: ListFocusTasks :many
 SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date,
-       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
+       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at,
+       t.planned_date, t.planned_start, t.planned_end
 FROM daily_focus f
 JOIN tasks t ON t.id = f.task_id AND t.user_id = f.user_id
 WHERE f.user_id = $1 AND f.focus_date = $2 AND t.archived_at IS NULL
@@ -118,6 +121,9 @@ type ListFocusTasksRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 func (q *Queries) ListFocusTasks(ctx context.Context, arg ListFocusTasksParams) ([]ListFocusTasksRow, error) {
@@ -143,6 +149,9 @@ func (q *Queries) ListFocusTasks(ctx context.Context, arg ListFocusTasksParams) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
 		); err != nil {
 			return nil, err
 		}

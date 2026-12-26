@@ -1,6 +1,7 @@
 package dataimport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -88,11 +89,14 @@ func TestImportRefusesAccountWithData(t *testing.T) {
 		"tasks":                 task,
 		"task_occurrences":      task + `INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status) VALUES ($1, 'ID', '2026-12-01', 'open');`,
 		"daily_focus":           task + `INSERT INTO daily_focus (user_id, task_id, focus_date, position) VALUES ($1, 'ID', '2026-12-01', 1);`,
-		"notes":                 `INSERT INTO notes (user_id, title, archived_at) VALUES ($1, 'Mine', now());`,
-		"inbox_items":           `INSERT INTO inbox_items (user_id, content) VALUES ($1, 'Mine');`,
-		"daily_logs":            `INSERT INTO daily_logs (user_id, log_date) VALUES ($1, '2026-12-01');`,
-		"reviews":               `INSERT INTO reviews (user_id, kind, period_start) VALUES ($1, 'monthly', '2026-12-01');`,
-		"timeline_events":       `INSERT INTO timeline_events (user_id, event_type, entity_type, entity_id, payload) VALUES ($1, 'note.created', 'note', uuidv7(), '{"title": "Mine"}');`,
+		"calendar_events":       `INSERT INTO calendar_events (user_id, title, start_date, end_date, archived_at) VALUES ($1, 'Mine', '2027-01-07', '2027-01-07', now());`,
+		"calendar_event_occurrences": `INSERT INTO calendar_events (id, user_id, title, start_date, end_date, recurrence_rule) VALUES ('ID', $1, 'Mine', '2027-01-07', '2027-01-07', 'FREQ=DAILY');
+			INSERT INTO calendar_event_occurrences (user_id, event_id, occurrence_date, cancelled) VALUES ($1, 'ID', '2027-01-08', true);`,
+		"notes":           `INSERT INTO notes (user_id, title, archived_at) VALUES ($1, 'Mine', now());`,
+		"inbox_items":     `INSERT INTO inbox_items (user_id, content) VALUES ($1, 'Mine');`,
+		"daily_logs":      `INSERT INTO daily_logs (user_id, log_date) VALUES ($1, '2026-12-01');`,
+		"reviews":         `INSERT INTO reviews (user_id, kind, period_start) VALUES ($1, 'monthly', '2026-12-01');`,
+		"timeline_events": `INSERT INTO timeline_events (user_id, event_type, entity_type, entity_id, payload) VALUES ($1, 'note.created', 'note', uuidv7(), '{"title": "Mine"}');`,
 	}
 	// Settings are replaced, and links follow from the texts.
 	replaced := map[string]bool{"notification_settings": true, "links": true}
@@ -412,7 +416,8 @@ func TestImportReadsOldExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, n := range a.signIn(t, "owner").restore(t, text).Counts {
-		if n == 0 {
+		// It lacks the tables that are younger.
+		if n == 0 && bytes.Contains(text, []byte(`"`+table+`"`)) {
 			t.Errorf("no row in %s", table)
 		}
 	}

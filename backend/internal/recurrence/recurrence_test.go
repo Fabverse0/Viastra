@@ -152,3 +152,26 @@ func requireErrorKind(t *testing.T, err error, kind recurrence.ErrorKind) {
 		t.Fatalf("error = %v, want *recurrence.Error with kind %q", err, kind)
 	}
 }
+
+func TestDates(t *testing.T) {
+	at := func(raw string) time.Time {
+		t.Helper()
+		date, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return date
+	}
+	got, err := recurrence.Dates("FREQ=WEEKLY;BYDAY=TH", at("2027-01-01"), at("2027-01-01"), at("2027-01-14"))
+	if err != nil || len(got) != 2 || !got[0].Equal(at("2027-01-07")) || got[0] != at("2027-01-07") || got[1] != at("2027-01-14") {
+		t.Errorf("dates = %v, %v", got, err)
+	}
+	for _, c := range []struct {
+		rule     string
+		from, to time.Time
+	}{{"malformed", at("2027-01-01"), at("2027-01-02")}, {"FREQ=DAILY", at("2027-01-02"), at("2027-01-01")}, {"FREQ=DAILY", time.Time{}.AddDate(-1, 0, 0), at("2027-01-01")}} {
+		if _, err := recurrence.Dates(c.rule, at("2027-01-01"), c.from, c.to); err == nil {
+			t.Errorf("%+v was accepted", c)
+		}
+	}
+}

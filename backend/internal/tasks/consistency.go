@@ -101,9 +101,7 @@ func (s *Service) readConsistency(ctx context.Context, userID pgtype.UUID, from,
 		if err != nil {
 			return err
 		}
-		stored, err := q.ListOccurrencesBetween(ctx, tasksdb.ListOccurrencesBetweenParams{
-			UserID: userID, FromDate: pgDate(from), ToDate: pgDate(to),
-		})
+		stored, err := q.ListOccurrences(ctx, tasksdb.ListOccurrencesParams{UserID: userID, FromDate: pgDate(from), ToDate: pgDate(to)})
 		if err != nil {
 			return err
 		}
@@ -113,20 +111,14 @@ func (s *Service) readConsistency(ctx context.Context, userID pgtype.UUID, from,
 	return response, err
 }
 
-type occurrenceKey struct {
-	task pgtype.UUID
-	date string
-}
-
 // scoreConsistency counts done and scheduled occurrences between two dates, both
 // included, and stops at today. It has no database access.
 //
-// A done occurrence always counts, even when the current rule no longer produces
-// its date, and a skipped one never does. The other dates of the current rule
-// are missed, but only before today and before the day the task was archived. A
-// reopened date outside the rule is not a miss, because no day view shows it.
+// An occurrence counts on the day it is on now, so one that was moved is not missed
+// on the day it left. A done one always counts and a skipped one never does. The
+// others are missed, but only before today and before the day the task was archived.
 func scoreConsistency(
-	tasks []tasksdb.ListConsistencyTasksRow, stored []tasksdb.ListOccurrencesBetweenRow,
+	tasks []tasksdb.ListConsistencyTasksRow, stored []tasksdb.TaskOccurrence,
 	from, to, today time.Time, loc *time.Location,
 ) (consistencyResponse, error) {
 	if to.After(today) {
@@ -139,23 +131,12 @@ func scoreConsistency(
 	for date := from; !date.After(to); date = date.AddDate(0, 0, 1) {
 		response.Days = append(response.Days, consistencyDay{Date: date.Format(time.DateOnly)})
 	}
-	statuses := make(map[occurrenceKey]string, len(stored))
-	for _, row := range stored {
-		if row.Status == "open" {
-			continue // Same as an occurrence nobody touched.
-		}
-		statuses[occurrenceKey{row.TaskID, row.OccurrenceDate.Time.Format(time.DateOnly)}] = row.Status
-	}
+	touched := byTask(stored)
 	for _, task := range tasks {
-		dates, err := ruleDates(task.RecurrenceRule, task.RecurrenceStart, from, to)
+		schedule := schedule{rule: task.RecurrenceRule, start: task.RecurrenceStart, touched: touched[task.ID]}
+		occurrences, err := schedule.between(from, to)
 		if err != nil {
 			return consistencyResponse{}, err
-		}
-		for _, date := range dates {
-			key := occurrenceKey{task.ID, date.String()}
-			if statuses[key] == "" {
-				statuses[key] = "missed"
-			}
 		}
 		missedBefore := today
 		if task.ArchivedAt.Valid {
@@ -163,16 +144,19 @@ func scoreConsistency(
 				missedBefore = archivedOn
 			}
 		}
-		cutoff := missedBefore.Format(time.DateOnly)
 		score := consistencyTask{ID: task.ID, Title: task.Title}
-		for i := range response.Days {
-			date := &response.Days[i]
-			switch status := statuses[occurrenceKey{task.ID, date.Date}]; {
-			case status == "done":
+		for _, occurrence := range occurrences {
+			date := &response.Days[int(occurrence.day().Sub(from)/(24*time.Hour))]
+			switch occurrence.status() {
+			case "done":
 				date.Done++
 				score.Done++
-			case status != "missed" || date.Date >= cutoff:
+			case "skipped":
 				continue
+			default:
+				if !occurrence.day().Before(missedBefore) {
+					continue
+				}
 			}
 			date.Scheduled++
 			score.Scheduled++

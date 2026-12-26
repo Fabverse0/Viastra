@@ -53,11 +53,14 @@ const (
 	errInvalidFocusDate  ValidationError = "invalid_focus_date"
 	errInvalidDays       ValidationError = "invalid_days"
 	errInvalidRange      ValidationError = "invalid_range"
+	errInvalidPlan       ValidationError = "invalid_plan"
+	errInvalidUnschedule ValidationError = "invalid_unscheduled"
 )
 
 var (
-	errNotFound     = errors.New("not_found")
-	errTaskArchived = errors.New("task_archived")
+	errNotFound         = errors.New("not_found")
+	errTaskArchived     = errors.New("task_archived")
+	errOccurrenceExists = errors.New("occurrence_exists")
 )
 
 type taskFields struct {
@@ -69,6 +72,8 @@ type taskFields struct {
 	RecurrenceRule  request.Nullable[string] `json:"recurrenceRule"`
 	RecurrenceStart request.Nullable[string] `json:"recurrenceStart"`
 	Completed       request.Field[bool]      `json:"completed"`
+
+	Plan request.Nullable[planInput] `json:"plan"`
 }
 
 type patchInput struct {
@@ -206,6 +211,11 @@ func (in taskFields) apply(row taskRow, now time.Time) (taskRow, error) {
 	if err := applyNullable(in.DueDate, &row.DueDate, parseNullableDate); err != nil {
 		return row, err
 	}
+	planned := taskPlan(row)
+	if err := applyNullable(in.Plan, &planned, parseTaskPlan); err != nil {
+		return row, err
+	}
+	row = withPlan(row, planned)
 	if in.Completed.Set {
 		switch {
 		case !in.Completed.Value:
@@ -227,6 +237,17 @@ func consistencyDays(query url.Values) (int, error) {
 		return 0, errInvalidDays
 	}
 	return days, nil
+}
+
+// unscheduledOnly reports whether only tasks without a plan ahead are asked for.
+func unscheduledOnly(query url.Values) (bool, error) {
+	switch query.Get("unscheduled") {
+	case "true":
+		return true, nil
+	case "", "false":
+		return false, nil
+	}
+	return false, errInvalidUnschedule
 }
 
 func listParams(userID pgtype.UUID, query url.Values) (tasksdb.ListTasksParams, error) {

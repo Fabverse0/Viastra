@@ -305,3 +305,12 @@ func TestGoalProgressCountsPartialTasks(t *testing.T) {
 		t.Fatalf("list progress = %s, want 66", rec.Body)
 	}
 }
+
+func (a *testApp) user(t *testing.T, token string) auth.User {
+	t.Helper()
+	user, _, err := a.auth.Authenticate(t.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
+}
