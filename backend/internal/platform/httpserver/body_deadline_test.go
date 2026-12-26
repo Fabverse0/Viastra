@@ -27,7 +27,7 @@ func TestRequestBodyDeadlineCoversEarlyRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if err := conn.SetDeadline(time.Now().Add(13 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestRequestBodyDeadlineCoversEarlyRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("early refusal was not delivered within the upload deadline: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("early refusal status = %d, want 401", resp.StatusCode)
 	}

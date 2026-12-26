@@ -21,7 +21,7 @@ func TestAmongCursorUsesTheVisibleEventSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	visible := pgtype.UUID{Bytes: [16]byte{15: 1}, Valid: true}
 	closed := pgtype.UUID{Bytes: [16]byte{15: 2}, Valid: true}

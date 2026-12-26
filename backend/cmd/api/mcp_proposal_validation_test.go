@@ -14,7 +14,7 @@ func TestMCPProposalUsesVisibleTitleAndBoundedBlankLines(t *testing.T) {
 	if got := a.tool(secret, "usul_catatan", map[string]any{"title": "Notes", "body": "one\n \n\t\n\n two"}); !got.refused {
 		t.Error("more than two consecutive blank lines were accepted")
 	}
-	for _, title := range []string{"👩‍💻", "می‌روم"} {
+	for _, title := range []string{"👩\u200d💻", "می\u200cروم"} {
 		if got := a.tool(secret, "usul_catatan", map[string]any{"title": title, "body": "one\n\n\ntwo"}); got.refused {
 			t.Errorf("title with a joiner was refused: %s", got.text)
 		}
