@@ -29,7 +29,14 @@ func NewService(pool *pgxpool.Pool, areas *areas.Service, now func() time.Time) 
 	return &Service{pool: pool, areas: areas, now: now}
 }
 
-func (s *Service) list(ctx context.Context, params tasksdb.ListTasksParams) (taskPage, error) {
+func (s *Service) list(ctx context.Context, user auth.User, params tasksdb.ListTasksParams, unscheduled bool) (taskPage, error) {
+	if unscheduled {
+		today, err := dayOf(user, s.now())
+		if err != nil {
+			return taskPage{}, err
+		}
+		params.UnscheduledOn = pgDate(today)
+	}
 	if params.AreaID.Valid {
 		ids, err := goals.AreaMilestoneIDs(ctx, s.pool, params.UserID, params.AreaID)
 		if err != nil {
@@ -85,6 +92,7 @@ func (s *Service) create(ctx context.Context, user auth.User, in taskFields) (ta
 			UserID: user.ID, AreaID: fields.AreaID, MilestoneID: fields.MilestoneID, Title: fields.Title, Notes: fields.Notes,
 			DueDate: fields.DueDate, RecurrenceRule: fields.RecurrenceRule, RecurrenceStart: fields.RecurrenceStart,
 			CompletedAt: fields.CompletedAt,
+			PlannedDate: fields.PlannedDate, PlannedStart: fields.PlannedStart, PlannedEnd: fields.PlannedEnd,
 		})
 		row = taskRow(created)
 		if err != nil || !row.CompletedAt.Valid {
@@ -108,14 +116,11 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in 
 		if err != nil {
 			return err
 		}
-		var today time.Time
-		if current.RecurrenceRule.Valid && in.RecurrenceRule.Value != nil && !in.RecurrenceStart.Set {
-			loc, err := userLocation(user)
-			if err != nil {
-				return err
-			}
-			today = day.Of(now, loc)
+		today, err := dayOf(user, now)
+		if err != nil {
+			return err
 		}
+		planned := taskPlan(row)
 		row, err = in.applyRecurrence(row, today)
 		if err != nil {
 			return err
@@ -133,10 +138,24 @@ func (s *Service) patch(ctx context.Context, user auth.User, id pgtype.UUID, in 
 			UserID: user.ID, ID: id, AreaID: row.AreaID, MilestoneID: row.MilestoneID, Title: row.Title, Notes: row.Notes,
 			DueDate: row.DueDate, RecurrenceRule: row.RecurrenceRule, RecurrenceStart: row.RecurrenceStart,
 			CompletedAt: row.CompletedAt, Archived: archived,
+			PlannedDate: row.PlannedDate, PlannedStart: row.PlannedStart, PlannedEnd: row.PlannedEnd,
 		})
-		row = taskRow(updated)
-		if err != nil || current.CompletedAt.Valid == row.CompletedAt.Valid {
+		if err != nil {
 			return err
+		}
+		row = taskRow(updated)
+		if row.RecurrenceRule != current.RecurrenceRule || row.RecurrenceStart != current.RecurrenceStart {
+			if err := settlePlans(ctx, q, row, today); err != nil {
+				return err
+			}
+			if planned.date.Valid && row.RecurrenceRule.Valid {
+				if err := carryPlan(ctx, q, row, planned); err != nil {
+					return err
+				}
+			}
+		}
+		if current.CompletedAt.Valid == row.CompletedAt.Valid {
+			return nil
 		}
 		return appendCompletion(ctx, tx, row, pgtype.Date{}, row.CompletedAt.Valid)
 	})
@@ -177,6 +196,15 @@ func userLocation(user auth.User) (*time.Location, error) {
 		return nil, fmt.Errorf("load time zone: %w", err)
 	}
 	return loc, nil
+}
+
+// dayOf returns the user's day of an instant.
+func dayOf(user auth.User, at time.Time) (time.Time, error) {
+	loc, err := userLocation(user)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return day.Of(at, loc), nil
 }
 
 // CountMilestoneTasks supplies goal progress with the counts of active one-off

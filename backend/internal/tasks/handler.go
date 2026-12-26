@@ -33,18 +33,25 @@ func (h *Handler) Register(r chi.Router, requireUser func(http.Handler) http.Han
 		r.Get("/api/tasks/{id}", h.get)
 		r.Patch("/api/tasks/{id}", h.patch)
 		r.Put("/api/tasks/{id}/occurrences/{date}", h.occurrence)
+		r.Patch("/api/tasks/{id}/occurrences/{date}", h.patchOccurrence)
 		r.Get("/api/focus", h.focusDays)
 		r.Put("/api/focus/{date}", h.focus)
 	})
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	params, err := listParams(auth.CurrentUser(r.Context()).ID, r.URL.Query())
+	user := auth.CurrentUser(r.Context())
+	params, err := listParams(user.ID, r.URL.Query())
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
-	page, err := h.service.list(r.Context(), params)
+	unscheduled, err := unscheduledOnly(r.URL.Query())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	page, err := h.service.list(r.Context(), user, params, unscheduled)
 	h.respond(w, r, http.StatusOK, page, err)
 }
 
@@ -129,6 +136,22 @@ func (h *Handler) occurrence(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, http.StatusOK, response, err)
 }
 
+func (h *Handler) patchOccurrence(w http.ResponseWriter, r *http.Request) {
+	id, idOK := request.ParseID(chi.URLParam(r, "id"))
+	date, dateOK := parseDate(chi.URLParam(r, "date"))
+	if !idOK || !dateOK {
+		h.writeError(w, r, errNotFound)
+		return
+	}
+	var in occurrencePatch
+	if err := httpserver.ReadJSON(w, r, &in); err != nil {
+		httpserver.WriteError(w, r, http.StatusBadRequest, "invalid_json")
+		return
+	}
+	response, err := h.service.planOccurrence(r.Context(), auth.CurrentUser(r.Context()), id, date, in)
+	h.respond(w, r, http.StatusOK, response, err)
+}
+
 func (h *Handler) focus(w http.ResponseWriter, r *http.Request) {
 	date, ok := parseDate(chi.URLParam(r, "date"))
 	if !ok {
@@ -161,7 +184,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	switch {
 	case errors.Is(err, errNotFound), errors.Is(err, areas.ErrNotFound), errors.Is(err, goals.ErrMilestoneNotFound):
 		httpserver.WriteError(w, r, http.StatusNotFound, "not_found")
-	case errors.Is(err, areas.ErrArchived), errors.Is(err, goals.ErrMilestoneArchived), errors.Is(err, errTaskArchived):
+	case errors.Is(err, areas.ErrArchived), errors.Is(err, goals.ErrMilestoneArchived),
+		errors.Is(err, errTaskArchived), errors.Is(err, errOccurrenceExists):
 		httpserver.WriteError(w, r, http.StatusConflict, err.Error())
 	default:
 		if invalid, ok := errors.AsType[ValidationError](err); ok {

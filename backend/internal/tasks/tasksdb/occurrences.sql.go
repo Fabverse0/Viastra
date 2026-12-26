@@ -11,8 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearPlans = `-- name: ClearPlans :exec
+UPDATE task_occurrences
+SET planned_date = NULL, planned_start = NULL, planned_end = NULL, updated_at = statement_timestamp()
+WHERE user_id = $1 AND task_id = $2
+  AND occurrence_date = ANY($3::date[])
+`
+
+type ClearPlansParams struct {
+	UserID pgtype.UUID
+	TaskID pgtype.UUID
+	Dates  []pgtype.Date
+}
+
+func (q *Queries) ClearPlans(ctx context.Context, arg ClearPlansParams) error {
+	_, err := q.db.Exec(ctx, clearPlans, arg.UserID, arg.TaskID, arg.Dates)
+	return err
+}
+
 const getOccurrence = `-- name: GetOccurrence :one
-SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at FROM task_occurrences WHERE user_id = $1 AND task_id = $2 AND occurrence_date = $3
+SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at, planned_date, planned_start, planned_end FROM task_occurrences WHERE user_id = $1 AND task_id = $2 AND occurrence_date = $3
 `
 
 type GetOccurrenceParams struct {
@@ -32,21 +50,68 @@ func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (T
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlannedDate,
+		&i.PlannedStart,
+		&i.PlannedEnd,
 	)
 	return i, err
 }
 
-const listDayOccurrences = `-- name: ListDayOccurrences :many
-SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at FROM task_occurrences WHERE user_id = $1 AND occurrence_date = $2
+const listMoves = `-- name: ListMoves :many
+SELECT occurrence_date FROM task_occurrences
+WHERE user_id = $1 AND task_id = $2 AND planned_date <> occurrence_date
 `
 
-type ListDayOccurrencesParams struct {
-	UserID         pgtype.UUID
-	OccurrenceDate pgtype.Date
+type ListMovesParams struct {
+	UserID pgtype.UUID
+	TaskID pgtype.UUID
 }
 
-func (q *Queries) ListDayOccurrences(ctx context.Context, arg ListDayOccurrencesParams) ([]TaskOccurrence, error) {
-	rows, err := q.db.Query(ctx, listDayOccurrences, arg.UserID, arg.OccurrenceDate)
+// The days that a task's occurrences left for another one.
+func (q *Queries) ListMoves(ctx context.Context, arg ListMovesParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listMoves, arg.UserID, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.Date
+	for rows.Next() {
+		var occurrence_date pgtype.Date
+		if err := rows.Scan(&occurrence_date); err != nil {
+			return nil, err
+		}
+		items = append(items, occurrence_date)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOccurrences = `-- name: ListOccurrences :many
+SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at, planned_date, planned_start, planned_end FROM task_occurrences
+WHERE user_id = $1
+  AND ($2::uuid IS NULL OR task_id = $2)
+  AND (occurrence_date BETWEEN $3 AND $4
+       OR planned_date BETWEEN $3 AND $4)
+ORDER BY task_id, occurrence_date
+`
+
+type ListOccurrencesParams struct {
+	UserID   pgtype.UUID
+	TaskID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+// The occurrences that are on one of these days now, or were before they were moved.
+func (q *Queries) ListOccurrences(ctx context.Context, arg ListOccurrencesParams) ([]TaskOccurrence, error) {
+	rows, err := q.db.Query(ctx, listOccurrences,
+		arg.UserID,
+		arg.TaskID,
+		arg.FromDate,
+		arg.ToDate,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +127,9 @@ func (q *Queries) ListDayOccurrences(ctx context.Context, arg ListDayOccurrences
 			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -73,35 +141,38 @@ func (q *Queries) ListDayOccurrences(ctx context.Context, arg ListDayOccurrences
 	return items, nil
 }
 
-const listOccurrencesBetween = `-- name: ListOccurrencesBetween :many
-SELECT task_id, occurrence_date, status
-FROM task_occurrences
-WHERE user_id = $1
-  AND occurrence_date BETWEEN $2 AND $3
+const listUndonePlans = `-- name: ListUndonePlans :many
+SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at, planned_date, planned_start, planned_end FROM task_occurrences
+WHERE user_id = $1 AND task_id = $2 AND planned_date IS NOT NULL AND status <> 'done'
+ORDER BY occurrence_date
 `
 
-type ListOccurrencesBetweenParams struct {
-	UserID   pgtype.UUID
-	FromDate pgtype.Date
-	ToDate   pgtype.Date
+type ListUndonePlansParams struct {
+	UserID pgtype.UUID
+	TaskID pgtype.UUID
 }
 
-type ListOccurrencesBetweenRow struct {
-	TaskID         pgtype.UUID
-	OccurrenceDate pgtype.Date
-	Status         string
-}
-
-func (q *Queries) ListOccurrencesBetween(ctx context.Context, arg ListOccurrencesBetweenParams) ([]ListOccurrencesBetweenRow, error) {
-	rows, err := q.db.Query(ctx, listOccurrencesBetween, arg.UserID, arg.FromDate, arg.ToDate)
+func (q *Queries) ListUndonePlans(ctx context.Context, arg ListUndonePlansParams) ([]TaskOccurrence, error) {
+	rows, err := q.db.Query(ctx, listUndonePlans, arg.UserID, arg.TaskID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOccurrencesBetweenRow
+	var items []TaskOccurrence
 	for rows.Next() {
-		var i ListOccurrencesBetweenRow
-		if err := rows.Scan(&i.TaskID, &i.OccurrenceDate, &i.Status); err != nil {
+		var i TaskOccurrence
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.UserID,
+			&i.OccurrenceDate,
+			&i.Status,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -110,6 +181,51 @@ func (q *Queries) ListOccurrencesBetween(ctx context.Context, arg ListOccurrence
 		return nil, err
 	}
 	return items, nil
+}
+
+const planOccurrence = `-- name: PlanOccurrence :one
+INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status, planned_date, planned_start, planned_end)
+VALUES ($1, $2, $3, 'open', $4, $5, $6)
+ON CONFLICT (task_id, occurrence_date) DO UPDATE
+SET planned_date = EXCLUDED.planned_date, planned_start = EXCLUDED.planned_start, planned_end = EXCLUDED.planned_end,
+    updated_at = statement_timestamp()
+WHERE task_occurrences.user_id = EXCLUDED.user_id
+RETURNING task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at, planned_date, planned_start, planned_end
+`
+
+type PlanOccurrenceParams struct {
+	UserID         pgtype.UUID
+	TaskID         pgtype.UUID
+	OccurrenceDate pgtype.Date
+	PlannedDate    pgtype.Date
+	PlannedStart   pgtype.Time
+	PlannedEnd     pgtype.Time
+}
+
+// Null dates and times put the occurrence back.
+func (q *Queries) PlanOccurrence(ctx context.Context, arg PlanOccurrenceParams) (TaskOccurrence, error) {
+	row := q.db.QueryRow(ctx, planOccurrence,
+		arg.UserID,
+		arg.TaskID,
+		arg.OccurrenceDate,
+		arg.PlannedDate,
+		arg.PlannedStart,
+		arg.PlannedEnd,
+	)
+	var i TaskOccurrence
+	err := row.Scan(
+		&i.TaskID,
+		&i.UserID,
+		&i.OccurrenceDate,
+		&i.Status,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PlannedDate,
+		&i.PlannedStart,
+		&i.PlannedEnd,
+	)
+	return i, err
 }
 
 const upsertOccurrence = `-- name: UpsertOccurrence :one
@@ -121,7 +237,7 @@ SET status = EXCLUDED.status,
                         THEN COALESCE(task_occurrences.completed_at, EXCLUDED.completed_at) END,
     updated_at = statement_timestamp()
 WHERE task_occurrences.user_id = EXCLUDED.user_id
-RETURNING task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at
+RETURNING task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at, planned_date, planned_start, planned_end
 `
 
 type UpsertOccurrenceParams struct {
@@ -149,6 +265,9 @@ func (q *Queries) UpsertOccurrence(ctx context.Context, arg UpsertOccurrencePara
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlannedDate,
+		&i.PlannedStart,
+		&i.PlannedEnd,
 	)
 	return i, err
 }

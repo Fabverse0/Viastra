@@ -378,6 +378,10 @@ INSERT INTO tasks (id, user_id, title, recurrence_rule, recurrence_start)
 SELECT '00000000-0000-7000-8000-000000000005', id, 'Olahraga', 'FREQ=DAILY', '2027-01-01' FROM users;
 INSERT INTO task_occurrences (task_id, user_id, occurrence_date, status, completed_at)
 SELECT id, user_id, '2027-01-02', 'done', now() FROM tasks;
+INSERT INTO calendar_events (id, user_id, title, start_date, end_date, start_time, end_time, recurrence_rule)
+SELECT '00000000-0000-7000-8000-000000000006', id, 'Kuliah', '2027-01-07', '2027-01-07', '08:00', '09:40', 'FREQ=WEEKLY' FROM users;
+INSERT INTO calendar_event_occurrences (event_id, user_id, occurrence_date, cancelled)
+SELECT id, user_id, '2027-01-14', true FROM calendar_events;
 INSERT INTO daily_focus (user_id, focus_date, position, task_id)
 SELECT user_id, '2027-01-02', 1, id FROM tasks;
 INSERT INTO inbox_items (user_id, content)

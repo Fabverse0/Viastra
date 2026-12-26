@@ -65,10 +65,12 @@ func (q *Queries) CountMilestoneTasks(ctx context.Context, arg CountMilestoneTas
 }
 
 const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO tasks (user_id, area_id, milestone_id, title, notes, due_date, recurrence_rule, recurrence_start, completed_at,
+                   planned_date, planned_start, planned_end)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING id, user_id, area_id, milestone_id, title, notes, due_date,
-          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at,
+          planned_date, planned_start, planned_end
 `
 
 type CreateTaskParams struct {
@@ -81,6 +83,9 @@ type CreateTaskParams struct {
 	RecurrenceRule  pgtype.Text
 	RecurrenceStart pgtype.Date
 	CompletedAt     pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 type CreateTaskRow struct {
@@ -97,6 +102,9 @@ type CreateTaskRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (CreateTaskRow, error) {
@@ -110,6 +118,9 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (CreateT
 		arg.RecurrenceRule,
 		arg.RecurrenceStart,
 		arg.CompletedAt,
+		arg.PlannedDate,
+		arg.PlannedStart,
+		arg.PlannedEnd,
 	)
 	var i CreateTaskRow
 	err := row.Scan(
@@ -126,13 +137,17 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (CreateT
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.PlannedDate,
+		&i.PlannedStart,
+		&i.PlannedEnd,
 	)
 	return i, err
 }
 
 const getTask = `-- name: GetTask :one
 SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
-       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at,
+       planned_date, planned_start, planned_end
 FROM tasks WHERE user_id = $1 AND id = $2
 `
 
@@ -155,6 +170,9 @@ type GetTaskRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, error) {
@@ -174,6 +192,9 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.PlannedDate,
+		&i.PlannedStart,
+		&i.PlannedEnd,
 	)
 	return i, err
 }
@@ -187,7 +208,7 @@ WHERE t.user_id = $1
     OR EXISTS (
       SELECT 1 FROM task_occurrences o
       WHERE o.user_id = t.user_id AND o.task_id = t.id
-        AND o.occurrence_date BETWEEN $3 AND $4 AND o.status = 'done'
+        AND COALESCE(o.planned_date, o.occurrence_date) BETWEEN $3 AND $4 AND o.status = 'done'
     )
   )
 ORDER BY t.created_at, t.id
@@ -242,20 +263,22 @@ func (q *Queries) ListConsistencyTasks(ctx context.Context, arg ListConsistencyT
 
 const listDayTasks = `-- name: ListDayTasks :many
 SELECT t.id, t.user_id, t.area_id, t.milestone_id, t.title, t.notes, t.due_date,
-       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at
+       t.recurrence_rule, t.recurrence_start, t.completed_at, t.created_at, t.updated_at, t.archived_at,
+       t.planned_date, t.planned_start, t.planned_end
 FROM tasks t
 WHERE t.user_id = $1
   AND (
     (t.archived_at IS NULL AND (
       t.recurrence_rule IS NOT NULL
       OR t.due_date = $2::date
+      OR t.planned_date = $2
       OR ($3::boolean AND t.due_date < $2 AND t.completed_at IS NULL)
     ))
     OR (t.completed_at >= $4::timestamptz AND t.completed_at < $5::timestamptz)
     OR EXISTS (
       SELECT 1 FROM task_occurrences o
       WHERE o.user_id = t.user_id AND o.task_id = t.id
-        AND o.occurrence_date = $2 AND o.status = 'done'
+        AND COALESCE(o.planned_date, o.occurrence_date) = $2 AND o.status = 'done'
     )
   )
 ORDER BY t.due_date, t.created_at, t.id
@@ -283,6 +306,9 @@ type ListDayTasksRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]ListDayTasksRow, error) {
@@ -314,6 +340,9 @@ func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]L
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -327,7 +356,8 @@ func (q *Queries) ListDayTasks(ctx context.Context, arg ListDayTasksParams) ([]L
 
 const listTasks = `-- name: ListTasks :many
 SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
-       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at,
+       planned_date, planned_start, planned_end
 FROM tasks
 WHERE user_id = $1
   AND (archived_at IS NOT NULL) = $2::boolean
@@ -336,9 +366,13 @@ WHERE user_id = $1
        OR milestone_id = ANY($4::uuid[]))
   AND ($5::uuid IS NULL OR milestone_id = $5)
   AND ($6::boolean IS NULL OR (completed_at IS NOT NULL) = $6)
-  AND (updated_at, id) < ($7::timestamptz, $8::uuid)
+  -- A plan for a day that is over no longer schedules an open task.
+  AND ($7::date IS NULL
+       OR (recurrence_rule IS NULL AND completed_at IS NULL
+           AND (planned_date IS NULL OR planned_date < $7)))
+  AND (updated_at, id) < ($8::timestamptz, $9::uuid)
 ORDER BY updated_at DESC, id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListTasksParams struct {
@@ -348,6 +382,7 @@ type ListTasksParams struct {
 	AreaMilestoneIds []pgtype.UUID
 	MilestoneID      pgtype.UUID
 	Completed        pgtype.Bool
+	UnscheduledOn    pgtype.Date
 	AfterUpdatedAt   pgtype.Timestamptz
 	AfterID          pgtype.UUID
 	PageSize         int32
@@ -367,6 +402,9 @@ type ListTasksRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTasksRow, error) {
@@ -377,6 +415,7 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 		arg.AreaMilestoneIds,
 		arg.MilestoneID,
 		arg.Completed,
+		arg.UnscheduledOn,
 		arg.AfterUpdatedAt,
 		arg.AfterID,
 		arg.PageSize,
@@ -402,6 +441,9 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -419,12 +461,14 @@ SET area_id = $1, milestone_id = $2,
     title = $3, notes = $4, due_date = $5,
     recurrence_rule = $6, recurrence_start = $7,
     completed_at = $8,
-    archived_at = CASE WHEN $9::boolean
+    planned_date = $9, planned_start = $10, planned_end = $11,
+    archived_at = CASE WHEN $12::boolean
                        THEN COALESCE(archived_at, statement_timestamp()) END,
     updated_at = statement_timestamp()
-WHERE user_id = $10 AND id = $11
+WHERE user_id = $13 AND id = $14
 RETURNING id, user_id, area_id, milestone_id, title, notes, due_date,
-          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+          recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at,
+          planned_date, planned_start, planned_end
 `
 
 type UpdateTaskParams struct {
@@ -436,6 +480,9 @@ type UpdateTaskParams struct {
 	RecurrenceRule  pgtype.Text
 	RecurrenceStart pgtype.Date
 	CompletedAt     pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 	Archived        bool
 	UserID          pgtype.UUID
 	ID              pgtype.UUID
@@ -455,6 +502,9 @@ type UpdateTaskRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (UpdateTaskRow, error) {
@@ -467,6 +517,9 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (UpdateT
 		arg.RecurrenceRule,
 		arg.RecurrenceStart,
 		arg.CompletedAt,
+		arg.PlannedDate,
+		arg.PlannedStart,
+		arg.PlannedEnd,
 		arg.Archived,
 		arg.UserID,
 		arg.ID,
@@ -486,6 +539,9 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (UpdateT
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.PlannedDate,
+		&i.PlannedStart,
+		&i.PlannedEnd,
 	)
 	return i, err
 }

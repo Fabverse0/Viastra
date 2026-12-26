@@ -18,7 +18,7 @@
 	import { formatNumber } from '#lib/numbers.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fulfilledDay, goalName, siteOf } from '#lib/vision/describe.js';
-	import { fulfil } from '#lib/vision/fulfil.js';
+	import { fulfil } from '#lib/vision/change.js';
 	import { isBare, wishState } from '#lib/vision/wish.js';
 	import VisionError from './VisionError.svelte';
 	import WishEditor from './WishEditor.svelte';
@@ -139,7 +139,7 @@
 							type="button"
 							class="button-solid"
 							aria-disabled={action.pending}
-							onclick={() => void fulfil(action, wish, true, accept)}
+							onclick={() => void fulfil(action, wish, true, accept, timeZone)}
 						>
 							{m.wish_fulfil()}
 						</button>
@@ -148,7 +148,7 @@
 							type="button"
 							class="button"
 							aria-disabled={action.pending}
-							onclick={() => void fulfil(action, wish, false, accept)}
+							onclick={() => void fulfil(action, wish, false, accept, timeZone)}
 						>
 							{m.wish_unfulfil()}
 						</button>

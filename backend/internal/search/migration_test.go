@@ -37,6 +37,7 @@ func TestSearchVectorsMigrationDown(t *testing.T) {
 	}
 	// Migrating down also dropped these tables.
 	p.addAchievement(t, "Tetap", "")
+	p.addEvent(t, "Tetap", "")
 	p.addManifesting(t, "Tetap")
 	if got := types(p.find(t, "tetap")); !slices.Equal(got, allTypes) {
 		t.Fatalf("types after migrating up again = %q", got)

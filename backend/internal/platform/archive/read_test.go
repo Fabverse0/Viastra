@@ -3,6 +3,7 @@ package archive
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -339,5 +340,26 @@ func TestNewIDs(t *testing.T) {
 	}
 	if first.ID(pgtype.UUID{}).Valid {
 		t.Error("null became an ID")
+	}
+}
+
+func TestReadStopsWithItsContext(t *testing.T) {
+	type item struct {
+		N int `json:"n"`
+	}
+	in, _, err := Open([]byte(`{"format":"`+Format+`","items":[{"n":1},{"n":2},{"n":3},{"n":4}]}`), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	in.StopWith(ctx)
+	rows := Read(in, Table[item]{Name: "items"}, func(row *item) (int, error) {
+		if row.N == 2 {
+			cancel()
+		}
+		return row.N, nil
+	})
+	if len(rows) != 2 {
+		t.Errorf("rows = %v, want none after the context ended", rows)
 	}
 }

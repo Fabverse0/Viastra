@@ -13,6 +13,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/calendar"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
@@ -40,6 +41,7 @@ func Sources(goalService *goals.Service) []Source {
 		achievements.Export,
 		manifesting.Export,
 		tasks.Export,
+		calendar.Export,
 		// Notes, logs and reviews can link to each other, so all their paths come first.
 		notes.Locate,
 		dailylog.Locate,

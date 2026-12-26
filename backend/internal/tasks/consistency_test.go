@@ -48,11 +48,11 @@ func testTask(t *testing.T, id byte, rule, start, archivedAt string) tasksdb.Lis
 	return row
 }
 
-func testOccurrences(t *testing.T, id byte, statuses map[string]string) []tasksdb.ListOccurrencesBetweenRow {
+func testOccurrences(t *testing.T, id byte, statuses map[string]string) []tasksdb.TaskOccurrence {
 	t.Helper()
-	var rows []tasksdb.ListOccurrencesBetweenRow
+	var rows []tasksdb.TaskOccurrence
 	for date, status := range statuses {
-		rows = append(rows, tasksdb.ListOccurrencesBetweenRow{
+		rows = append(rows, tasksdb.TaskOccurrence{
 			TaskID: pgtype.UUID{Bytes: [16]byte{id}, Valid: true}, OccurrenceDate: pgDate(testDate(t, date)), Status: status,
 		})
 	}

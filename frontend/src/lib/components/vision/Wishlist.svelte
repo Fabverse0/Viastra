@@ -9,6 +9,7 @@
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
+	import { fulfil } from '#lib/vision/change.js';
 	import { describeWish } from '#lib/vision/describe.js';
 	import { emptyWishForm, isTouched, newWish } from '#lib/vision/form.js';
 	import { groupWishes, nearestReward, type WishState } from '#lib/vision/wish.js';
@@ -35,6 +36,8 @@
 	});
 
 	const action = new Action();
+	/** The last tick that failed. */
+	let refused = $state.raw<{ title: string; error: unknown }>();
 	// Outside the dialog, so that closing it does not lose what was typed.
 	let form = $state(emptyWishForm());
 	guardUnsaved(() => isTouched(form, emptyWishForm()));
@@ -44,6 +47,12 @@
 		if (!list.data) return;
 		const items = list.data.items.map((wish) => (wish.id === answer.id ? answer : wish));
 		list.data = { ...list.data, items };
+	}
+
+	async function tick(action: Action, wish: Wish, fulfilled: boolean) {
+		refused = undefined;
+		await fulfil(action, wish, fulfilled, accept, timeZone);
+		if (action.error !== undefined) refused = { title: wish.title, error: action.error };
 	}
 
 	async function add(event: SubmitEvent) {
@@ -68,6 +77,7 @@
 				([, wishes]) => wishes.length > 0
 			) as [WishState, Wish[]][]
 		)}
+		<VisionError error={refused?.error} about={refused?.title} />
 		<div class="grid gap-3.5" aria-busy={list.loading}>
 			{#if nearest}<NearestReward {...nearest} />{/if}
 			{#if items.length === 0}
@@ -89,7 +99,7 @@
 										{wish}
 										goal={goals.find(({ id }) => id === wish.rewardGoal?.id)}
 										{timeZone}
-										{accept}
+										onfulfil={tick}
 									/>
 								{/each}
 							</ul>
