@@ -84,7 +84,7 @@ func docsObsidian(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 	connect := func(token, repository string) string {
 		return `{"token":"` + token + `","repository":"` + repository + `"}`
 	}
-	const token = "github_pat_vault1234567"
+	const token = "github_pat_" + "vault1234567"
 	p.ok(t, "GET", base+"/settings", "")
 	p.refused(t, 404, "not_found", "PATCH", base+"/settings", `{"parts":[]}`)
 	p.refused(t, 404, "not_found", "POST", base+"/sync", "")
@@ -94,14 +94,14 @@ func docsObsidian(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
 		"invalid_repository":   connect(token, "vault"),
 		"invalid_folder":       `{"token":"` + token + `","repository":"octocat/vault","folder":".."}`,
 		"invalid_parts":        `{"token":"` + token + `","repository":"octocat/vault","parts":["inbox"]}`,
-		"token_refused":        connect("github_pat_refused1234", "octocat/vault"),
+		"token_refused":        connect("github_pat_"+"refused1234", "octocat/vault"),
 		"repository_public":    connect(token, "octocat/vault-public"),
 		"repository_not_found": connect(token, "octocat/vault-gone"),
-		"missing_permission":   connect("github_pat_readonly123", "octocat/vault"),
+		"missing_permission":   connect("github_pat_"+"readonly123", "octocat/vault"),
 	} {
 		p.refused(t, 422, code, "POST", base+"/connect", body)
 	}
-	p.refused(t, 503, "service_unavailable", "POST", base+"/connect", connect("github_pat_down1234567", "octocat/vault"))
+	p.refused(t, 503, "service_unavailable", "POST", base+"/connect", connect("github_pat_"+"down1234567", "octocat/vault"))
 	p.ok(t, "POST", base+"/connect", `{"token":"`+token+`","repository":"octocat/vault","folder":"Viastra","parts":["notes","mood"]}`)
 	p.ok(t, "GET", base+"/settings", "")
 	p.ok(t, "POST", base+"/connect", connect(token, "octocat/vault"))

@@ -98,7 +98,8 @@ func sameName(a, b string) bool {
 
 func blobSHA(content []byte) string {
 	hash := sha1.New() //nolint:gosec // Git names its objects with it.
-	fmt.Fprintf(hash, "blob %d\x00", len(content))
+	// Writing to a hash never fails.
+	_, _ = fmt.Fprintf(hash, "blob %d\x00", len(content))
 	hash.Write(content)
 	return hex.EncodeToString(hash.Sum(nil))
 }
