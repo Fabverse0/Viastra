@@ -37,6 +37,8 @@ export const tables: Record<DataTable, () => string> = {
 	wishlistItems: m.data_wishlist,
 	tasks: m.data_tasks,
 	taskOccurrences: m.data_occurrences,
+	calendarEvents: m.data_events,
+	calendarEventOccurrences: m.data_event_occurrences,
 	dailyFocus: m.data_focus,
 	notes: m.data_notes,
 	inboxItems: m.data_inbox,

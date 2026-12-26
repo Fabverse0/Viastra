@@ -3,7 +3,7 @@
 	import { areaLabel } from '#lib/goals/describe.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { webAddress, type VisionForm } from '#lib/vision/form.js';
-	import { validity } from '#lib/vision/validity.js';
+	import { validity } from '#lib/ui/validity.js';
 
 	let {
 		form = $bindable(),

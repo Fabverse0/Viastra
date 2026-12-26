@@ -3,6 +3,7 @@
 	import { areaLabel, progressTypes } from '#lib/goals/describe.js';
 	import type { GoalForm } from '#lib/goals/form.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import NumberField from './ui/NumberField.svelte';
 
 	let {
 		form = $bindable(),
@@ -76,22 +77,7 @@
 	</fieldset>
 	{#if form.progressType === 'target'}
 		<div class="grid gap-4 sm:grid-cols-2">
-			<div>
-				<label for="{id}-target" class="mb-1.5 block text-sm font-semibold">
-					{m.goal_target()}
-				</label>
-				<input
-					id="{id}-target"
-					type="number"
-					inputmode="decimal"
-					class="field"
-					bind:value={form.targetValue}
-					min="0.01"
-					max="999999999999.99"
-					step="0.01"
-					required
-				/>
-			</div>
+			<NumberField bind:value={form.targetValue} label={m.goal_target()} required />
 			<div>
 				<label for="{id}-unit" class="mb-1.5 block text-sm font-semibold">{m.goal_unit()}</label>
 				<input

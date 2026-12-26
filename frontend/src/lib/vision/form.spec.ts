@@ -7,7 +7,6 @@ import {
 	emptyWishForm,
 	newVisionItem,
 	newWish,
-	parsePrice,
 	visionChanges,
 	visionForm,
 	webAddress,
@@ -41,33 +40,6 @@ const item: VisionItem = {
 	updatedAt: '2026-12-01T00:00:00Z',
 	archivedAt: null
 };
-
-describe('parsePrice', () => {
-	it.each([
-		['15000', 15000],
-		['15.000', 15000],
-		['15,000', 15000],
-		['15.000.000', 15000000],
-		['15.000.000,5', 15000000.5],
-		['15,000,000.50', 15000000.5],
-		['12,5', 12.5],
-		['12.5', 12.5],
-		['0,01', 0.01],
-		[' Rp 1.250.000 ', 1250000],
-		['999.999.999.999,99', 999999999999.99]
-	])('reads %s', (text, price) => expect(parsePrice(text)).toBe(price));
-
-	it('keeps nothing apart from zero', () => {
-		expect(parsePrice('')).toBeNull();
-		expect(parsePrice('  ')).toBeNull();
-		expect(parsePrice('0')).toBeUndefined();
-	});
-
-	it.each(['abc', '-5', '1.2345', '15.00.000', '1.000,555', '0.500', '1e5', '1000000000000'])(
-		'refuses %s',
-		(text) => expect(parsePrice(text)).toBeUndefined()
-	);
-});
 
 describe('webAddress', () => {
 	it('keeps a complete address and completes a short one', () => {
@@ -117,7 +89,7 @@ describe('wishes', () => {
 		const form = { ...wishForm(wish), price: '', url: '' };
 		expect(wishChanges(wish, form)).toEqual({ estimatedPrice: null, url: null });
 		// The backend refuses these, so a typing mistake never empties what is stored.
-		const wrong = { ...wishForm(wish), price: 'lima', url: 'a b' };
+		const wrong = { ...wishForm(wish), price: '1,500', url: 'a b' };
 		expect(wishChanges(wish, wrong)).toEqual({ estimatedPrice: -1, url: 'a b' });
 	});
 
