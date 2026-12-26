@@ -224,7 +224,6 @@ func (s *Service) checkAreas(ctx context.Context, userID pgtype.UUID, ids []pgty
 type caller struct {
 	user       auth.User
 	tokenID    pgtype.UUID
-	hash       [sha256.Size]byte
 	mayPropose bool
 	grant      gate.Grant
 }
@@ -255,7 +254,7 @@ func (s *Service) authenticate(ctx context.Context, token string) (caller, error
 		return caller{}, fmt.Errorf("note the use of a token: %w", err)
 	}
 	return caller{
-		user: user, tokenID: stored.ID, hash: [sha256.Size]byte(hash), mayPropose: stored.MayPropose,
+		user: user, tokenID: stored.ID, mayPropose: stored.MayPropose,
 		grant: gate.Grant{UserID: user.ID, TimeZone: user.TimeZone, Kinds: stored.Kinds, AreaIDs: row.AreaIds, WithoutArea: stored.WithoutArea},
 	}, nil
 }

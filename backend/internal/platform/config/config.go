@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -29,6 +30,8 @@ type Config struct {
 	GoogleClientSecret string
 	// AllowedEmails lists, in lower case, the only accounts that may sign in.
 	AllowedEmails []string
+	// MCPTrustedProxies may supply X-Forwarded-For to the MCP rate limiter.
+	MCPTrustedProxies []netip.Prefix
 	// IntegrationKeys is nil when none are set. Tokens then cannot be stored.
 	IntegrationKeys *secret.Keyring
 	// JobsToken is empty when unset. The jobs endpoint then does not exist.
@@ -81,6 +84,17 @@ func Load() (Config, error) {
 			continue
 		}
 		cfg.AllowedEmails = append(cfg.AllowedEmails, strings.ToLower(email))
+	}
+
+	if list := strings.TrimSpace(os.Getenv("MCP_TRUSTED_PROXIES")); list != "" {
+		for entry := range strings.SplitSeq(list, ",") {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(entry))
+			if err != nil {
+				errs = append(errs, errors.New("MCP_TRUSTED_PROXIES must be a comma-separated list of CIDR prefixes"))
+				break
+			}
+			cfg.MCPTrustedProxies = append(cfg.MCPTrustedProxies, prefix.Masked())
+		}
 	}
 
 	// These are optional. Their errors never quote the value.

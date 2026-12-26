@@ -183,7 +183,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		mcp.Creators{Tasks: taskService, Notes: noteService, Achievements: achievementService}, time.Now, liveHandler.Changed,
 	)
 	mcp.NewHandler(aiService, logger).Register(router, authHandler.RequireUser)
-	mcp.NewEndpoint(aiService, logger).Register(router)
+	mcp.NewEndpoint(aiService, logger, cfg.MCPTrustedProxies...).Register(router)
 	jobRunner := jobs.NewRunner(pool, logger,
 		jobs.Job{Name: "send_notifications", Run: push.SendDue},
 		jobs.Job{Name: "delete_expired_sessions", Run: authService.DeleteExpiredSessions},

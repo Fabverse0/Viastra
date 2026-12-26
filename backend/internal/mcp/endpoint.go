@@ -3,12 +3,12 @@ package mcp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -35,23 +35,25 @@ const (
 
 // Endpoint is the MCP server itself. It only takes tokens and never a session.
 type Endpoint struct {
-	service  *Service
-	logger   *slog.Logger
-	handler  http.Handler
-	schemas  *sdk.SchemaCache
-	requests *limiter // Per token.
-	calls    *limiter // Per token.
-	wrong    *limiter // Per address.
-	proven   *proven
-	slots    chan struct{}
+	service        *Service
+	logger         *slog.Logger
+	handler        http.Handler
+	schemas        *sdk.SchemaCache
+	requests       *limiter // Per token.
+	calls          *limiter // Per token.
+	wrong          *limiter // Per address.
+	trustedProxies []netip.Prefix
+	authSlots      chan struct{}
+	slots          chan struct{}
 }
 
 // NewEndpoint serves the tools of a service.
-func NewEndpoint(service *Service, logger *slog.Logger) *Endpoint {
+func NewEndpoint(service *Service, logger *slog.Logger, trustedProxies ...netip.Prefix) *Endpoint {
 	e := &Endpoint{
 		service: service, logger: logger, schemas: sdk.NewSchemaCache(),
 		requests: newLimiter(requestsPerWindow), calls: newLimiter(callsPerWindow), wrong: newLimiter(wrongPerWindow),
-		proven: &proven{last: map[[sha256.Size]byte]time.Time{}}, slots: make(chan struct{}, callsAtOnce),
+		trustedProxies: slices.Clone(trustedProxies), authSlots: make(chan struct{}, 2),
+		slots: make(chan struct{}, callsAtOnce),
 	}
 	// No request leaves anything behind, because the server may sleep before the next one.
 	e.handler = sdk.NewStreamableHTTPHandler(e.server, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -70,19 +72,28 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := e.service.now()
-	from := address(r)
+	from := address(r, e.trustedProxies...)
 	token, sent := bearer(r)
-	if e.wrong.full(from, now) && !e.proven.has([sha256.Size]byte(hashToken(token)), now) {
-		e.tooMany(w, r)
-		return
-	}
 	who, err := caller{}, error(errNoAccess)
 	if wellFormed(token) {
-		who, err = e.service.authenticate(r.Context(), token)
+		select {
+		case e.authSlots <- struct{}{}:
+			who, err = e.authenticate(r.Context(), token)
+		default:
+			e.tooMany(w, r)
+			return
+		}
 	}
 	if errors.Is(err, errNoAccess) {
+		limited := false
 		if sent {
-			e.wrong.add(from, now)
+			limited = e.wrong.add(from, now) > wrongPerWindow
+		} else {
+			limited = e.wrong.full(from, now)
+		}
+		if limited {
+			e.tooMany(w, r)
+			return
 		}
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		httpserver.WriteError(w, r, http.StatusUnauthorized, string(errNoAccess))
@@ -92,7 +103,6 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteInternalError(w, r, e.logger, "authenticate ai token", err)
 		return
 	}
-	e.proven.add(who.hash, now)
 	if e.requests.add(who.tokenID.String(), now) > requestsPerWindow {
 		e.tooMany(w, r)
 		return
@@ -114,6 +124,13 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	w.Header().Set("Cache-Control", "no-store")
 	e.handler.ServeHTTP(w, r)
+}
+
+func (e *Endpoint) authenticate(ctx context.Context, token string) (caller, error) {
+	defer func() { <-e.authSlots }()
+	ctx, cancel := context.WithTimeout(ctx, logTimeout)
+	defer cancel()
+	return e.service.authenticate(ctx, token)
 }
 
 func (e *Endpoint) tooMany(w http.ResponseWriter, r *http.Request) {

@@ -198,7 +198,7 @@ func TestTokensStopWorking(t *testing.T) {
 func TestWrongTokensAreLimited(t *testing.T) {
 	a := newApp(t)
 	session := a.signIn("owner")
-	_, known := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
+	id, known := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
 	_, unused := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
 	if got := a.rpc(known, nil, aiListTools).Code; got != 200 {
 		t.Fatal(got)
@@ -212,11 +212,15 @@ func TestWrongTokensAreLimited(t *testing.T) {
 	for name, tt := range map[string]struct {
 		secret string
 		want   int
-	}{"wrong again": {wrong, 429}, "no token": {"", 429}, "a new token": {unused, 429}, "a token that worked": {known, 200}} {
+	}{"wrong again": {wrong, 429}, "no token": {"", 429}, "a new token": {unused, 200}, "a token that worked": {known, 200}} {
 		w := a.rpc(tt.secret, nil, aiListTools)
 		if w.Code != tt.want || (w.Code == 429) != (w.Header().Get("Retry-After") != "") {
 			t.Errorf("%s = %d, want %d", name, w.Code, tt.want)
 		}
+	}
+	a.call("POST", "/api/ai/tokens/"+id+"/revoke", session, "", 204)
+	if got := a.rpc(known, nil, aiListTools).Code; got != http.StatusTooManyRequests {
+		t.Fatalf("revoked token at a limited address = %d, want 429", got)
 	}
 }
 

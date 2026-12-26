@@ -1,9 +1,10 @@
 package mcp
 
 import (
-	"crypto/sha256"
 	"net/http"
 	"net/netip"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -15,9 +16,6 @@ const (
 	wrongPerWindow    = 10
 	// maxCounted bounds the memory. Only a flood from many addresses reaches it.
 	maxCounted = 10000
-	// provenFor is how long a token that worked is let through although others at the
-	// same address fail.
-	provenFor = 24 * time.Hour
 )
 
 // A limiter counts per key and minute. One process serves everything, so the counts are
@@ -79,41 +77,25 @@ func (l *limiter) clean(now time.Time) {
 	}
 }
 
-// proven remembers the tokens that worked, by hash. There are only as many as users have
-// active tokens, and old ones go when a new one comes.
-type proven struct {
-	mu   sync.Mutex
-	last map[[sha256.Size]byte]time.Time
-}
-
-func (p *proven) add(hash [sha256.Size]byte, now time.Time) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if _, known := p.last[hash]; !known {
-		for other, at := range p.last {
-			if now.Sub(at) >= provenFor {
-				delete(p.last, other)
-			}
-		}
-	}
-	p.last[hash] = now
-}
-
-func (p *proven) has(hash [sha256.Size]byte, now time.Time) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	at, known := p.last[hash]
-	return known && now.Sub(at) < provenFor
-}
-
-// address returns what counts as one sender. Headers such as X-Forwarded-For are
-// ignored, because anybody can write them. One household has a whole /64 of IPv6.
-func address(r *http.Request) string {
+// address groups IPv6 clients by /64. Only a trusted peer can identify earlier hops.
+func address(r *http.Request, trusted ...netip.Prefix) string {
 	remote, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	ip := remote.Addr().Unmap()
+	forwarded := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(forwarded) - 1; i >= 0; i-- {
+		if !slices.ContainsFunc(trusted, func(prefix netip.Prefix) bool { return prefix.Contains(ip) }) {
+			break
+		}
+		hop, err := netip.ParseAddr(strings.TrimSpace(forwarded[i]))
+		if err != nil || hop.Zone() != "" {
+			ip = remote.Addr().Unmap()
+			break
+		}
+		ip = hop.Unmap()
+	}
 	if ip.Is6() {
 		if network, err := ip.Prefix(64); err == nil {
 			return network.String()

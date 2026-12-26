@@ -3,10 +3,10 @@ package mcp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -82,15 +82,6 @@ func TestLimiter(t *testing.T) {
 		t.Errorf("%d counts are kept, want at most %d", len(l.counts), maxCounted)
 	}
 
-	p := &proven{last: map[[sha256.Size]byte]time.Time{}}
-	first, second := [sha256.Size]byte{1}, [sha256.Size]byte{2}
-	p.add(first, now)
-	if !p.has(first, now) || p.has(second, now) || p.has(first, now.Add(provenFor)) {
-		t.Error("a token is let through for the wrong time")
-	}
-	if p.add(second, now.Add(provenFor)); len(p.last) != 1 {
-		t.Error("an old token is still remembered")
-	}
 }
 
 func TestAddress(t *testing.T) {
@@ -104,6 +95,21 @@ func TestAddress(t *testing.T) {
 		if got := address(r); got != want {
 			t.Errorf("address of %s = %s, want %s", remote, got, want)
 		}
+	}
+}
+
+func TestAddressBehindTrustedProxy(t *testing.T) {
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
+	r.RemoteAddr = "192.0.2.1:1234"
+	r.Header.Add("X-Forwarded-For", "203.0.113.9, 198.51.100.5")
+	r.Header.Add("X-Forwarded-For", "192.0.2.2")
+	trusted := netip.MustParsePrefix("192.0.2.0/24")
+	if got := address(r, trusted); got != "198.51.100.5" {
+		t.Fatalf("address = %s, want the first untrusted hop", got)
+	}
+	r.Header.Add("X-Forwarded-For", "invalid")
+	if got := address(r, trusted); got != "192.0.2.1" {
+		t.Fatalf("invalid chain gave %s, want the connected peer", got)
 	}
 }
 
