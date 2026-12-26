@@ -371,7 +371,7 @@ func TestListAndDisconnect(t *testing.T) {
 	a.connect(t, a.service, user, "wakatime")
 	a.exec(t, `UPDATE integrations SET connected_at = '2027-01-01 10:00+07'`)
 
-	const wakatime = `{"provider":"wakatime","status":"connected","scopes":["read","write"],"connectedAt":"2027-01-01T03:00:00Z","disconnectedAt":null}`
+	const wakatime = `{"provider":"wakatime","status":"connected","reason":null,"account":null,"scopes":["read","write"],"connectedAt":"2027-01-01T03:00:00Z","disconnectedAt":null,"lastSyncedAt":null}`
 	_, body := a.request(t, session, http.MethodGet, "/api/integrations")
 	if want := `{"integrations":[` + strings.Replace(wakatime, "wakatime", "github", 1) + `,` + wakatime + `]}`; body != want {
 		t.Errorf("list = %s\nwant %s", body, want)
@@ -404,7 +404,7 @@ func TestListAndDisconnect(t *testing.T) {
 			t.Errorf("disconnecting again changed the list from %s to %s", first, body)
 		}
 	}
-	var list struct{ Integrations []integration }
+	var list struct{ Integrations []Integration }
 	if err := json.Unmarshal([]byte(first), &list); err != nil {
 		t.Fatal(err)
 	}

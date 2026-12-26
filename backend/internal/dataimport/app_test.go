@@ -140,7 +140,7 @@ func newTestApp(t *testing.T) *testApp {
 // notRestored lists the tables that neither count as data nor come from a file. They
 // belong to this server and to the sessions on it.
 var notRestored = map[string]bool{
-	"sessions": true, "integrations": true, "push_subscriptions": true, "notification_deliveries": true,
+	"sessions": true, "integrations": true, "push_subscriptions": true, "notification_deliveries": true, "github_counts": true,
 	"ai_tokens": true, "ai_token_areas": true, "ai_proposals": true, "ai_activity": true,
 }
 
@@ -293,7 +293,7 @@ func (a account) dump(t *testing.T) string {
 		case "links":
 			order = "source_type, source_id, position"
 		default:
-			if strings.Contains(" areas goals milestones goal_progress_entries achievements affirmations vision_items wishlist_items tasks calendar_events notes inbox_items daily_logs reviews ", " "+table+" ") {
+			if strings.Contains(" areas goals milestones goal_progress_entries achievements affirmations vision_items wishlist_items tasks calendar_events notes inbox_items daily_logs reviews github_repos coding_days ", " "+table+" ") {
 				order = "id"
 			}
 		}

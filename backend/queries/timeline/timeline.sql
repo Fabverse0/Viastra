@@ -21,9 +21,11 @@ WHERE event.user_id = sqlc.arg(user_id)
           AND marker.occurred_at = sqlc.arg(before_at)
     ), 0::bigint)
   )
-  AND event.event_type NOT IN ('task.reopened', 'milestone.reopened', 'goal.reopened', 'mood.cleared', 'wishlist.unfulfilled')
+  AND event.event_type NOT IN ('task.reopened', 'milestone.reopened', 'goal.reopened', 'mood.cleared', 'wishlist.unfulfilled',
+                               'commits.cleared', 'coding.cleared')
   AND (
-    event.event_type NOT IN ('task.completed', 'milestone.completed', 'goal.completed', 'mood.recorded', 'wishlist.fulfilled')
+    event.event_type NOT IN ('task.completed', 'milestone.completed', 'goal.completed', 'mood.recorded', 'wishlist.fulfilled',
+                             'commits.recorded', 'coding.recorded')
     OR NOT EXISTS (
         SELECT 1 FROM timeline_events AS newer
         WHERE newer.user_id = event.user_id
@@ -32,7 +34,8 @@ WHERE event.user_id = sqlc.arg(user_id)
           AND newer.event_order > event.event_order
           AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
                                    'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
-                                   'wishlist.fulfilled', 'wishlist.unfulfilled')
+                                   'wishlist.fulfilled', 'wishlist.unfulfilled',
+                                   'commits.recorded', 'commits.cleared', 'coding.recorded', 'coding.cleared')
     )
   )
 ORDER BY event.occurred_at DESC, event.event_order DESC

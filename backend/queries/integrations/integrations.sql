@@ -1,22 +1,30 @@
 -- name: ListIntegrations :many
 -- Without the tokens, so that they cannot end up in a response.
-SELECT provider, scopes, connected_at, disconnected_at, unreadable_since FROM integrations
+SELECT provider, scopes, account_name, connected_at, disconnected_at, unreadable_since, refused_reason, synced_at
+FROM integrations
 WHERE user_id = $1
 ORDER BY provider;
 
 -- name: Connect :exec
 -- Connecting again replaces everything the previous connection left.
-INSERT INTO integrations (user_id, provider, scopes, access_token, refresh_token, access_token_expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO integrations (user_id, provider, scopes, account_name, access_token, refresh_token, access_token_expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, provider) DO UPDATE SET
     scopes = excluded.scopes,
+    account_name = excluded.account_name,
     access_token = excluded.access_token,
     refresh_token = excluded.refresh_token,
     access_token_expires_at = excluded.access_token_expires_at,
     token_version = integrations.token_version + 1,
     connected_at = excluded.connected_at,
     disconnected_at = NULL,
-    unreadable_since = NULL;
+    unreadable_since = NULL,
+    refused_at = NULL,
+    refused_reason = NULL,
+    limited_since = NULL,
+    synced_at = NULL,
+    next_sync_at = excluded.next_sync_at,
+    sync_marker = NULL;
 
 -- name: GetConnection :one
 SELECT * FROM integrations
@@ -39,11 +47,16 @@ WHERE user_id = sqlc.arg(user_id)
 -- Disconnecting twice keeps the first time.
 UPDATE integrations
 SET scopes = '{}',
+    account_name = NULL,
     access_token = NULL,
     refresh_token = NULL,
     access_token_expires_at = NULL,
     token_version = token_version + 1,
     unreadable_since = NULL,
+    refused_at = NULL,
+    refused_reason = NULL,
+    limited_since = NULL,
+    sync_marker = NULL,
     disconnected_at = COALESCE(disconnected_at, statement_timestamp())
 WHERE user_id = $1 AND provider = $2;
 
