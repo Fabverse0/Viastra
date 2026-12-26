@@ -1,5 +1,5 @@
--- name: ListNoteIDs :many
-SELECT id FROM notes WHERE user_id = $1;
+-- name: ListNoteTextFields :many
+SELECT id, title, CASE WHEN strpos(body, '[[') > 0 THEN body ELSE '' END AS body FROM notes WHERE user_id = $1;
 
 -- name: SearchNotesAmong :many
 -- SearchActiveNotes for some of the notes, with pages. Snippets are made after the

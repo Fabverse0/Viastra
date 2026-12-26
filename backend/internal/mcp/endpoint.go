@@ -3,12 +3,12 @@ package mcp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -27,7 +27,6 @@ import (
 const (
 	endpointPath    = "/api/mcp"
 	maxRequestBytes = 128 * 1024
-	bodyTimeout     = 10 * time.Second
 	callTimeout     = 15 * time.Second
 	logTimeout      = 3 * time.Second
 	// The database pool is small, and the app must stay usable while an AI program reads.
@@ -36,23 +35,25 @@ const (
 
 // Endpoint is the MCP server itself. It only takes tokens and never a session.
 type Endpoint struct {
-	service  *Service
-	logger   *slog.Logger
-	handler  http.Handler
-	schemas  *sdk.SchemaCache
-	requests *limiter // Per token.
-	calls    *limiter // Per token.
-	wrong    *limiter // Per address.
-	proven   *proven
-	slots    chan struct{}
+	service        *Service
+	logger         *slog.Logger
+	handler        http.Handler
+	schemas        *sdk.SchemaCache
+	requests       *limiter // Per token.
+	calls          *limiter // Per token.
+	wrong          *limiter // Per address.
+	trustedProxies []netip.Prefix
+	authSlots      chan struct{}
+	slots          chan struct{}
 }
 
 // NewEndpoint serves the tools of a service.
-func NewEndpoint(service *Service, logger *slog.Logger) *Endpoint {
+func NewEndpoint(service *Service, logger *slog.Logger, trustedProxies ...netip.Prefix) *Endpoint {
 	e := &Endpoint{
 		service: service, logger: logger, schemas: sdk.NewSchemaCache(),
 		requests: newLimiter(requestsPerWindow), calls: newLimiter(callsPerWindow), wrong: newLimiter(wrongPerWindow),
-		proven: &proven{last: map[[sha256.Size]byte]time.Time{}}, slots: make(chan struct{}, callsAtOnce),
+		trustedProxies: slices.Clone(trustedProxies), authSlots: make(chan struct{}, 2),
+		slots: make(chan struct{}, callsAtOnce),
 	}
 	// No request leaves anything behind, because the server may sleep before the next one.
 	e.handler = sdk.NewStreamableHTTPHandler(e.server, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -71,19 +72,32 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := e.service.now()
-	from := address(r)
+	from := address(r, e.trustedProxies...)
 	token, sent := bearer(r)
-	if e.wrong.full(from, now) && !e.proven.has([sha256.Size]byte(hashToken(token)), now) {
-		e.tooMany(w, r)
-		return
-	}
 	who, err := caller{}, error(errNoAccess)
 	if wellFormed(token) {
-		who, err = e.service.authenticate(r.Context(), token)
+		// AI programs call several tools at once, so a request waits for its turn.
+		waiting, cancel := context.WithTimeout(r.Context(), logTimeout)
+		select {
+		case e.authSlots <- struct{}{}:
+			cancel()
+			who, err = e.authenticate(r.Context(), token)
+		case <-waiting.Done():
+			cancel()
+			e.tooMany(w, r)
+			return
+		}
 	}
 	if errors.Is(err, errNoAccess) {
+		limited := false
 		if sent {
-			e.wrong.add(from, now)
+			limited = e.wrong.add(from, now) > wrongPerWindow
+		} else {
+			limited = e.wrong.full(from, now)
+		}
+		if limited {
+			e.tooMany(w, r)
+			return
 		}
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		httpserver.WriteError(w, r, http.StatusUnauthorized, string(errNoAccess))
@@ -93,7 +107,6 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteInternalError(w, r, e.logger, "authenticate ai token", err)
 		return
 	}
-	e.proven.add(who.hash, now)
 	if e.requests.add(who.tokenID.String(), now) > requestsPerWindow {
 		e.tooMany(w, r)
 		return
@@ -107,10 +120,21 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, r, http.StatusBadRequest, "upload_failed")
 		return
 	}
+	if trimmed := bytes.TrimLeft(body, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
+		httpserver.WriteError(w, r, http.StatusBadRequest, "batch_not_supported")
+		return
+	}
 	r = r.WithContext(context.WithValue(r.Context(), callerKey{}, who))
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	w.Header().Set("Cache-Control", "no-store")
 	e.handler.ServeHTTP(w, r)
+}
+
+func (e *Endpoint) authenticate(ctx context.Context, token string) (caller, error) {
+	defer func() { <-e.authSlots }()
+	ctx, cancel := context.WithTimeout(ctx, logTimeout)
+	defer cancel()
+	return e.service.authenticate(ctx, token)
 }
 
 func (e *Endpoint) tooMany(w http.ResponseWriter, r *http.Request) {
@@ -128,11 +152,10 @@ func bearer(r *http.Request) (token string, sent bool) {
 	return strings.TrimSpace(token), true
 }
 
-// readBody gives up on a sender that is too slow, which the server itself does not. The
-// deadline must be gone afterwards, or it would end the request while it is answered.
+// The router has already set the upload deadline. Free the connection for the
+// response once the whole body has been read.
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	in := http.NewResponseController(w)
-	_ = in.SetReadDeadline(time.Now().Add(bodyTimeout)) // Tests have no connection.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err == nil {
 		_ = in.SetReadDeadline(time.Time{})
@@ -187,8 +210,9 @@ type recordKey struct{}
 var methods = []string{"initialize", "ping", "server/discover", "tools/list"}
 
 const (
-	tooManyCalls = "Too many calls. Wait a minute before the next one."
-	notAnswered  = "Viastra could not answer. This is not caused by the input. Try again later."
+	tooManyCalls  = "Too many calls. Wait a minute before the next one."
+	accessChanged = "This token no longer has access for this request."
+	notAnswered   = "Viastra could not answer. This is not caused by the input. Try again later."
 )
 
 // watch limits, times and logs every call of a tool, also one that is refused before
@@ -200,11 +224,13 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 				if !slices.Contains(methods, method) && !strings.HasPrefix(method, "notifications/") {
 					return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "this server only has tools"}
 				}
-				return next(ctx, method, req)
+				result, err := next(ctx, method, req)
+				if result != nil && e.service.checkGrant(ctx, who) != nil {
+					return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: accessChanged}
+				}
+				return result, err
 			}
 			seen := &record{tool: toolName(req), kinds: []string{}}
-			// Counted here and not per request, because old versions of the protocol can put
-			// many calls into one request.
 			if n := e.calls.add(who.tokenID.String(), e.service.now()); n > callsPerWindow {
 				if n == callsPerWindow+1 {
 					if err := e.log(ctx, who, seen, outcomeLimited); err != nil {
@@ -223,6 +249,13 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 				outcome = outcomeRefused
 			}
 			if logErr := e.log(ctx, who, seen, outcome); logErr != nil {
+				return failure(notAnswered), nil
+			}
+			if err := e.service.checkGrant(ctx, who); err != nil {
+				if errors.Is(err, errNoAccess) {
+					return failure(accessChanged), nil
+				}
+				e.logger.ErrorContext(ctx, "recheck mcp grant", errorAttrs(err)...)
 				return failure(notAnswered), nil
 			}
 			return result, err

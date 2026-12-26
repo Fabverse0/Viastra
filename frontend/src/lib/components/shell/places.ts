@@ -1,4 +1,5 @@
 import type { Component } from 'svelte';
+import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
 import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon';
 import FootprintsIcon from 'phosphor-svelte/lib/FootprintsIcon';
 import NotebookIcon from 'phosphor-svelte/lib/NotebookIcon';
@@ -11,6 +12,7 @@ import { m } from '#lib/paraglide/messages.js';
 
 export type PlaceRoute =
 	| '/(app)'
+	| '/(app)/calendar'
 	| '/(app)/tasks'
 	| '/(app)/goals'
 	| '/(app)/timeline'
@@ -25,8 +27,13 @@ export type Place = {
 };
 
 export const today: Place = { route: '/(app)', label: m.nav_today, icon: SunIcon };
+export const calendar: Place = {
+	route: '/(app)/calendar',
+	label: m.calendar_nav,
+	icon: CalendarBlankIcon
+};
 export const tasks: Place = { route: '/(app)/tasks', label: m.nav_tasks, icon: CheckSquareIcon };
-export const goals: Place = { route: '/(app)/goals', label: m.nav_goals, icon: TargetIcon };
+const goals: Place = { route: '/(app)/goals', label: m.nav_goals, icon: TargetIcon };
 const timeline: Place = {
 	route: '/(app)/timeline',
 	label: m.nav_timeline,
@@ -41,6 +48,6 @@ export const settings: Place = {
 };
 
 /** The pill at the top of a laptop. */
-export const pill = [today, tasks, goals, timeline, notes];
+export const pill = [today, calendar, tasks, goals, timeline, notes];
 /** What a phone keeps behind the last button of its bar. */
-export const more = [timeline, notes, inbox, settings];
+export const more = [goals, timeline, notes, inbox, settings];

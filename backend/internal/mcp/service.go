@@ -153,10 +153,14 @@ func (s *Service) patchToken(ctx context.Context, userID, id pgtype.UUID, input 
 	var token Token
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := s.queries.WithTx(tx)
-		current, err := q.LockToken(ctx, mcpdb.LockTokenParams{UserID: userID, ID: id})
+		_, err := q.LockToken(ctx, mcpdb.LockTokenParams{UserID: userID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
+		if err != nil {
+			return err
+		}
+		current, err := q.GetTokenGrant(ctx, mcpdb.GetTokenGrantParams{UserID: userID, ID: id})
 		if err != nil {
 			return err
 		}
@@ -170,8 +174,10 @@ func (s *Service) patchToken(ctx context.Context, userID, id pgtype.UUID, input 
 		if err != nil {
 			return err
 		}
-		if err := s.checkAreas(ctx, userID, wanted.areaIDs); err != nil {
-			return err
+		if input.AreaIDs.Set {
+			if err := s.checkAreas(ctx, userID, wanted.areaIDs); err != nil {
+				return err
+			}
 		}
 		row, err := q.UpdateToken(ctx, mcpdb.UpdateTokenParams{
 			UserID: userID, ID: id, Name: wanted.name, Kinds: wanted.kinds, WithoutArea: wanted.withoutArea, MayPropose: wanted.mayPropose,
@@ -179,10 +185,13 @@ func (s *Service) patchToken(ctx context.Context, userID, id pgtype.UUID, input 
 		if err != nil {
 			return err
 		}
+		token = tokenFromRow(row, true, wanted.areaIDs)
+		if !input.AreaIDs.Set {
+			return nil
+		}
 		if err := q.ClearTokenAreas(ctx, mcpdb.ClearTokenAreasParams{UserID: userID, TokenID: id}); err != nil {
 			return err
 		}
-		token = tokenFromRow(row, true, wanted.areaIDs)
 		return q.AddTokenAreas(ctx, mcpdb.AddTokenAreasParams{TokenID: id, UserID: userID, AreaIds: wanted.areaIDs})
 	})
 	return token, err
@@ -215,7 +224,6 @@ func (s *Service) checkAreas(ctx context.Context, userID pgtype.UUID, ids []pgty
 type caller struct {
 	user       auth.User
 	tokenID    pgtype.UUID
-	hash       [sha256.Size]byte
 	mayPropose bool
 	grant      gate.Grant
 }
@@ -246,7 +254,7 @@ func (s *Service) authenticate(ctx context.Context, token string) (caller, error
 		return caller{}, fmt.Errorf("note the use of a token: %w", err)
 	}
 	return caller{
-		user: user, tokenID: stored.ID, hash: [sha256.Size]byte(hash), mayPropose: stored.MayPropose,
+		user: user, tokenID: stored.ID, mayPropose: stored.MayPropose,
 		grant: gate.Grant{UserID: user.ID, TimeZone: user.TimeZone, Kinds: stored.Kinds, AreaIDs: row.AreaIds, WithoutArea: stored.WithoutArea},
 	}, nil
 }
@@ -262,4 +270,35 @@ func wellFormed(text string) bool {
 func hashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
+}
+
+// grantCovers permits an expansion while a call is running, and rejects a narrowing.
+func grantCovers(current mcpdb.GetTokenGrantRow, from caller) bool {
+	return current.Active &&
+		(!from.mayPropose || current.AiToken.MayPropose) &&
+		(!from.grant.WithoutArea || current.AiToken.WithoutArea) &&
+		!slices.ContainsFunc(from.grant.Kinds, func(kind string) bool {
+			return !slices.Contains(current.AiToken.Kinds, kind)
+		}) &&
+		!slices.ContainsFunc(from.grant.AreaIDs, func(id pgtype.UUID) bool {
+			return !slices.Contains(current.AreaIds, id)
+		})
+}
+
+func (s *Service) checkGrant(ctx context.Context, from caller) error {
+	row, err := s.queries.GetTokenGrant(ctx, mcpdb.GetTokenGrantParams{UserID: from.user.ID, ID: from.tokenID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNoAccess
+	}
+	if err != nil {
+		return err
+	}
+	if !grantCovers(row, from) {
+		return errNoAccess
+	}
+	if _, err := s.users.ActiveUser(ctx, from.user.ID); errors.Is(err, auth.ErrNotAllowed) {
+		return errNoAccess
+	} else {
+		return err
+	}
 }

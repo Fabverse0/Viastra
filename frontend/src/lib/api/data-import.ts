@@ -14,6 +14,8 @@ export type DataTable =
 	| 'wishlistItems'
 	| 'tasks'
 	| 'taskOccurrences'
+	| 'calendarEvents'
+	| 'calendarEventOccurrences'
 	| 'dailyFocus'
 	| 'notes'
 	| 'inboxItems'
@@ -21,12 +23,9 @@ export type DataTable =
 	| 'reviews'
 	| 'timelineEvents';
 
-/** Not in DataTable while the import preview has no names for them. */
-type CalendarTable = 'calendarEvents' | 'calendarEventOccurrences';
-
 export type DataImportResult = {
 	dryRun: boolean;
-	counts: Record<DataTable | CalendarTable, number>;
+	counts: Record<DataTable, number>;
 };
 
 /** Where a problem is in data.json. Rows count from 1. Fields that do not apply are absent. */

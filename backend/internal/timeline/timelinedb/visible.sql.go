@@ -74,46 +74,49 @@ func (q *Queries) CountEventsAmong(ctx context.Context, arg CountEventsAmongPara
 }
 
 const listEventsAmong = `-- name: ListEventsAmong :many
+WITH visible_events AS NOT MATERIALIZED (
+    SELECT event.event_order, event.id, event.occurred_at, event.event_type, event.entity_type, event.entity_id, event.entity_date, event.payload
+    FROM timeline_events AS event
+    WHERE event.user_id = $4
+      AND event.event_type = ANY($5::text[]) AND event.entity_id = ANY($6::uuid[])
+      AND event.occurred_at >= $7::timestamptz
+      AND event.occurred_at < $8::timestamptz
+      AND (
+        event.event_type IN ('note.created', 'achievement.created')
+        OR NOT EXISTS (
+            SELECT 1 FROM timeline_events AS newer
+            WHERE newer.user_id = event.user_id
+              AND newer.entity_type = event.entity_type AND newer.entity_id = event.entity_id
+              AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
+              AND newer.event_order > event.event_order
+              AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
+                                       'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
+                                       'wishlist.fulfilled', 'wishlist.unfulfilled')
+        )
+      )
+)
 SELECT event.id, event.occurred_at, event.event_type, event.entity_type, event.entity_id, event.entity_date, event.payload
-FROM timeline_events AS event
-WHERE event.user_id = $1
-  AND event.event_type = ANY($2::text[]) AND event.entity_id = ANY($3::uuid[])
-  AND event.occurred_at >= $4::timestamptz
-  AND event.occurred_at < $5::timestamptz
-  AND (event.occurred_at, event.event_order) < (
-    $6::timestamptz,
+FROM visible_events AS event
+WHERE (event.occurred_at, event.event_order) < (
+    $1::timestamptz,
     COALESCE((
-        SELECT marker.event_order FROM timeline_events AS marker
-        WHERE marker.user_id = $1 AND marker.id = $7::uuid
-          AND marker.occurred_at = $6
+        SELECT marker.event_order FROM visible_events AS marker
+        WHERE marker.id = $2::uuid AND marker.occurred_at = $1
     ), 0::bigint)
-  )
-  AND (
-    event.event_type IN ('note.created', 'achievement.created')
-    OR NOT EXISTS (
-        SELECT 1 FROM timeline_events AS newer
-        WHERE newer.user_id = event.user_id
-          AND newer.entity_type = event.entity_type AND newer.entity_id = event.entity_id
-          AND COALESCE(newer.entity_date, '-infinity'::date) = COALESCE(event.entity_date, '-infinity'::date)
-          AND newer.event_order > event.event_order
-          AND newer.event_type IN ('task.completed', 'task.reopened', 'milestone.completed', 'milestone.reopened',
-                                   'goal.completed', 'goal.reopened', 'mood.recorded', 'mood.cleared',
-                                   'wishlist.fulfilled', 'wishlist.unfulfilled')
-    )
-  )
+)
 ORDER BY event.occurred_at DESC, event.event_order DESC
-LIMIT $8
+LIMIT $3
 `
 
 type ListEventsAmongParams struct {
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   pgtype.UUID
+	MaxRows    int32
 	UserID     pgtype.UUID
 	EventTypes []string
 	EntityIds  []pgtype.UUID
 	FromAt     pgtype.Timestamptz
 	UntilAt    pgtype.Timestamptz
-	BeforeAt   pgtype.Timestamptz
-	BeforeID   pgtype.UUID
-	MaxRows    int32
 }
 
 type ListEventsAmongRow struct {
@@ -129,14 +132,14 @@ type ListEventsAmongRow struct {
 // ListEvents for some of the event types and items.
 func (q *Queries) ListEventsAmong(ctx context.Context, arg ListEventsAmongParams) ([]ListEventsAmongRow, error) {
 	rows, err := q.db.Query(ctx, listEventsAmong,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.MaxRows,
 		arg.UserID,
 		arg.EventTypes,
 		arg.EntityIds,
 		arg.FromAt,
 		arg.UntilAt,
-		arg.BeforeAt,
-		arg.BeforeID,
-		arg.MaxRows,
 	)
 	if err != nil {
 		return nil, err

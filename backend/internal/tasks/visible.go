@@ -14,6 +14,7 @@ type Place struct {
 	ID          pgtype.UUID
 	AreaID      pgtype.UUID
 	MilestoneID pgtype.UUID
+	Title       string
 }
 
 // Places returns the place of every task, archived ones included.

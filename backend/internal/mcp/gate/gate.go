@@ -21,6 +21,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
+	"github.com/Fabverse0/viastra/backend/internal/platform/wikilink"
 	"github.com/Fabverse0/viastra/backend/internal/reviews"
 	"github.com/Fabverse0/viastra/backend/internal/tasks"
 )
@@ -82,6 +83,7 @@ type View struct {
 	visible map[string]set
 	// moodLogs lists the logs whose mood is open, whatever is in their text.
 	moodLogs set
+	titles   map[links.End]string
 }
 
 // Look calls read with a view of the data as it is now. The view is of no use afterwards.
@@ -125,69 +127,85 @@ func (v *View) see(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	noteIDs, err := notes.IDs(ctx, v.tx, user)
+	noteTexts, err := notes.TextFields(ctx, v.tx, user)
 	if err != nil {
 		return err
 	}
-	logIDs, err := dailylog.IDs(ctx, v.tx, user)
+	logTexts, err := dailylog.TextFields(ctx, v.tx, user)
 	if err != nil {
 		return err
 	}
-	reviewIDs, err := reviews.IDs(ctx, v.tx, user)
+	reviewTexts, err := reviews.TextFields(ctx, v.tx, user)
 	if err != nil {
 		return err
 	}
-	targets, err := links.All(ctx, v.tx, user)
-	if err != nil {
-		return err
-	}
+	targets := make(map[links.End][]links.End)
 
 	v.visible = map[string]set{
 		links.TypeGoal: {}, links.TypeMilestone: {}, links.TypeTask: {}, links.TypeAchievement: {},
 		links.TypeNote: {}, links.TypeDailyLog: {}, links.TypeReview: {},
 	}
 	v.moodLogs = set{}
-	open := func(kind, linkType string, id pgtype.UUID, inOpenArea bool) {
+	v.titles = make(map[links.End]string)
+	open := func(kind, linkType string, id pgtype.UUID, inOpenArea bool, texts ...string) {
 		if inOpenArea && v.grant.Opens(kind) {
 			v.visible[linkType][id] = true
+			source := links.End{Type: linkType, ID: id}
+			ends := referenceTargets(source, texts)
+			if len(ends) > 0 {
+				targets[source] = ends
+			}
 		}
 	}
-	for id, area := range goalAreas {
-		open(Goals, links.TypeGoal, id, v.areaOpen(area))
+	openTitled := func(kind, linkType string, id pgtype.UUID, inOpenArea bool, title string, more ...string) {
+		open(kind, linkType, id, inOpenArea, append([]string{title}, more...)...)
+		if v.visible[linkType][id] {
+			v.titles[links.End{Type: linkType, ID: id}] = title
+		}
 	}
-	for id, area := range milestoneAreas {
-		open(Goals, links.TypeMilestone, id, v.areaOpen(area))
+	for id, item := range goalAreas {
+		openTitled(Goals, links.TypeGoal, id, v.areaOpen(item.AreaID), item.Title, item.Unit)
+	}
+	for id, item := range milestoneAreas {
+		openTitled(Goals, links.TypeMilestone, id, v.areaOpen(item.AreaID), item.Title)
 	}
 	for _, task := range taskPlaces {
 		area := task.AreaID
 		inOpenArea := false
 		if task.MilestoneID.Valid {
 			// Never as a task without an area, even if the milestone were missing.
-			area = milestoneAreas[task.MilestoneID]
+			area = milestoneAreas[task.MilestoneID].AreaID
 			inOpenArea = area.Valid && v.areaOpen(area)
 		} else {
 			inOpenArea = v.areaOpen(area)
 		}
-		open(Tasks, links.TypeTask, task.ID, inOpenArea)
+		openTitled(Tasks, links.TypeTask, task.ID, inOpenArea, task.Title)
 	}
 	for _, achievement := range achievementPlaces {
 		// The title of an automatic achievement is that of its goal or milestone.
 		fromOpenGoal := !achievement.GoalID.Valid || v.visible[links.TypeGoal][achievement.GoalID]
-		open(Achievements, links.TypeAchievement, achievement.ID, fromOpenGoal && v.areaOpen(achievement.AreaID))
+		openTitled(Achievements, links.TypeAchievement, achievement.ID, fromOpenGoal && v.areaOpen(achievement.AreaID), achievement.Title)
+		if achievement.GoalID.Valid && v.visible[links.TypeAchievement][achievement.ID] {
+			source := links.End{Type: links.TypeAchievement, ID: achievement.ID}
+			targets[source] = append(targets[source], links.End{Type: links.TypeGoal, ID: achievement.GoalID})
+		}
 	}
-	for _, id := range noteIDs {
-		open(Notes, links.TypeNote, id, true)
+	for id, fields := range noteTexts {
+		openTitled(Notes, links.TypeNote, id, true, fields.Title, fields.Body)
 	}
-	for _, id := range logIDs {
-		open(DailyLog, links.TypeDailyLog, id, true)
+	for id, fields := range logTexts {
+		open(DailyLog, links.TypeDailyLog, id, true, fields...)
 		if v.grant.Opens(Mood) {
 			v.moodLogs[id] = true
 		}
 	}
-	for _, id := range reviewIDs {
-		open(Reviews, links.TypeReview, id, true)
+	for id, fields := range reviewTexts {
+		open(Reviews, links.TypeReview, id, true, fields...)
 	}
 	closeTexts(v.visible, targets)
+	for id, name := range v.areas {
+		v.areas[id] = v.openText(name)
+	}
 	return nil
 }
 
@@ -218,4 +236,35 @@ func (v *View) Areas() []Area {
 	}
 	slices.SortFunc(open, func(a, b Area) int { return strings.Compare(a.Name+a.ID.String(), b.Name+b.ID.String()) })
 	return open
+}
+
+func referenceTargets(source links.End, fields []string) []links.End {
+	seen := map[links.End]bool{source: true}
+	var ends []links.End
+	for _, field := range fields {
+		if !strings.Contains(field, "[[") {
+			continue
+		}
+		for link := range wikilink.All(field) {
+			end := links.End{Type: link.Type, ID: link.ID}
+			if seen[end] {
+				continue
+			}
+			seen[end] = true
+			ends = append(ends, end)
+			if len(ends) == links.MaxTargets {
+				return ends
+			}
+		}
+	}
+	return ends
+}
+
+func (v *View) openText(text string) string {
+	for link := range wikilink.All(text) {
+		if !v.visible[link.Type][link.ID] {
+			return ""
+		}
+	}
+	return text
 }

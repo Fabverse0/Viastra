@@ -198,7 +198,7 @@ func TestTokensStopWorking(t *testing.T) {
 func TestWrongTokensAreLimited(t *testing.T) {
 	a := newApp(t)
 	session := a.signIn("owner")
-	_, known := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
+	id, known := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
 	_, unused := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
 	if got := a.rpc(known, nil, aiListTools).Code; got != 200 {
 		t.Fatal(got)
@@ -212,10 +212,41 @@ func TestWrongTokensAreLimited(t *testing.T) {
 	for name, tt := range map[string]struct {
 		secret string
 		want   int
-	}{"wrong again": {wrong, 429}, "no token": {"", 429}, "a new token": {unused, 429}, "a token that worked": {known, 200}} {
+	}{"wrong again": {wrong, 429}, "no token": {"", 429}, "a new token": {unused, 200}, "a token that worked": {known, 200}} {
 		w := a.rpc(tt.secret, nil, aiListTools)
 		if w.Code != tt.want || (w.Code == 429) != (w.Header().Get("Retry-After") != "") {
 			t.Errorf("%s = %d, want %d", name, w.Code, tt.want)
+		}
+	}
+	a.call("POST", "/api/ai/tokens/"+id+"/revoke", session, "", 204)
+	if got := a.rpc(known, nil, aiListTools).Code; got != http.StatusTooManyRequests {
+		t.Fatalf("revoked token at a limited address = %d, want 429", got)
+	}
+}
+
+func TestCallsAtTheSameTimeAreAllLetIn(t *testing.T) {
+	a := newApp(t)
+	_, token := a.aiToken(a.signIn("owner"), aiAccess{kinds: []string{"notes"}})
+	codes := make(chan int, 12)
+	for range cap(codes) {
+		go func() { codes <- a.rpc(token, nil, aiListTools).Code }()
+	}
+	for range cap(codes) {
+		if code := <-codes; code != http.StatusOK {
+			t.Errorf("one of several calls = %d, want 200", code)
+		}
+	}
+}
+
+func TestMCPRefusesBatchRequests(t *testing.T) {
+	a := newApp(t)
+	session := a.signIn("owner")
+	_, secret := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
+	legacy := http.Header{"Mcp-Protocol-Version": {"2025-03-26"}}
+	for _, header := range []http.Header{nil, legacy} {
+		w := a.rpc(secret, header, "  "+`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "batch_not_supported") {
+			t.Errorf("batch response = %d %s", w.Code, w.Body)
 		}
 	}
 }
@@ -224,27 +255,22 @@ func TestCallsAreLimitedAndLogged(t *testing.T) {
 	a := newApp(t)
 	session := a.signIn("owner")
 	id, secret := a.aiToken(session, aiAccess{kinds: []string{"notes"}})
-	// Old versions of the protocol can send many calls at once.
-	call := `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"cari_catatan","arguments":{"query":"x"}}}`
-	var batch []string
-	for i := range 70 {
-		batch = append(batch, fmt.Sprintf(call, i+1))
-	}
-	w := a.rpc(secret, http.Header{"Mcp-Protocol-Version": {"2025-03-26"}}, "["+strings.Join(batch, ",")+"]")
-	if got := strings.Count(w.Body.String(), "Too many calls"); w.Code != 200 || got != 10 {
-		t.Errorf("a batch of 70 calls = %d with %d refused, want 10", w.Code, got)
+	for i := range 61 {
+		got := a.tool(secret, "cari_catatan", map[string]any{"query": "x"})
+		if got.refused != (i == 60) {
+			t.Fatalf("call %d refused = %t, result = %s", i+1, got.refused, got.text)
+		}
 	}
 	if got := a.activity(session, "?limit=100"); len(got) != 61 || !slices.ContainsFunc(got, func(item map[string]any) bool { return item["outcome"] == "limited" }) {
 		t.Errorf("the log has %d entries, want 60 calls and one about the limit", len(got))
 	}
-	for i := range 130 {
-		if got := a.rpc(secret, nil, aiListTools).Code; got == 429 {
-			if i < 100 {
-				t.Errorf("refused after %d requests", i)
-			}
-			break
-		} else if i == 129 {
-			t.Error("requests are not limited")
+	for i := 61; i <= 120; i++ {
+		want := http.StatusOK
+		if i == 120 {
+			want = http.StatusTooManyRequests
+		}
+		if got := a.rpc(secret, nil, aiListTools).Code; got != want {
+			t.Fatalf("request %d = %d, want %d", i+1, got, want)
 		}
 	}
 	if got := a.activity(session, "?limit=1&tokenId="+id); len(got) != 1 {

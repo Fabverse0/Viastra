@@ -1,5 +1,5 @@
 -- name: ListTaskPlaces :many
-SELECT id, area_id, milestone_id FROM tasks WHERE user_id = $1;
+SELECT id, area_id, milestone_id, title FROM tasks WHERE user_id = $1;
 
 -- name: ArchiveTask :execrows
 UPDATE tasks

@@ -8,7 +8,7 @@
 	import { daysBetween, formatShortDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { completion } from '#lib/tasks/completion.js';
-	import type { DayItem } from '#lib/tasks/day.js';
+	import { dayItemKey, type DayItem } from '#lib/tasks/day.js';
 	import { describeRule } from '#lib/tasks/describe.js';
 	import { HOLD_MS, settling } from '#lib/tasks/settling.svelte.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
@@ -50,7 +50,7 @@
 	/** The state that was just chosen, until the data on screen agrees. */
 	let choice = $state.raw<{ task: DayItem['task']; completed: boolean }>();
 	const chosen = $derived(
-		choice && (choice.task === item.task || settling.has(item.task.id))
+		choice && (choice.task === item.task || settling.has(dayItemKey(item)))
 			? choice.completed
 			: undefined
 	);
@@ -85,7 +85,8 @@
 		if (action.pending) return;
 		const mine = ++turn;
 		const { save, undo } = completion(item);
-		const { id, title } = task;
+		const key = dayItemKey(item);
+		const { title } = task;
 		const started = performance.now();
 		// What someone does with the keyboard, or without wanting motion, is there at once.
 		animated =
@@ -94,7 +95,7 @@
 		const previous = choice;
 		choice = { task, completed };
 		if (completed && animated) settling.hold(item);
-		else settling.drop(id);
+		else settling.drop(key);
 		const saved = await action.run(
 			() => save(completed),
 			() => {
@@ -104,7 +105,7 @@
 					text: m.task_done({ title }),
 					undo: async () => {
 						turn++;
-						settling.drop(id);
+						settling.drop(key);
 						choice = undefined;
 						await undo();
 						await refreshAll();
@@ -113,15 +114,15 @@
 			}
 		);
 		if (mine !== turn) return;
-		if (saved && settling.has(id)) {
+		if (saved && settling.has(key)) {
 			await new Promise((wait) => setTimeout(wait, HOLD_MS - (performance.now() - started)));
 			if (mine !== turn) return;
 			const restoreFocus = rememberFocus();
-			settling.letGo(id);
+			settling.letGo(key);
 			await restoreFocus();
 			return;
 		}
-		settling.drop(id);
+		settling.drop(key);
 		if (!saved) choice = previous;
 	}
 
@@ -137,7 +138,9 @@
 			href={resolve('/(app)/tasks/[id]', { id: task.id })}
 			class={[
 				'title wrap-anywhere',
-				lead ? 'block text-focus text-balance' : 'inline-block min-w-11 text-task',
+				lead
+					? 'block text-focus text-balance'
+					: 'inline-block min-w-11 align-top text-task leading-6',
 				(done || item.status === 'skipped') && 'text-muted-foreground'
 			]}
 		>

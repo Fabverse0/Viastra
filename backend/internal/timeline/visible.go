@@ -28,7 +28,6 @@ type SeenEvent struct {
 	EntityType string
 	EntityID   pgtype.UUID
 	EntityDate pgtype.Date
-	Title      string // Empty for moods.
 	Mood       *int16
 }
 
@@ -68,7 +67,7 @@ func ListAmong(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, query AmongQu
 		}
 		events = append(events, SeenEvent{
 			Type: EventType(row.EventType), OccurredAt: row.OccurredAt.Time.UTC(), EntityType: row.EntityType,
-			EntityID: row.EntityID, EntityDate: row.EntityDate, Title: about.Title, Mood: about.Mood,
+			EntityID: row.EntityID, EntityDate: row.EntityDate, Mood: about.Mood,
 		})
 	}
 	return events, next, nil

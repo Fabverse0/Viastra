@@ -3545,7 +3545,7 @@ paths:
         One message of the Model Context Protocol, over Streamable HTTP without sessions. Send
         `Accept: application/json, text/event-stream`. The tools are `cari_catatan`, `ringkas_periode`,
         `progres_goal`, `timeline`, `usul_tugas`, `usul_catatan` and `usul_pencapaian`, and only those
-        that the token may use are listed. A request has at most 128 KiB. A token can send 120 requests
+        that the token may use are listed. A request has one message and at most 128 KiB. A token can send 120 requests
         and 60 calls of tools a minute. `GET` and `DELETE` answer 405, because there are no sessions.
       security:
         - aiToken: []
@@ -3571,7 +3571,7 @@ paths:
             application/json:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
-                properties: {error: {enum: [upload_failed, invalid_query_string]}}
+                properties: {error: {enum: [upload_failed, invalid_query_string, batch_not_supported]}}
         "401":
           description: The token is missing or wrong, was revoked or has expired. A session does not count.
           headers:
@@ -3605,7 +3605,7 @@ paths:
             text/plain:
               schema: {type: string}
         "429":
-          description: Too many requests with this token, or too many wrong tokens from this address.
+          description: A request or authentication limit was reached.
           headers:
             Retry-After: {required: true, schema: {type: integer}}
           content:
@@ -3675,7 +3675,7 @@ paths:
             application/json:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
-                properties: {error: {enum: [upload_failed, invalid_query_string]}}
+                properties: {error: {enum: [upload_failed, invalid_query_string, batch_not_supported]}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "409":

@@ -11,23 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const listReviewIDs = `-- name: ListReviewIDs :many
-SELECT id FROM reviews WHERE user_id = $1
+const listReviewTextFields = `-- name: ListReviewTextFields :many
+SELECT id, CASE WHEN strpos(content, '[[') > 0 THEN content ELSE '' END AS content, next_focus FROM reviews WHERE user_id = $1
 `
 
-func (q *Queries) ListReviewIDs(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listReviewIDs, userID)
+type ListReviewTextFieldsRow struct {
+	ID        pgtype.UUID
+	Content   string
+	NextFocus string
+}
+
+func (q *Queries) ListReviewTextFields(ctx context.Context, userID pgtype.UUID) ([]ListReviewTextFieldsRow, error) {
+	rows, err := q.db.Query(ctx, listReviewTextFields, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []ListReviewTextFieldsRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListReviewTextFieldsRow
+		if err := rows.Scan(&i.ID, &i.Content, &i.NextFocus); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

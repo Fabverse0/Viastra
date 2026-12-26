@@ -184,7 +184,7 @@ func (v *View) ReadGoal(ctx context.Context, id pgtype.UUID) (Goal, []Milestone,
 	}
 	milestones := make([]Milestone, 0, len(stored))
 	for _, row := range stored {
-		if row.ArchivedAt == nil {
+		if row.ArchivedAt == nil && v.visible[links.TypeMilestone][row.ID] {
 			milestones = append(milestones, Milestone{
 				ID: row.ID, Title: row.Title, DueDate: row.DueDate, Progress: row.Progress, Completed: row.CompletedAt != nil,
 			})
@@ -232,6 +232,14 @@ func (v *View) events(from, to time.Time, types ...timeline.EventType) timeline.
 	return query
 }
 
+func (v *View) eventTitle(row timeline.SeenEvent) string {
+	kind := eventKinds[row.Type].linkType
+	if !v.visible[kind][row.EntityID] {
+		return ""
+	}
+	return v.titles[links.End{Type: kind, ID: row.EntityID}]
+}
+
 // An Event is something that happened.
 type Event struct {
 	Type       string      `json:"type"`
@@ -262,7 +270,7 @@ func (v *View) Events(ctx context.Context, from, to time.Time, cursor string, li
 	for _, row := range rows {
 		event := Event{
 			Type: string(row.Type), OccurredAt: row.OccurredAt, Day: day.Of(row.OccurredAt, v.loc).Format(time.DateOnly),
-			ItemID: row.EntityID, Title: row.Title, Mood: row.Mood,
+			ItemID: row.EntityID, Title: v.eventTitle(row), Mood: row.Mood,
 		}
 		if row.EntityDate.Valid {
 			date := row.EntityDate.Time.Format(time.DateOnly)
@@ -332,7 +340,7 @@ func (v *View) Summarize(ctx context.Context, from, to time.Time) (Numbers, erro
 			}
 			done := &Done{Count: counts[event], Items: []DoneItem{}}
 			for _, row := range rows {
-				done.Items = append(done.Items, DoneItem{ID: row.EntityID, Title: row.Title, Day: day.Of(row.OccurredAt, v.loc).Format(time.DateOnly)})
+				done.Items = append(done.Items, DoneItem{ID: row.EntityID, Title: v.eventTitle(row), Day: day.Of(row.OccurredAt, v.loc).Format(time.DateOnly)})
 			}
 			*field = done
 		}
@@ -354,7 +362,7 @@ func (v *View) Summarize(ctx context.Context, from, to time.Time) (Numbers, erro
 		}
 		numbers.Moods = make([]MoodDay, 0, len(moods))
 		for _, mood := range moods {
-			numbers.Moods = append(numbers.Moods, MoodDay{Day: mood.Date.Format(time.DateOnly), Mood: mood.Mood, Tags: mood.Tags})
+			numbers.Moods = append(numbers.Moods, MoodDay{Day: mood.Date.Format(time.DateOnly), Mood: mood.Mood, Tags: slices.DeleteFunc(mood.Tags, func(tag string) bool { return tag != v.openText(tag) })})
 		}
 	}
 	return numbers, nil

@@ -11,6 +11,7 @@ const day = (changes: Partial<TaskDay> = {}): TaskDay => ({
 	date: '2027-01-04',
 	focus: [],
 	dueTasks: [],
+	plannedTasks: [],
 	occurrences: [],
 	completedTasks: [],
 	overdueTasks: [],
@@ -29,8 +30,8 @@ describe('summarize', () => {
 				focus: [focus, task('b', { completedAt: '2027-01-04T01:00:00Z' })],
 				dueTasks: [focus, task('c')],
 				occurrences: [
-					{ task: task('d'), date: '2027-01-04', status: 'open', completedAt: null },
-					{ task: task('e'), date: '2027-01-04', status: 'skipped', completedAt: null }
+					{ task: task('d'), date: '2027-01-04', status: 'open', plan: null, completedAt: null },
+					{ task: task('e'), date: '2027-01-04', status: 'skipped', plan: null, completedAt: null }
 				]
 			}),
 			{ items: [], nextCursor: null },

@@ -1,5 +1,5 @@
--- name: ListReviewIDs :many
-SELECT id FROM reviews WHERE user_id = $1;
+-- name: ListReviewTextFields :many
+SELECT id, CASE WHEN strpos(content, '[[') > 0 THEN content ELSE '' END AS content, next_focus FROM reviews WHERE user_id = $1;
 
 -- name: ListReviewTextsAmong :many
 -- Only the start of each text. The lengths tell whether something was cut off.

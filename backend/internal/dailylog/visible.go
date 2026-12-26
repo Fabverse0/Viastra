@@ -10,9 +10,14 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/dailylog/dailylogdb"
 )
 
-// IDs returns every log.
-func IDs(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	return dailylogdb.New(tx).ListLogIDs(ctx, userID)
+// TextFields returns the parts that can hold references in MCP results, including archived items.
+func TextFields(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (map[pgtype.UUID][]string, error) {
+	rows, err := dailylogdb.New(tx).ListLogTextFields(ctx, userID)
+	texts := make(map[pgtype.UUID][]string, len(rows))
+	for _, row := range rows {
+		texts[row.ID] = []string{row.Note, row.Gratitude}
+	}
+	return texts, err
 }
 
 // A Text is what the user wrote on one day, without the mood.

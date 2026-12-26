@@ -4,7 +4,7 @@
 	import TaskLine from '#lib/components/TaskLine.svelte';
 	import Stamp from '#lib/components/ui/Stamp.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { MAX_FOCUS, type DayItem } from '#lib/tasks/day.js';
+	import { dayItemKey, dayWords, MAX_FOCUS, type DayItem } from '#lib/tasks/day.js';
 	import { openFirst } from '#lib/tasks/groups.js';
 	import { settling } from '#lib/tasks/settling.svelte.js';
 
@@ -22,7 +22,7 @@
 	} = $props();
 
 	const { slide } = settling;
-	const isOpen = ({ task, status }: DayItem) => status === 'open' || settling.has(task.id);
+	const isOpen = (item: DayItem) => item.status === 'open' || settling.has(dayItemKey(item));
 	const ordered = $derived(openFirst(items, isOpen));
 	const lead = $derived(ordered.find(isOpen));
 	const done = $derived(items.filter(({ status }) => status === 'done').length);
@@ -68,7 +68,7 @@
 			</div>
 		{/if}
 		<ul class="mt-1 flex flex-1 flex-col">
-			{#each ordered as item (item.task.id)}
+			{#each ordered as item (dayItemKey(item))}
 				<li
 					animate:slide
 					class={[item === lead && 'mb-auto', item === ordered[0] && !lead && 'mt-auto']}
@@ -78,6 +78,7 @@
 						color={colorOf(item.task)}
 						today={date}
 						showDue={false}
+						details={dayWords(item, date)}
 						lead={item === lead}
 						skippable
 						ondone={(animated: boolean) => (landing = animated)}
