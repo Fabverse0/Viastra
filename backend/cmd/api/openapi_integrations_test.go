@@ -31,6 +31,9 @@ func docsConnectedServices(r *http.Request) *http.Response {
 	case strings.Contains(token, "down"):
 		return answer(http.StatusBadGateway, nil)
 	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/repos/octocat/vault"); ok {
+		return docsVault(r.Method, rest, token, answer)
+	}
 	repo := func(id int, name string, language, pushedAt any) map[string]any {
 		return map[string]any{"id": id, "full_name": name, "language": language, "pushed_at": pushedAt}
 	}
@@ -50,10 +53,82 @@ func docsConnectedServices(r *http.Request) *http.Response {
 	}
 }
 
+// docsVault is the repository that Obsidian pulls. Its folder is empty.
+func docsVault(method, path, token string, answer func(int, any) *http.Response) *http.Response {
+	sha := map[string]string{"sha": strings.Repeat("a", 40)}
+	switch {
+	case path == "-gone":
+		return answer(http.StatusNotFound, nil)
+	case path == "":
+		return answer(http.StatusOK, map[string]any{"full_name": "octocat/vault", "private": true, "default_branch": "main"})
+	case path == "-public":
+		return answer(http.StatusOK, map[string]any{"full_name": "octocat/vault-public", "private": false, "default_branch": "main"})
+	case path == "/git/ref/heads/main":
+		return answer(http.StatusOK, map[string]any{"object": sha})
+	case path == "/git/blobs" && strings.Contains(token, "readonly"):
+		return answer(http.StatusForbidden, nil)
+	case method == http.MethodGet && strings.HasPrefix(path, "/git/commits/"):
+		return answer(http.StatusOK, map[string]any{"tree": sha})
+	case method == http.MethodGet:
+		return answer(http.StatusOK, map[string]any{"tree": []any{}, "truncated": false})
+	case method == http.MethodPatch:
+		return answer(http.StatusOK, sha)
+	default:
+		return answer(http.StatusCreated, sha)
+	}
+}
+
+// docsObsidian covers the sync to Obsidian.
+func docsObsidian(t *testing.T, p docsPerson, pool *pgxpool.Pool) {
+	const base = "/api/integrations/obsidian"
+	connect := func(token, repository string) string {
+		return `{"token":"` + token + `","repository":"` + repository + `"}`
+	}
+	const token = "github_pat_" + "vault1234567"
+	p.ok(t, "GET", base+"/settings", "")
+	p.refused(t, 404, "not_found", "PATCH", base+"/settings", `{"parts":[]}`)
+	p.refused(t, 404, "not_found", "POST", base+"/sync", "")
+	for code, body := range map[string]string{
+		"invalid_token":        connect("x", "octocat/vault"),
+		"classic_token":        connect("ghp_"+"0123456789", "octocat/vault"),
+		"invalid_repository":   connect(token, "vault"),
+		"invalid_folder":       `{"token":"` + token + `","repository":"octocat/vault","folder":".."}`,
+		"invalid_parts":        `{"token":"` + token + `","repository":"octocat/vault","parts":["inbox"]}`,
+		"token_refused":        connect("github_pat_"+"refused1234", "octocat/vault"),
+		"repository_public":    connect(token, "octocat/vault-public"),
+		"repository_not_found": connect(token, "octocat/vault-gone"),
+		"missing_permission":   connect("github_pat_"+"readonly123", "octocat/vault"),
+	} {
+		p.refused(t, 422, code, "POST", base+"/connect", body)
+	}
+	p.refused(t, 503, "service_unavailable", "POST", base+"/connect", connect("github_pat_"+"down1234567", "octocat/vault"))
+	p.ok(t, "POST", base+"/connect", `{"token":"`+token+`","repository":"octocat/vault","folder":"Viastra","parts":["notes","mood"]}`)
+	p.ok(t, "GET", base+"/settings", "")
+	p.ok(t, "POST", base+"/connect", connect(token, "octocat/vault"))
+	p.ok(t, "PATCH", base+"/settings", `{"folder":"Data/Viastra","parts":["goals"]}`)
+	p.ok(t, "PATCH", base+"/settings", `{}`)
+	p.refused(t, 422, "invalid_folder", "PATCH", base+"/settings", `{"folder":"a/.."}`)
+	p.refused(t, 422, "invalid_parts", "PATCH", base+"/settings", `{"parts":["inbox"]}`)
+	p.ok(t, "POST", base+"/sync", "")
+
+	if _, err := pool.Exec(t.Context(),
+		"UPDATE integrations SET limited_since = now(), next_sync_at = now() + interval '1 hour' WHERE provider = 'obsidian'"); err != nil {
+		t.Fatal(err)
+	}
+	p.refused(t, 503, "service_unavailable", "POST", base+"/sync", "")
+
+	cfg := docsConfig(t)
+	cfg.IntegrationKeys = nil
+	off := docsPerson{&docsApp{router: docsRouterWith(t.Context(), t, pool, cfg), doc: p.doc, coverage: p.coverage}, p.session}
+	off.refused(t, 503, "integrations_unavailable", "POST", base+"/connect", connect(token, "octocat/vault"))
+	off.refused(t, 503, "integrations_unavailable", "POST", base+"/sync", "")
+}
+
 // docsServices covers GitHub and WakaTime, whose events the timeline shows later.
 func docsServices(t *testing.T, p docsPerson, pool *pgxpool.Pool, days docsDays) {
 	const base = "/api/integrations"
 	token := func(name string) string { return `{"token":"` + name + `"}` }
+	docsObsidian(t, p, pool)
 	runJobs := func() {
 		t.Helper()
 		if _, err := pool.Exec(t.Context(), "UPDATE integrations SET next_sync_at = now() - interval '1 hour' WHERE provider IN ('github', 'wakatime')"); err != nil {

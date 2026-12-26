@@ -1308,5 +1308,10 @@
 	"integration_repo_private_off": "Repo privat tidak tampil sampai kamu menyalakannya.",
 	"integration_repo_fork_off": "Fork tidak tampil sampai kamu menyalakannya, supaya commit tidak terhitung dua kali.",
 	"integration_repo_missing": "Tidak ada lagi di daftar GitHub",
-	"integration_repo_refused": "Commit tidak bisa dibaca"
+	"integration_repo_refused": "Commit tidak bisa dibaca",
+	"obsidian_reason_public": "Repositorinya bisa dibaca orang lain, jadi tidak ada yang dikirim. Jadikan privat.",
+	"obsidian_reason_not_found": "Repositorinya tidak ditemukan. Mungkin sudah dihapus, diganti nama, atau tidak dicakup token. Sambungkan lagi.",
+	"obsidian_reason_folder_taken": "Folder itu berisi file yang bukan buatan Viastra. Pilih nama folder lain atau pindahkan filenya.",
+	"obsidian_reason_folder_large": "GitHub tidak bisa mendaftar isi folder dengan lengkap. Pakai repositori khusus untuk Viastra.",
+	"obsidian_reason_branch": "Branch utama repositori menolak kiriman, misalnya karena dilindungi. Lepas perlindungannya."
 }

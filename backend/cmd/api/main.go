@@ -29,6 +29,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/integrations"
 	"github.com/Fabverse0/viastra/backend/internal/integrations/github"
+	"github.com/Fabverse0/viastra/backend/internal/integrations/obsidian"
 	"github.com/Fabverse0/viastra/backend/internal/integrations/wakatime"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/live"
@@ -188,6 +189,10 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	github.NewHandler(githubService, logger).Register(router, authHandler.RequireUser)
 	wakatimeService := wakatime.NewService(pool, integrationService, transport, time.Now, liveHandler.Publish, logger)
 	wakatime.NewHandler(wakatimeService, logger).Register(router, authHandler.RequireUser)
+	obsidianService := obsidian.NewService(
+		pool, integrationService, export.NewService(pool, export.MarkdownSources(goalService)).Markdown, transport, time.Now, logger,
+	)
+	obsidian.NewHandler(obsidianService, syncer, logger).Register(router, authHandler.RequireUser)
 	aiService := mcp.NewService(
 		pool, gate.New(pool, goalService), authService, areaService,
 		mcp.Creators{Tasks: taskService, Notes: noteService, Achievements: achievementService}, time.Now, liveHandler.Changed,
@@ -200,6 +205,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
 		jobs.Job{Name: "sync_github", Run: syncer.Job(githubService.Source())},
 		jobs.Job{Name: "sync_wakatime", Run: syncer.Job(wakatimeService.Source())},
+		jobs.Job{Name: "sync_obsidian", Run: syncer.Job(obsidianService.Source())},
 		jobs.Job{Name: "delete_old_ai_activity", Run: aiService.DeleteOldActivity},
 	)
 	jobs.NewHandler(ctx, jobRunner, cfg.JobsToken).Register(router)

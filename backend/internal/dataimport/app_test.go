@@ -140,7 +140,7 @@ func newTestApp(t *testing.T) *testApp {
 // notRestored lists the tables that neither count as data nor come from a file. They
 // belong to this server and to the sessions on it.
 var notRestored = map[string]bool{
-	"sessions": true, "integrations": true, "push_subscriptions": true, "notification_deliveries": true, "github_counts": true,
+	"sessions": true, "integrations": true, "obsidian_settings": true, "push_subscriptions": true, "notification_deliveries": true, "github_counts": true,
 	"ai_tokens": true, "ai_token_areas": true, "ai_proposals": true, "ai_activity": true,
 }
 

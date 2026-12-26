@@ -52,28 +52,39 @@ func Export(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, out *archive.Arc
 			return err
 		}
 		date := *archive.Date(row.LogDate)
+		sel := out.Selection()
+		mood := !sel.NoMood && (row.Mood.Valid || len(row.MoodTags) > 0)
+		text := !sel.NoLogText && (strings.TrimSpace(row.Note) != "" || strings.TrimSpace(row.Gratitude) != "")
+		// With one of the two left out, a day that has nothing of the other has no file.
+		partial := sel.NoMood || sel.NoLogText
+		if partial && !mood && !text {
+			continue
+		}
 		var front archive.Frontmatter
 		front.Set("type", "daily-log")
 		front.Set("id", row.ID)
 		front.Set("date", date)
-		if row.Mood.Valid {
+		if mood && row.Mood.Valid {
 			front.Set("mood", row.Mood.Int16)
 		}
-		if len(row.MoodTags) > 0 {
+		if mood && len(row.MoodTags) > 0 {
 			front.Set("moodTags", row.MoodTags)
 		}
-		front.SetOptional("createdAt", out.Time(row.CreatedAt))
-		front.SetOptional("updatedAt", out.Time(row.UpdatedAt))
+		// The times would tell when the part that is left out was written.
+		if !partial {
+			front.SetOptional("createdAt", out.Time(row.CreatedAt))
+			front.SetOptional("updatedAt", out.Time(row.UpdatedAt))
+		}
 		content, err := front.Bytes()
 		if err != nil {
 			return err
 		}
 		content = append(content, "\n# "+date+"\n"...)
-		if strings.TrimSpace(row.Gratitude) != "" {
+		if text && strings.TrimSpace(row.Gratitude) != "" {
 			content = append(content, "\n## Gratitude\n\n"+archive.Quoted(out.ResolveLinks(row.Gratitude))...)
 		}
 		// Last, because the note is the only text that is not quoted.
-		if strings.TrimSpace(row.Note) != "" {
+		if text && strings.TrimSpace(row.Note) != "" {
 			content = append(content, "\n## Note\n\n"+archive.Text(out.ResolveLinks(row.Note))...)
 		}
 		if err := out.WriteFile(out.FilePath(row.ID), row.UpdatedAt, content); err != nil {

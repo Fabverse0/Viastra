@@ -161,6 +161,16 @@ sql:
         out: internal/integrations/github/githubdb
         sql_package: pgx/v5
         omit_unused_structs: true
+  - name: obsidian
+    engine: postgresql
+    schema: migrations
+    queries: queries/obsidian
+    gen:
+      go:
+        package: obsidiandb
+        out: internal/integrations/obsidian/obsidiandb
+        sql_package: pgx/v5
+        omit_unused_structs: true
   - name: wakatime
     engine: postgresql
     schema: migrations

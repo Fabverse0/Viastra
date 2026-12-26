@@ -118,6 +118,46 @@ func (s *Syncer) run(ctx context.Context, source Source) error {
 	return errors.Join(problems...)
 }
 
+// SyncNow runs a source for one user right away, also when the time has not come.
+// It works for at most limit, and what is left goes on with the next job. While the
+// service limits the requests it returns a LimitedError and asks nothing.
+func (s *Syncer) SyncNow(ctx context.Context, source Source, userID pgtype.UUID, limit time.Duration) error {
+	if err := s.limit(ctx, source.Provider, userID); err != nil {
+		return err
+	}
+	users, err := s.users(ctx, []pgtype.UUID{userID})
+	if err != nil {
+		return err
+	}
+	work, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	user, ok := users[userID]
+	if err := s.syncOne(ctx, work, source, userID, user, ok); err != nil {
+		return err
+	}
+	// The service may have set the limit just now.
+	return s.limit(context.WithoutCancel(ctx), source.Provider, userID)
+}
+
+// limit returns a LimitedError while the service wants no requests.
+func (s *Syncer) limit(ctx context.Context, provider string, userID pgtype.UUID) error {
+	until, err := s.service.queries.LimitedUntil(ctx, integrationsdb.LimitedUntilParams{
+		UserID: userID, Provider: provider, Now: instant(s.now()),
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("check the limit of %s: %w", provider, err)
+	}
+	return LimitedError{Until: until.Time}
+}
+
+// MakeDue lets the next job sync a connection, unless the service limits the requests.
+func (s *Service) MakeDue(ctx context.Context, userID pgtype.UUID, provider string, now time.Time) error {
+	return s.queries.MakeDue(ctx, integrationsdb.MakeDueParams{UserID: userID, Provider: provider, Now: instant(now)})
+}
+
 // syncOne returns only errors that whoever runs the server has to look at.
 func (s *Syncer) syncOne(ctx, work context.Context, source Source, id pgtype.UUID, user auth.User, allowed bool) error {
 	conn, err := s.service.Connection(work, id, source.Provider)
