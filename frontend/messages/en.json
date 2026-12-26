@@ -1354,5 +1354,6 @@
 	"obsidian_error_repository": "Write the repository as owner/name.",
 	"obsidian_error_folder": "That folder name cannot be used. Use a plain name such as Viastra, without a leading dot or special characters.",
 	"obsidian_error_parts": "One choice is unknown. Reload the page and try again.",
-	"obsidian_error_busy": "Another send is still running. Try again shortly."
+	"obsidian_error_busy": "Another send is still running. Try again shortly.",
+	"obsidian_state_stopped": "Sending stopped"
 }

@@ -1354,5 +1354,6 @@
 	"obsidian_error_repository": "Tulis repositorinya sebagai pemilik/nama.",
 	"obsidian_error_folder": "Nama folder itu tidak bisa dipakai. Pakai nama biasa seperti Viastra, tanpa titik di awal atau karakter khusus.",
 	"obsidian_error_parts": "Ada pilihan yang tidak dikenal. Muat ulang halaman lalu coba lagi.",
-	"obsidian_error_busy": "Pengiriman lain masih berjalan. Coba lagi sebentar lagi."
+	"obsidian_error_busy": "Pengiriman lain masih berjalan. Coba lagi sebentar lagi.",
+	"obsidian_state_stopped": "Pengiriman berhenti"
 }

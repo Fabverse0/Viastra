@@ -46,6 +46,8 @@
 	// Only held until it is sent. It is never put anywhere else.
 	let token = $state('');
 	let message = $state('');
+	// Set when the message is the reason of the connection, which the card shows above.
+	let said = $state<Integration['reason']>(null);
 	let connecting = $state(false);
 	const date = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const texts = {
@@ -84,10 +86,12 @@
 		const sent = token.trim();
 		token = '';
 		message = '';
+		said = null;
 		connecting = true;
 		let connected: Integration | undefined;
 		if (await action.run(async () => (connected = await send(sent)))) {
 			// Connecting can succeed while the first send is stopped.
+			said = connected?.reason ?? null;
 			message = connected?.reason
 				? reasonText(provider, connected.reason)
 				: m.integration_connected({ service });
@@ -98,6 +102,7 @@
 	async function disconnect() {
 		if (action.pending || !confirm(text.disconnect())) return;
 		message = '';
+		said = null;
 		connecting = false;
 		if (await action.run(() => disconnectIntegration(provider))) {
 			message = m.integration_disconnected({ service });
@@ -115,7 +120,14 @@
 			{const item = $derived(integrations.find((found) => found.provider === provider))}
 			{const state = $derived(stateOf(item))}
 			{const usable = $derived(available && !notSetUp(action.error))}
-			<p><span class={states[state][1]}>{states[state][0]()}</span></p>
+			{const stopped = $derived(
+				state === 'needs_reconnect' && !needsNewConnection(provider, item?.reason ?? null)
+			)}
+			<p>
+				<span class={states[state][1]}>
+					{stopped ? m.obsidian_state_stopped() : states[state][0]()}
+				</span>
+			</p>
 			{#if item && state !== 'off'}
 				{#if item.reason}
 					<p class="mt-2 font-semibold">{reasonText(provider, item.reason)}</p>
@@ -132,7 +144,7 @@
 			{/if}
 			{#if !usable}
 				<p class="mt-2 text-ink-soft">{m.integration_not_set_up()}</p>
-			{:else if state === 'off' || (state === 'needs_reconnect' && needsNewConnection(provider, item?.reason ?? null))}
+			{:else if state === 'off' || (state === 'needs_reconnect' && !stopped)}
 				<Steps {provider} />
 				<form class="grid gap-2" onsubmit={connect}>
 					<label class="grid gap-1 text-sm font-semibold">
@@ -154,8 +166,15 @@
 					</button>
 				</form>
 			{/if}
-			<p role="status">
-				{action.pending ? (connecting ? m.integration_connecting() : m.saving()) : message}
+			<!-- A reason is only read out here, and no longer once the connection has another. -->
+			<p role="status" class={{ 'sr-only': !action.pending && said !== null }}>
+				{action.pending
+					? connecting
+						? m.integration_connecting()
+						: m.saving()
+					: said === null || said === item?.reason
+						? message
+						: ''}
 			</p>
 			<p role="alert" class="text-destructive">
 				{action.error && !notSetUp(action.error) ? connectText(provider, action.error) : ''}
