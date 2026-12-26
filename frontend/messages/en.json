@@ -944,7 +944,6 @@
 	"calendar_hour_twice": "The clock shows {hours} twice because it goes back.",
 	"calendar_until_day": "Until {date}",
 	"calendar_since_day": "Since {date}",
-	"calendar_through": "Goes on until {date}",
 	"calendar_kind_event": "event",
 	"calendar_kind_task": "task",
 	"calendar_kind_goal": "end of a goal",

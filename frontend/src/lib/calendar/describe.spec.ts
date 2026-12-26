@@ -85,7 +85,7 @@ describe('the words below a title', () => {
 		[{ deadline: { type: 'milestone' } }, today, ['Tenggat milestone']],
 		[{ deadline: { type: 'task' } }, today, ['Tenggat']]
 	] as const)('%j', (part, day, words) => {
-		expect(describeEntry(read(part as Parameters<typeof read>[0]), day)).toEqual(words);
+		expect(describeEntry(read(part), day)).toEqual(words);
 	});
 
 	it('says that a plan is on the day it is due', () => {

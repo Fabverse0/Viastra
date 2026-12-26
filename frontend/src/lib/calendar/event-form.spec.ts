@@ -176,7 +176,7 @@ describe('where a form opens', () => {
 
 	it('knows where one occurrence is', () => {
 		const night = { ...lecture, startTime: '23:00', endDate: '2027-01-08', endTime: '04:00' };
-		expect(occurrenceTimes(night as CalendarEvent, '2027-01-21')).toEqual({
+		expect(occurrenceTimes(night, '2027-01-21')).toEqual({
 			startDate: '2027-01-21',
 			startTime: '23:00',
 			endDate: '2027-01-22',

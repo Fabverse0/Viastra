@@ -944,7 +944,6 @@
 	"calendar_hour_twice": "Jam {hours} terjadi dua kali karena jam dimundurkan.",
 	"calendar_until_day": "Sampai {date}",
 	"calendar_since_day": "Sejak {date}",
-	"calendar_through": "Berlanjut sampai {date}",
 	"calendar_kind_event": "kegiatan",
 	"calendar_kind_task": "tugas",
 	"calendar_kind_goal": "tanggal akhir goal",

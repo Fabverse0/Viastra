@@ -78,6 +78,9 @@
 		if (scroll === 'box') {
 			const visible = (box.clientHeight - (head?.offsetHeight ?? 0)) / perMinute;
 			box.scrollTop = openingMinute({ starts, now, visible }) * perMinute;
+			// A phone shows three days of a week at once. The day before today stays in sight too.
+			const column = body.querySelector<HTMLElement>('.column')?.offsetWidth ?? 0;
+			box.scrollLeft = Math.max(0, days.indexOf(board.today) - 1) * column;
 			return;
 		}
 		const BAR = 100;

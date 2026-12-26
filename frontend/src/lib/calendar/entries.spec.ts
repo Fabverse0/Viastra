@@ -77,9 +77,7 @@ describe('the entries of a day', () => {
 					allDay('2026-12-24', '2026-12-26')
 				],
 				tasks: [task()],
-				deadlines: [
-					deadline({ type: 'goal', id: 'g1', goalId: 'g1', title: 'Lulus' } as Partial<Deadline>)
-				]
+				deadlines: [deadline({ type: 'goal', id: 'g1', goalId: 'g1', title: 'Lulus' })]
 			})
 		);
 		expect(titles(dayEntries(entries, '2026-12-25'))).toEqual([

@@ -106,7 +106,7 @@ describe('moving an event', () => {
 
 	it('moves all of its days when it lasts whole days', async () => {
 		const trip = entry({
-			event: { allDay: true, endDate: '2026-12-27', ...whole } as Partial<CalendarEventItem>
+			event: { allDay: true, endDate: '2026-12-27', ...whole }
 		});
 		await moveEntry(trip, { date: '2026-12-31', start: null }).save();
 		expect(patchEvent).toHaveBeenLastCalledWith('e1', {
@@ -198,7 +198,7 @@ describe('moving a task', () => {
 
 	it('puts an old plan back that was already over', async () => {
 		const plan = { date: '2026-12-20', startTime: '10:00', endTime: '10:30' };
-		const { save, undo } = moveTask({ id: 't1', plan } as Task, { date: '2026-12-26', start: 300 });
+		const { save, undo } = moveTask({ id: 't1', plan }, { date: '2026-12-26', start: 300 });
 		await save();
 		expect(patchTask).toHaveBeenLastCalledWith('t1', {
 			plan: { date: '2026-12-26', startTime: '08:00', endTime: '08:30' }
@@ -246,7 +246,7 @@ describe('what can be dropped where', () => {
 		['a due task', { deadline: {} }, [true, false, false]],
 		['a goal', { deadline: { type: 'goal' } }, [false, false, false]]
 	] as const)('%s', (_name, part, [hours, whole, month]) => {
-		const it = entry(part as Parameters<typeof entry>[0]);
+		const it = entry(part);
 		expect([accepts(it, 'hours'), accepts(it, 'whole'), accepts(it, 'month')]).toEqual([
 			hours,
 			whole,
