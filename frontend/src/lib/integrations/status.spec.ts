@@ -6,7 +6,9 @@ import {
 	connectText,
 	findRepos,
 	neverSynced,
+	needsNewConnection,
 	notSetUp,
+	sendOutcome,
 	reasonText,
 	stateOf,
 	whyOff
@@ -114,5 +116,49 @@ describe('repositories', () => {
 		expect(findRepos(all, 'HELLO')).toEqual([repo]);
 		expect(findRepos(all, 'greet')).toEqual([repo]);
 		expect(findRepos(all, 'go')).toEqual([other]);
+	});
+});
+
+describe('obsidian', () => {
+	it('has a message of its own for every code of the API', () => {
+		const codes = [
+			'invalid_token',
+			'classic_token',
+			'invalid_repository',
+			'invalid_folder',
+			'invalid_parts',
+			'token_refused',
+			'missing_permission',
+			'repository_public',
+			'repository_not_found',
+			'folder_taken',
+			'folder_too_large',
+			'branch_refused',
+			'sync_in_progress',
+			'service_unavailable',
+			'integrations_unavailable'
+		];
+		const texts = codes.map((code) => connectText('obsidian', refused(code)));
+		expect(new Set(texts).size).toBe(codes.length);
+		expect(texts).not.toContain(m.error_refused());
+		expect(texts).not.toContain(m.error_unknown());
+		expect(reasonText('obsidian', 'missing_permission')).not.toBe(
+			reasonText('wakatime', 'missing_permission')
+		);
+	});
+	it('asks for a token only when a new one can help', () => {
+		for (const reason of ['token_refused', 'missing_permission', 'repository_not_found'] as const) {
+			expect(needsNewConnection('obsidian', reason)).toBe(true);
+		}
+		for (const reason of ['folder_taken', 'repository_public', 'branch_refused'] as const) {
+			expect(needsNewConnection('obsidian', reason)).toBe(false);
+		}
+		expect(needsNewConnection('github', 'service_blocked')).toBe(true);
+	});
+	it('says how a send went, although the answer was 200', () => {
+		const sent = { ...item, lastSyncedAt: '2027-01-01T01:00:00Z' };
+		expect(sendOutcome(null, sent)).toBe('sent');
+		expect(sendOutcome(sent.lastSyncedAt, sent)).toBe('unfinished');
+		expect(sendOutcome(null, { ...item, reason: 'folder_taken' })).toBe('stopped');
 	});
 });
