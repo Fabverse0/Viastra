@@ -141,6 +141,7 @@ func newTestApp(t *testing.T) *testApp {
 // belong to this server and to the sessions on it.
 var notRestored = map[string]bool{
 	"sessions": true, "integrations": true, "push_subscriptions": true, "notification_deliveries": true, "github_counts": true,
+	"ai_tokens": true, "ai_token_areas": true, "ai_proposals": true, "ai_activity": true,
 }
 
 // importing replaces the import by one with other targets or limits.

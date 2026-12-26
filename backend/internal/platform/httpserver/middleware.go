@@ -91,3 +91,14 @@ func rejectMalformedQuery(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// Set the deadline before middleware can refuse the request. The server may read
+// the remaining body when it writes a refusal. Import extends this for its upload.
+func limitBodyReadTime(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Body != http.NoBody {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(10 * time.Second))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
