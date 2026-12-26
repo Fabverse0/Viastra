@@ -76,10 +76,14 @@ func (e *Endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	token, sent := bearer(r)
 	who, err := caller{}, error(errNoAccess)
 	if wellFormed(token) {
+		// AI programs call several tools at once, so a request waits for its turn.
+		waiting, cancel := context.WithTimeout(r.Context(), logTimeout)
 		select {
 		case e.authSlots <- struct{}{}:
+			cancel()
 			who, err = e.authenticate(r.Context(), token)
-		default:
+		case <-waiting.Done():
+			cancel()
 			e.tooMany(w, r)
 			return
 		}

@@ -224,6 +224,20 @@ func TestWrongTokensAreLimited(t *testing.T) {
 	}
 }
 
+func TestCallsAtTheSameTimeAreAllLetIn(t *testing.T) {
+	a := newApp(t)
+	_, token := a.aiToken(a.signIn("owner"), aiAccess{kinds: []string{"notes"}})
+	codes := make(chan int, 12)
+	for range cap(codes) {
+		go func() { codes <- a.rpc(token, nil, aiListTools).Code }()
+	}
+	for range cap(codes) {
+		if code := <-codes; code != http.StatusOK {
+			t.Errorf("one of several calls = %d, want 200", code)
+		}
+	}
+}
+
 func TestMCPRefusesBatchRequests(t *testing.T) {
 	a := newApp(t)
 	session := a.signIn("owner")
