@@ -3576,7 +3576,7 @@ paths:
                 additionalProperties: false
                 properties:
                   token: {$ref: "#/components/schemas/AiToken"}
-                  secret: {type: string, pattern: "^viastra_ai_[A-Z2-7]{26}$", description: What the AI program sends.}
+                  secret: {type: string, pattern: "^viastra_ai_[A-Z2-7]{42}$", description: What the AI program sends.}
         "400": {$ref: "#/components/responses/InvalidBody"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}

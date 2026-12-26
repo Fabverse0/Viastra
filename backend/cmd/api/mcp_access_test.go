@@ -15,6 +15,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Fabverse0/viastra/backend/internal/platform/token"
 )
 
 const aiListTools = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
@@ -306,6 +308,7 @@ func TestEveryCallIsLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.router = router
+	a.auth.UseTokens(token.NewIssuer(docsClientSecret))
 	session := a.signIn("owner")
 	a.add(session, "/api/notes", `{"title":"Privatetitle","body":"Privatebody"}`)
 	id, secret := a.aiToken(session, aiAccess{kinds: []string{"notes", "timeline"}, mayPropose: true})
