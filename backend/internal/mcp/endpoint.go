@@ -187,8 +187,9 @@ type recordKey struct{}
 var methods = []string{"initialize", "ping", "server/discover", "tools/list"}
 
 const (
-	tooManyCalls = "Too many calls. Wait a minute before the next one."
-	notAnswered  = "Viastra could not answer. This is not caused by the input. Try again later."
+	tooManyCalls  = "Too many calls. Wait a minute before the next one."
+	accessChanged = "This token no longer has access for this request."
+	notAnswered   = "Viastra could not answer. This is not caused by the input. Try again later."
 )
 
 // watch limits, times and logs every call of a tool, also one that is refused before
@@ -200,7 +201,11 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 				if !slices.Contains(methods, method) && !strings.HasPrefix(method, "notifications/") {
 					return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "this server only has tools"}
 				}
-				return next(ctx, method, req)
+				result, err := next(ctx, method, req)
+				if result != nil && e.service.checkGrant(ctx, who) != nil {
+					return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: accessChanged}
+				}
+				return result, err
 			}
 			seen := &record{tool: toolName(req), kinds: []string{}}
 			// Counted here and not per request, because old versions of the protocol can put
@@ -223,6 +228,13 @@ func (e *Endpoint) watch(who caller) sdk.Middleware {
 				outcome = outcomeRefused
 			}
 			if logErr := e.log(ctx, who, seen, outcome); logErr != nil {
+				return failure(notAnswered), nil
+			}
+			if err := e.service.checkGrant(ctx, who); err != nil {
+				if errors.Is(err, errNoAccess) {
+					return failure(accessChanged), nil
+				}
+				e.logger.ErrorContext(ctx, "recheck mcp grant", errorAttrs(err)...)
 				return failure(notAnswered), nil
 			}
 			return result, err

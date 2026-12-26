@@ -221,8 +221,14 @@ func (s *Service) propose(ctx context.Context, from caller, input draft) (pgtype
 		if err != nil {
 			return err
 		}
-		if !token.Active || !token.AiToken.MayPropose {
-			return refusal("This token may not propose anything any more.")
+		if !token.AiToken.MayPropose || !grantCovers(token, from) {
+			return refusal(accessChanged)
+		}
+		if _, err := s.users.ActiveUser(ctx, from.user.ID); err != nil {
+			if errors.Is(err, auth.ErrNotAllowed) {
+				return refusal(accessChanged)
+			}
+			return err
 		}
 		id, err = q.FindPendingProposal(ctx, mcpdb.FindPendingProposalParams{
 			UserID: params.UserID, TokenID: params.TokenID, Fingerprint: params.Fingerprint,

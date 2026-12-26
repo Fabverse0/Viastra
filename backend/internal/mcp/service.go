@@ -272,3 +272,34 @@ func hashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }
+
+// grantCovers permits an expansion while a call is running, and rejects a narrowing.
+func grantCovers(current mcpdb.GetTokenGrantRow, from caller) bool {
+	return current.Active &&
+		(!from.mayPropose || current.AiToken.MayPropose) &&
+		(!from.grant.WithoutArea || current.AiToken.WithoutArea) &&
+		!slices.ContainsFunc(from.grant.Kinds, func(kind string) bool {
+			return !slices.Contains(current.AiToken.Kinds, kind)
+		}) &&
+		!slices.ContainsFunc(from.grant.AreaIDs, func(id pgtype.UUID) bool {
+			return !slices.Contains(current.AreaIds, id)
+		})
+}
+
+func (s *Service) checkGrant(ctx context.Context, from caller) error {
+	row, err := s.queries.GetTokenGrant(ctx, mcpdb.GetTokenGrantParams{UserID: from.user.ID, ID: from.tokenID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNoAccess
+	}
+	if err != nil {
+		return err
+	}
+	if !grantCovers(row, from) {
+		return errNoAccess
+	}
+	if _, err := s.users.ActiveUser(ctx, from.user.ID); errors.Is(err, auth.ErrNotAllowed) {
+		return errNoAccess
+	} else {
+		return err
+	}
+}
