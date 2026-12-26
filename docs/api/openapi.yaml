@@ -3213,12 +3213,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [integrations]
+                required: [integrations, available]
                 additionalProperties: false
                 properties:
                   integrations:
                     type: array
                     items: {$ref: "#/components/schemas/Integration"}
+                  available:
+                    type: boolean
+                    description: Whether the server can store new tokens.
         "400": {$ref: "#/components/responses/InvalidQueryString"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "500": {$ref: "#/components/responses/Internal"}
