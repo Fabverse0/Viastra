@@ -80,6 +80,13 @@ info:
     another device. Every write by a signed-in user that succeeds is announced there, except the
     preview of an import. With `X-Client-Id`, the page that sends the write is not told about it.
 
+    A new proposal of an AI program is announced as well.
+
+    ## AI programs
+    `POST /api/mcp` is a server of the Model Context Protocol for the user's own AI programs. It takes
+    a token that the user made in the app, and never a session. Such a token opens no other operation.
+    docs/adr/0022-server-mcp.md has the rules.
+
     ## Archiving
     Nothing is deleted. `{"archived": true}` in a `PATCH` hides an item from lists, and
     `{"archived": false}` brings it back. Lists hold only items that are not archived, unless
@@ -130,6 +137,8 @@ tags:
     description: Finding items and how they refer to each other.
   - name: Settings
     description: Notifications and connected services.
+  - name: AI access
+    description: What AI programs of the user may read, and what they proposed.
   - name: Data
     description: Exporting and importing everything.
   - name: Operations
@@ -171,7 +180,8 @@ paths:
       summary: Run all background jobs
       description: |
         For an external scheduler. The jobs send the notifications that are due, delete expired
-        sessions and encrypt integration tokens again after a key change. The call returns when all of them are done, and it is
+        sessions and old entries of the AI activity log, encrypt integration tokens again after a key
+        change, and fetch news from GitHub and WakaTime. The call returns when all of them are done, and it is
         safe to repeat. Without `JOBS_TOKEN` in the configuration this path does not exist.
       security:
         - jobsToken: []
@@ -3195,7 +3205,7 @@ paths:
       tags: [Settings]
       operationId: listIntegrations
       summary: List connected services
-      description: Tokens are never returned. No service can be connected yet, so the list is empty for now.
+      description: Tokens are never returned.
       responses:
         "200":
           description: The services that are or were connected.
@@ -3212,6 +3222,147 @@ paths:
         "400": {$ref: "#/components/responses/InvalidQueryString"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/github/connect:
+    post:
+      tags: [Settings]
+      operationId: connectGitHub
+      summary: Connect GitHub
+      description: |
+        Takes a fine-grained personal access token, which starts with `github_pat_`, with the
+        repository permissions `Metadata: Read` and `Contents: Read`. It is checked once and stored
+        encrypted. Connecting again replaces the token. A job then fetches the repositories and
+        counts commits about once an hour.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ConnectWithToken"}}}
+      responses:
+        "200":
+          description: The connection.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: |
+            The token cannot be used. `classic_token` is the older kind, which is not accepted.
+            `token_refused` means that GitHub does not know it, or that it has expired.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_token, classic_token, token_refused]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/ConnectUnavailable"}
+  /api/integrations/github/repos:
+    get:
+      tags: [Settings]
+      operationId: listGitHubRepos
+      summary: List the repositories
+      description: All that the token showed, the latest push first. Empty until the first job has run.
+      responses:
+        "200":
+          description: The repositories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repos]
+                additionalProperties: false
+                properties:
+                  repos:
+                    type: array
+                    items: {$ref: "#/components/schemas/GitHubRepo"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/github/repos/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [Settings]
+      operationId: updateGitHubRepo
+      summary: Choose what happens with a repository
+      description: >-
+        Leaving a repository out of the timeline also hides its earlier commits, and taking it in
+        shows them again. Commits that were never counted follow with the next job.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                portfolioCandidate: {type: boolean}
+                inTimeline: {type: boolean}
+      responses:
+        "200":
+          description: The changed repository.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GitHubRepo"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/wakatime/connect:
+    post:
+      tags: [Settings]
+      operationId: connectWakaTime
+      summary: Connect WakaTime
+      description: |
+        Takes an access token from https://wakatime.com/oauth, which starts with `waka_tok_`, with
+        the scope `read_heartbeats`. An API key cannot read anything and is refused. The token is
+        checked once and stored encrypted. A job then stores the coding time every few hours.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ConnectWithToken"}}}
+      responses:
+        "200":
+          description: The connection.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: |
+            The token cannot be used. `missing_permission` means that the scope is missing, and
+            `token_refused` that WakaTime does not know the token.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_token, api_key_not_supported, token_refused, missing_permission]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/ConnectUnavailable"}
+  /api/integrations/wakatime/coding-time:
+    get:
+      tags: [Settings]
+      operationId: getCodingTime
+      summary: Add up coding time
+      description: The time of the user's days, which start at 03:00, per day and per project.
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, description: "Included. At most 366 days in all.", schema: {type: string, format: date}}
+      responses:
+        "200":
+          description: The sums.
+          content: {application/json: {schema: {$ref: "#/components/schemas/CodingTime"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A date is missing or wrong, or the range is.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_range]}}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/integrations/{provider}/disconnect:
     parameters:
       - {name: provider, in: path, required: true, schema: {type: string}}
@@ -3219,7 +3370,9 @@ paths:
       tags: [Settings]
       operationId: disconnectIntegration
       summary: Disconnect a service
-      description: Deletes the stored tokens.
+      description: >-
+        Deletes the stored tokens. What the service delivered stays. The token itself stays valid at
+        the service until the user removes it there.
       parameters:
         - {$ref: "#/components/parameters/ClientId"}
       responses:
@@ -3229,6 +3382,381 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+
+  /api/ai/tokens:
+    get:
+      tags: [AI access]
+      operationId: listAiTokens
+      summary: List the tokens of AI programs
+      description: At most 100. Those that still work come first, then the newest. The token itself is never returned.
+      responses:
+        "200":
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                additionalProperties: false
+                properties:
+                  tokens:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: "#/components/schemas/AiToken"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [AI access]
+      operationId: createAiToken
+      summary: Make a token for an AI program
+      description: |
+        Everything that is not sent stays closed, so ask the user about `mood` and the area for
+        finance in particular. An area that is made later is closed too. The expiry cannot be changed.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, expiresInDays]
+              additionalProperties: false
+              properties:
+                name: {type: string, description: One line of at most 100 characters.}
+                expiresInDays: {type: integer, minimum: 1, maximum: 90}
+                kinds: {$ref: "#/components/schemas/AiKinds"}
+                areaIds: {$ref: "#/components/schemas/AiAreaIds"}
+                withoutArea: {type: boolean, default: false, description: Opens tasks and achievements without an area.}
+                mayPropose: {type: boolean, default: false}
+            example: {name: Claude Code, expiresInDays: 30, kinds: [goals, tasks, timeline], areaIds: [], mayPropose: true}
+      responses:
+        "201":
+          description: The token. This is the only time that `secret` is shown.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, secret]
+                additionalProperties: false
+                properties:
+                  token: {$ref: "#/components/schemas/AiToken"}
+                  secret: {type: string, pattern: "^viastra_ai_[A-Z2-7]{26}$", description: What the AI program sends.}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "409":
+          description: Ten tokens still work. Revoke one first.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_tokens]}}
+        "422":
+          description: |
+            A value breaks a rule. `invalid_kinds` also means that the token could do nothing at all, and
+            `invalid_area_ids` that the user has no such area.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_name, invalid_expires_in_days, invalid_kinds, invalid_area_ids]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/tokens/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [AI access]
+      operationId: updateAiToken
+      summary: Change what a token may see
+      description: Takes effect with the next request of the AI program. A list that is sent replaces the stored one.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string, description: One line of at most 100 characters.}
+                kinds: {$ref: "#/components/schemas/AiKinds"}
+                areaIds: {$ref: "#/components/schemas/AiAreaIds"}
+                withoutArea: {type: boolean}
+                mayPropose: {type: boolean}
+      responses:
+        "200":
+          description: The token.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiToken"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The token was revoked or has expired.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [token_inactive]}}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_name, invalid_kinds, invalid_area_ids]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/tokens/{id}/revoke:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: revokeAiToken
+      summary: Revoke a token
+      description: It stops working at once and for good. Its proposals and its log stay. It is safe to repeat.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "204":
+          description: Revoked.
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals:
+    get:
+      tags: [AI access]
+      operationId: listAiProposals
+      summary: List what AI programs proposed
+      description: |
+        The newest first. A proposal never changes after it was made, so it shows exactly what accepting
+        it stores. Show `title` and `content` as plain text and in full, not as rendered Markdown.
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [pending, accepted, rejected, undone], default: pending}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of proposals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposals, nextCursor]
+                additionalProperties: false
+                properties:
+                  proposals:
+                    type: array
+                    items: {$ref: "#/components/schemas/AiProposal"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_status, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals/{id}/accept:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: acceptAiProposal
+      summary: Accept a proposal
+      description: Stores it as a task, a note or an achievement. `resultId` is the ID of that.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The proposal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiProposal"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: It is not pending any more, or its area was archived.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_decided, area_archived]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals/{id}/reject:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: rejectAiProposal
+      summary: Reject a proposal
+      description: Nothing is stored. The proposal stays in the list of rejected ones.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The proposal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiProposal"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: It is not pending any more.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [already_decided]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/proposals/{id}/undo:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    post:
+      tags: [AI access]
+      operationId: undoAiProposal
+      summary: Take an acceptance back
+      description: Archives what accepting made, together with later edits. It can be restored from the archive like anything else.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      responses:
+        "200":
+          description: The proposal.
+          content: {application/json: {schema: {$ref: "#/components/schemas/AiProposal"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: It was not accepted, or this was already undone.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [not_accepted]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/ai/activity:
+    get:
+      tags: [AI access]
+      operationId: listAiActivity
+      summary: List what AI programs did
+      description: |
+        Every call of a tool, the latest first. What was asked and answered is not stored. Entries are
+        deleted after 90 days.
+      parameters:
+        - {name: tokenId, in: query, description: Only the calls with this token., schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of the log.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/AiActivity"}
+                  nextCursor: {$ref: "#/components/schemas/NextCursor"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A value breaks a rule.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_token_id, invalid_limit, invalid_cursor]}}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/mcp:
+    post:
+      tags: [AI access]
+      operationId: callMcp
+      summary: Talk to the MCP server
+      description: |
+        One message of the Model Context Protocol, over Streamable HTTP without sessions. Send
+        `Accept: application/json, text/event-stream`. The tools are `cari_catatan`, `ringkas_periode`,
+        `progres_goal`, `timeline`, `usul_tugas`, `usul_catatan` and `usul_pencapaian`, and only those
+        that the token may use are listed. A request has one message and at most 128 KiB. A token can send 120 requests
+        and 60 calls of tools a minute. `GET` and `DELETE` answer 405, because there are no sessions.
+      security:
+        - aiToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true, description: A JSON-RPC message.}
+            example: {jsonrpc: "2.0", id: 1, method: tools/list}
+      responses:
+        "200":
+          description: The JSON-RPC answer. A call that was refused is also answered with 200.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        "202":
+          description: The message was a notification, which has no answer.
+        "400":
+          description: The body or the query string cannot be read. Problems with the protocol are plain text.
+          content:
+            text/plain:
+              schema: {type: string}
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [upload_failed, invalid_query_string, batch_not_supported]}}
+        "401":
+          description: The token is missing or wrong, was revoked or has expired. A session does not count.
+          headers:
+            WWW-Authenticate:
+              required: true
+              schema: {type: string, enum: [Bearer]}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [unauthenticated]}}
+        "403":
+          description: A browser sent the request. No page may use this path, not even one of this app.
+          content:
+            text/plain:
+              schema: {type: string}
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [cross_site_request]}}
+        "413":
+          description: The request is too large.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [request_too_large]}}
+        "415":
+          description: The body is not sent as JSON.
+          content:
+            text/plain:
+              schema: {type: string}
+        "429":
+          description: A request or authentication limit was reached.
+          headers:
+            Retry-After: {required: true, schema: {type: integer}}
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [too_many_requests]}}
         "500": {$ref: "#/components/responses/Internal"}
 
   /api/export:
@@ -3348,6 +3876,10 @@ components:
       type: http
       scheme: bearer
       description: The value of `JOBS_TOKEN`.
+    aiToken:
+      type: http
+      scheme: bearer
+      description: The `secret` of `POST /api/ai/tokens`.
 
   parameters:
     ItemId:
@@ -3457,6 +3989,15 @@ components:
           schema:
             allOf: [{$ref: "#/components/schemas/Error"}]
             properties: {error: {enum: [push_unavailable]}}
+    ConnectUnavailable:
+      description: >-
+        The service does not answer properly at the moment (`service_unavailable`), or the server has
+        no key to encrypt tokens (`integrations_unavailable`).
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [service_unavailable, integrations_unavailable]}}
     Internal:
       description: A fault in the server.
       content:
@@ -4147,25 +4688,38 @@ components:
             - achievement.created
             - wishlist.fulfilled
             - mood.recorded
-        source: {type: string, enum: [app]}
+            - commits.recorded
+            - coding.recorded
+          description: |
+            `commits.recorded` is the number of the user's commits in one repository on one day, and
+            `coding.recorded` the coding time of one day. Both can still change, and only the latest
+            number is returned.
+        source: {type: string, enum: [app, github, wakatime]}
         occurredAt: {type: string, format: date-time}
         day: {type: string, format: date, description: The user's day that `occurredAt` belongs to.}
         entityType:
           type: string
-          enum: [task, milestone, goal, note, achievement, wishlist_item, daily_log]
+          enum: [task, milestone, goal, note, achievement, wishlist_item, daily_log, github_repo, coding_day]
         entityId: {type: string, format: uuid}
         entityDate:
           type: [string, "null"]
           format: date
-          description: The day of a daily log or of an occurrence of a recurring task.
+          description: The day of a daily log, of an occurrence of a recurring task, or of commits and coding time.
         goalId:
           type: [string, "null"]
           format: uuid
           description: >-
             The goal of the milestone, so that the event can be linked. Looked up when read, archived
             goals included. Null for every other entity type.
-        title: {type: string, description: The title at that moment. Absent for `mood.recorded`.}
+        title: {type: string, description: The title at that moment. Absent for `mood.recorded` and `coding.recorded`.}
         mood: {type: integer, minimum: 1, maximum: 5, description: Only for `mood.recorded`.}
+        commits: {type: integer, minimum: 1, description: Only for `commits.recorded`.}
+        seconds: {type: integer, minimum: 60, description: Only for `coding.recorded`. In full minutes.}
+        projects:
+          type: array
+          maxItems: 3
+          description: Only for `coding.recorded`. The projects with the most time, the longest first.
+          items: {type: string}
 
     ReviewKind:
       type: string
@@ -4712,16 +5266,149 @@ components:
           enum: [sent, gone, rejected, failed]
     Integration:
       type: object
-      required: [provider, status, scopes, connectedAt, disconnectedAt]
+      required: [provider, status, reason, account, scopes, connectedAt, disconnectedAt, lastSyncedAt]
       additionalProperties: false
       properties:
         provider: {type: string}
         status: {type: string, enum: [connected, disconnected, needs_reconnect]}
+        reason:
+          type: [string, "null"]
+          enum: [token_unreadable, token_refused, missing_permission, service_blocked, null]
+          description: |
+            Why the status is `needs_reconnect`, otherwise null.
+
+            - `token_unreadable`: the server can no longer decrypt the token.
+            - `token_refused`: the token is wrong, was revoked or has expired.
+            - `missing_permission`: the token works, but may not read what is needed. For GitHub this can
+              be about single repositories, which then have `commitsRefused`. The others go on.
+            - `service_blocked`: the service has refused every request for a day.
+        account: {type: [string, "null"], description: The name of the user at the service. Always null for WakaTime.}
         scopes:
           type: array
           items: {type: string}
         connectedAt: {type: string, format: date-time}
         disconnectedAt: {type: [string, "null"], format: date-time}
+        lastSyncedAt: {type: [string, "null"], format: date-time, description: Null until the first job has run.}
+    ConnectWithToken:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        token: {type: string, description: A secret. It is encrypted and never returned.}
+    GitHubRepo:
+      type: object
+      required: [id, name, description, language, url, private, fork, pushedAt, portfolioCandidate, inTimeline, commitsRefused, missingSince]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, description: With its owner., examples: [octocat/hello-world]}
+        description: {type: string}
+        language: {type: [string, "null"]}
+        url: {type: string}
+        private: {type: boolean}
+        fork: {type: boolean}
+        pushedAt: {type: [string, "null"], format: date-time}
+        portfolioCandidate: {type: boolean, description: Set by the user.}
+        inTimeline:
+          type: boolean
+          description: Whether commits appear in the timeline. Until the user chooses, that is so for public repositories that are not forks.
+        commitsRefused: {type: boolean, description: The token may not read the commits.}
+        missingSince:
+          type: [string, "null"]
+          format: date-time
+          description: Since when GitHub no longer lists the repository. What was counted stays.
+    CodingTime:
+      type: object
+      required: [from, to, totalSeconds, days, projects]
+      additionalProperties: false
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        totalSeconds: {type: integer}
+        days:
+          type: array
+          description: Only days with coding time, in order.
+          items:
+            type: object
+            required: [date, seconds]
+            additionalProperties: false
+            properties:
+              date: {type: string, format: date}
+              seconds: {type: integer}
+        projects:
+          type: array
+          description: The longest first.
+          items:
+            type: object
+            required: [name, seconds]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              seconds: {type: integer}
+
+    AiKinds:
+      type: array
+      description: |
+        What is open. `goals` includes milestones, `daily_log` is the note and the gratitude of a day
+        without the mood, and `timeline` only shows events whose own kind is open too. A note, a daily
+        log or a review that links to something closed is closed as well.
+      items: {type: string, enum: [goals, tasks, notes, timeline, daily_log, mood, reviews, achievements]}
+    AiAreaIds:
+      type: array
+      description: The open areas, for goals, tasks and achievements. Notes, daily logs, moods and reviews have no area.
+      maxItems: 200
+      items: {type: string, format: uuid}
+    AiToken:
+      type: object
+      required: [id, name, status, kinds, areaIds, withoutArea, mayPropose, createdAt, expiresAt, lastUsedAt, revokedAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string, enum: [active, expired, revoked]}
+        kinds: {$ref: "#/components/schemas/AiKinds"}
+        areaIds: {$ref: "#/components/schemas/AiAreaIds"}
+        withoutArea: {type: boolean}
+        mayPropose: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        lastUsedAt: {type: [string, "null"], format: date-time, description: Exact to a minute.}
+        revokedAt: {type: [string, "null"], format: date-time}
+    AiProposal:
+      type: object
+      required: [id, type, title, content, areaId, areaName, date, status, tokenId, tokenName, resultId, createdAt, decidedAt, undoneAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [task, note, achievement]}
+        title: {type: string}
+        content: {type: string, description: The notes of a task or the body of a note or a description. At most 10000 characters.}
+        areaId: {type: [string, "null"], format: uuid}
+        areaName: {type: [string, "null"]}
+        date: {type: [string, "null"], format: date, description: When a task is due or the day of an achievement.}
+        status: {type: string, enum: [pending, accepted, rejected, undone]}
+        tokenId: {type: string, format: uuid}
+        tokenName: {type: string, description: The name of the token that proposed it.}
+        resultId: {type: [string, "null"], format: uuid, description: What accepting made.}
+        createdAt: {type: string, format: date-time}
+        decidedAt: {type: [string, "null"], format: date-time}
+        undoneAt: {type: [string, "null"], format: date-time}
+    AiActivity:
+      type: object
+      required: [id, tokenId, tokenName, tool, kinds, results, outcome, createdAt]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        tokenId: {type: string, format: uuid}
+        tokenName: {type: string}
+        tool: {type: string, description: "`unknown` for a tool that does not exist, and for calls over the limit."}
+        kinds: {$ref: "#/components/schemas/AiKinds"}
+        results: {type: integer, minimum: 0, description: How many items the answer had.}
+        outcome:
+          type: string
+          enum: [ok, refused, failed, limited]
+          description: "`limited` stands for all calls over the limit within one minute."
+        createdAt: {type: string, format: date-time}
 
     DataImportResult:
       type: object
@@ -4735,7 +5422,8 @@ components:
           required:
             [areas, goals, milestones, goalProgressEntries, achievements, affirmations, visionItems,
              wishlistItems, tasks, taskOccurrences, dailyFocus, calendarEvents, calendarEventOccurrences,
-             notes, inboxItems, dailyLogs, reviews, timelineEvents]
+             notes, inboxItems, dailyLogs, reviews, githubRepos,
+             githubCommitDays, codingDays, codingTimes, timelineEvents]
           additionalProperties: false
           properties:
             areas: {type: integer}
@@ -4743,6 +5431,10 @@ components:
             milestones: {type: integer}
             goalProgressEntries: {type: integer}
             achievements: {type: integer}
+            githubRepos: {type: integer}
+            githubCommitDays: {type: integer}
+            codingDays: {type: integer}
+            codingTimes: {type: integer}
             affirmations: {type: integer}
             visionItems: {type: integer}
             wishlistItems: {type: integer}

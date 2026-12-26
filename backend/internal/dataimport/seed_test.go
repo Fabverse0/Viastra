@@ -100,6 +100,15 @@ func (a account) seed(t *testing.T) {
 			('#801', $1, 'weekly', '2026-12-21', 'Lancar [[note:#601]]', 'Tidur cukup [[goal:#204]]', 'AT', 'AT', 'AT'),
 			('#802', $1, 'monthly', '2026-12-01', '', '', NULL, 'AT', 'AT'),
 			('#803', $1, 'yearly', '2026-01-01', 'Setahun', '', NULL, 'AT', 'AT')`,
+		`INSERT INTO github_repos (id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, missing_since, created_at, updated_at) VALUES
+			('#851', $1, 42, 'octocat/app', 'An app', 'Go', 'https://github.com/octocat/app', true, true, 'AT', true, true, NULL, 'AT', 'AT'),
+			('#852', $1, 43, 'octocat/gone', '', NULL, 'https://github.com/octocat/gone', false, false, NULL, false, NULL, 'AT', 'AT', 'AT')`,
+		`INSERT INTO github_commit_days (repo_id, user_id, day, commits, last_commit_at, created_at, updated_at) VALUES
+			('#851', $1, '2026-12-19', 0, 'AT', 'AT', 'AT'), ('#851', $1, '2026-12-20', 3, 'AT', 'AT', 'AT'), ('#852', $1, '2026-12-20', 1, 'AT', 'AT', 'AT')`,
+		`INSERT INTO coding_days (id, user_id, day, last_active_at, created_at, updated_at) VALUES
+			('#861', $1, '2026-12-20', 'AT', 'AT', 'AT'), ('#862', $1, '2026-12-21', 'AT', 'AT', 'AT')`,
+		`INSERT INTO coding_times (coding_day_id, user_id, project, seconds) VALUES
+			('#861', $1, 'viastra', 5400), ('#861', $1, 'Thesis', 90), ('#862', $1, 'viastra', 30)`,
 		// The first two happen at once and only their order tells which is latest. The
 		// third is written last, but its time is the earliest.
 		`INSERT INTO timeline_events (id, user_id, occurred_at, event_type, entity_type, entity_id, entity_date, payload, created_at) VALUES
@@ -113,6 +122,11 @@ func (a account) seed(t *testing.T) {
 			('#908', $1, 'AT', 'note.created', 'note', '#601', NULL, '{"title": "Ide"}', 'AT'),
 			('#909', $1, 'AT', 'achievement.created', 'achievement', '#502', '2026-12-19', '{"title": "Juara lomba"}', 'AT'),
 			('#910', $1, 'AT', 'wishlist.fulfilled', 'wishlist_item', '#571', NULL, '{"title": "Jam lari"}', 'AT')`,
+		`INSERT INTO timeline_events (id, user_id, occurred_at, event_type, source, entity_type, entity_id, entity_date, payload, created_at) VALUES
+			('#911', $1, 'AT', 'commits.recorded', 'github', 'github_repo', '#851', '2026-12-20', '{"title": "octocat/app", "commits": 3}', 'AT'),
+			('#912', $1, 'AT', 'commits.cleared', 'github', 'github_repo', '#851', '2026-12-19', '{}', 'AT'),
+			('#913', $1, 'AT', 'coding.recorded', 'wakatime', 'coding_day', '#861', '2026-12-20', '{"seconds": 5460, "projects": ["viastra", "Thesis"]}', 'AT'),
+			('#914', $1, 'AT', 'coding.cleared', 'wakatime', 'coding_day', '#862', '2026-12-21', '{}', 'AT')`,
 		// The index that saving these texts leaves behind.
 		`INSERT INTO links (user_id, source_type, source_id, target_type, target_id, position) VALUES
 			($1, 'note', '#601', 'goal', '#201', 1), ($1, 'note', '#601', 'review', '#801', 2),

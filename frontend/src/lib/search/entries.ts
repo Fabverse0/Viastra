@@ -8,6 +8,7 @@ import GiftIcon from 'phosphor-svelte/lib/GiftIcon';
 import NotebookIcon from 'phosphor-svelte/lib/NotebookIcon';
 import SunIcon from 'phosphor-svelte/lib/SunIcon';
 import TargetIcon from 'phosphor-svelte/lib/TargetIcon';
+import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 import TrayIcon from 'phosphor-svelte/lib/TrayIcon';
 import TrophyIcon from 'phosphor-svelte/lib/TrophyIcon';
 import { resolve } from '$app/paths';
@@ -134,8 +135,14 @@ export function searchEntry(result: SearchResult): Entry {
 	}
 }
 
-/** What needs a decision: late tasks first, then the Inbox. */
-export function attentionEntries({ late, inbox, inboxMore }: Attention): Entry[] {
+/** What needs a decision: late tasks first, then the Inbox and what AI proposed. */
+export function attentionEntries({
+	late,
+	inbox,
+	inboxMore,
+	proposals,
+	proposalsMore
+}: Attention): Entry[] {
 	const entries: Entry[] = late.map(({ id, title, dueDate }) => ({
 		key: `task-${id}`,
 		icon: CheckSquareIcon,
@@ -151,6 +158,16 @@ export function attentionEntries({ late, inbox, inboxMore }: Attention): Entry[]
 			href: resolve('/(app)/inbox'),
 			title: m.nav_inbox(),
 			detail: m.shell_inbox_count({ count: inboxMore ? `${inbox}+` : `${inbox}` })
+		});
+	}
+	if (proposals > 0) {
+		entries.push({
+			key: 'ai-proposals',
+			icon: QuestionIcon,
+			href: `${resolve('/(app)/settings/ai')}?view=proposals`,
+			title: m.ai_attention(),
+			// The text of a proposal is never shown here, where it would look like the app's own.
+			detail: m.ai_attention_count({ count: proposalsMore ? `${proposals}+` : `${proposals}` })
 		});
 	}
 	return entries;

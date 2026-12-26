@@ -17,6 +17,8 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
+	"github.com/Fabverse0/viastra/backend/internal/integrations/github"
+	"github.com/Fabverse0/viastra/backend/internal/integrations/wakatime"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
 	"github.com/Fabverse0/viastra/backend/internal/notes"
 	"github.com/Fabverse0/viastra/backend/internal/notifications"
@@ -50,6 +52,8 @@ func Sources(goalService *goals.Service) []Source {
 		inbox.Export,
 		dailylog.Export,
 		reviews.Export,
+		github.Export,
+		wakatime.Export,
 		timeline.Export,
 	}
 }

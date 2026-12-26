@@ -274,6 +274,11 @@ func (a *testApp) seed(t *testing.T, user pgtype.UUID, digit string) {
 		`INSERT INTO reviews (id, user_id, kind, period_start, content, next_focus, completed_at, created_at, updated_at) VALUES
 			(` + id("71") + `, $1, 'weekly', '2026-12-28', 'Lancar', 'Tidur cukup', ` + at + `, ` + at + `, ` + at + `),
 			(` + id("72") + `, $1, 'monthly', '2026-12-01', '', '', NULL, ` + at + `, ` + at + `)`,
+		`INSERT INTO github_repos (id, user_id, github_id, full_name, description, language, url, private, fork, pushed_at, portfolio_candidate, in_timeline, created_at, updated_at) VALUES
+			(` + id("31") + `, $1, 42, 'octocat/app', 'An app', 'Go', 'https://github.com/octocat/app', true, true, ` + at + `, true, true, ` + at + `, ` + at + `)`,
+		`INSERT INTO github_commit_days (repo_id, user_id, day, commits, last_commit_at, created_at, updated_at) VALUES (` + id("31") + `, $1, '2026-12-20', 3, ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO coding_days (id, user_id, day, last_active_at, created_at, updated_at) VALUES (` + id("32") + `, $1, '2026-12-20', ` + at + `, ` + at + `, ` + at + `)`,
+		`INSERT INTO coding_times (coding_day_id, user_id, project, seconds) VALUES (` + id("32") + `, $1, 'viastra', 5400)`,
 		`INSERT INTO timeline_events (id, user_id, occurred_at, event_type, entity_type, entity_id, entity_date, payload, created_at) VALUES
 			(` + id("61") + `, $1, ` + at + `, 'mood.recorded', 'daily_log', ` + id("81") + `, '2026-12-20', '{"mood": 4}', ` + at + `),
 			(` + id("62") + `, $1, ` + at + `, 'task.reopened', 'task', ` + id("e1") + `, NULL, '{"title": "Beli sepatu"}', ` + at + `)`,

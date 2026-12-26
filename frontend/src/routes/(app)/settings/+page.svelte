@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { getCurrentUser, type User } from '#lib/api/auth.js';
 	import { request } from '#lib/api/client.js';
 	import { getNotificationSettings } from '#lib/api/notifications.js';
@@ -108,6 +109,11 @@
 				reload(profile.data?.locale ?? data.user.locale, 'restore');
 			}}
 		/>
+		<section class="card min-w-0">
+			<h2 class="mb-2 text-heading">{m.ai_title()}</h2>
+			<p class="mb-3 text-ink-soft">{m.ai_settings_text()}</p>
+			<a class="button" href={resolve('/(app)/settings/ai')}>{m.ai_settings_open()}</a>
+		</section>
 		<section class="card min-w-0">
 			<h2 class="mb-3 text-heading">{m.account_heading()}</h2>
 			<p class="font-semibold">{data.user.name}</p>

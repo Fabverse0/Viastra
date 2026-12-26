@@ -53,6 +53,10 @@ func entityTypeOf(event EventType) string {
 		return "wishlist_item"
 	case MoodRecorded, MoodCleared:
 		return "daily_log"
+	case CommitsRecorded, CommitsCleared:
+		return EntityRepo
+	case CodingRecorded, CodingCleared:
+		return EntityCodingDay
 	default:
 		return ""
 	}
@@ -61,7 +65,7 @@ func entityTypeOf(event EventType) string {
 // Append writes an event in the same transaction as the action it describes.
 func Append(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, event Event) error {
 	entityType := entityTypeOf(event.Type)
-	if entityType == "" {
+	if entityType == "" || sourceOf(event.Type) != sourceApp {
 		return errors.New("invalid timeline event type")
 	}
 	return timelinedb.New(tx).AppendEvent(ctx, timelinedb.AppendEventParams{

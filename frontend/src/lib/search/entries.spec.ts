@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchResult, SearchType } from '#lib/api/search.js';
 import type { Task } from '#lib/api/tasks.js';
+import { m } from '#lib/paraglide/messages.js';
 import { attentionEntries, searchEntry } from './entries';
 
 const result = (type: SearchType, changes: Partial<SearchResult> = {}) =>
@@ -52,7 +53,15 @@ describe('searchEntry', () => {
 });
 
 describe('attentionEntries', () => {
-	const base = { date: '2027-01-04', openToday: 0, late: [], inbox: 0, inboxMore: false };
+	const base = {
+		date: '2027-01-04',
+		openToday: 0,
+		late: [],
+		inbox: 0,
+		inboxMore: false,
+		proposals: 0,
+		proposalsMore: false
+	};
 
 	it('is empty when nothing needs attention', () => {
 		expect(attentionEntries(base)).toEqual([]);
@@ -64,5 +73,12 @@ describe('attentionEntries', () => {
 		expect(entries.map(({ href }) => href)).toEqual(['/tasks/a', '/inbox']);
 		expect(entries[0].late).toBe(true);
 		expect(entries[1].detail).toContain('100+');
+	});
+
+	it('leads to waiting proposals of AI without showing any of their text', () => {
+		const [entry] = attentionEntries({ ...base, proposals: 20, proposalsMore: true });
+		expect(entry.href).toBe('/settings/ai?view=proposals');
+		expect(entry.title).toBe(m.ai_attention());
+		expect(entry.detail).toContain('20+');
 	});
 });

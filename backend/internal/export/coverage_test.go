@@ -14,9 +14,14 @@ import (
 var notExported = map[string]bool{
 	"goose_db_version":        true, // Which migrations ran. Not about any user.
 	"sessions":                true, // Credentials. They are of no use outside this server.
+	"github_counts":           true, // How far this server is with asking GitHub. It starts over elsewhere.
 	"integrations":            true, // Access to other services, encrypted for this server. Users connect again instead.
 	"push_subscriptions":      true, // Addresses of browsers. They work only with this server's key and one session.
 	"notification_deliveries": true, // What was sent when, so that nothing is sent twice. Not written by the user.
+	"ai_tokens":               true, // Credentials of AI programs, like sessions. A restored one would open data unasked.
+	"ai_token_areas":          true, // What each of these tokens opens.
+	"ai_proposals":            true, // Written by an AI program. An accepted one is exported as what it became.
+	"ai_activity":             true, // Which token read when. Kept for 90 days, and of no use without the tokens.
 	"users.google_id":         true, // Identifies the Google login, which stays with Google.
 	// Computed from text that is exported.
 	"links":             true,

@@ -5,13 +5,14 @@
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import type { Loaded } from '#lib/data/resource.svelte.js';
 	import { formatDay } from '#lib/dates.js';
-	import { moods } from '#lib/moods.js';
 	import { usePages } from '#lib/notes/pagination.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { groupEvents, withTimes } from '#lib/timeline/events.js';
+	import { describe, groupEvents, withTimes } from '#lib/timeline/events.js';
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
+	import CodeIcon from 'phosphor-svelte/lib/CodeIcon';
 	import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
 	import GiftIcon from 'phosphor-svelte/lib/GiftIcon';
+	import GitCommitIcon from 'phosphor-svelte/lib/GitCommitIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
 	import TargetIcon from 'phosphor-svelte/lib/TargetIcon';
 	import TrophyIcon from 'phosphor-svelte/lib/TrophyIcon';
@@ -28,17 +29,19 @@
 		(p) => p.items
 	);
 	// The mood has no icon: its bar says how the day was.
-	const kinds = {
-		'task.completed': { label: m.timeline_task, icon: CheckIcon },
-		'note.created': { label: m.timeline_note, icon: NotePencilIcon },
-		'mood.recorded': { label: m.timeline_mood, icon: undefined },
-		'goal.completed': { label: m.timeline_goal, icon: TargetIcon },
-		'milestone.completed': { label: m.timeline_milestone, icon: FlagIcon },
-		'achievement.created': { label: m.timeline_achievement, icon: TrophyIcon },
-		'wishlist.fulfilled': { label: m.timeline_wish, icon: GiftIcon }
+	const icons = {
+		'task.completed': CheckIcon,
+		'note.created': NotePencilIcon,
+		'mood.recorded': undefined,
+		'goal.completed': TargetIcon,
+		'milestone.completed': FlagIcon,
+		'achievement.created': TrophyIcon,
+		'wishlist.fulfilled': GiftIcon,
+		'commits.recorded': GitCommitIcon,
+		'coding.recorded': CodeIcon
 	};
 
-	function href({ entityType: type, entityId: id, entityDate, goalId, day }: TimelineItem) {
+	function href({ entityType: type, entityId: id, entityDate, goalId, day, title }: TimelineItem) {
 		switch (type) {
 			case 'note':
 				return resolve('/(app)/notes/[id]', { id });
@@ -54,6 +57,10 @@
 				return resolve('/(app)/achievements/[id]', { id });
 			case 'wishlist_item':
 				return resolve('/(app)/vision/wishlist/[id]', { id });
+			case 'github_repo':
+				return `https://github.com/${title}`;
+			case 'coding_day':
+				return undefined;
 		}
 	}
 </script>
@@ -68,10 +75,20 @@
 					</h2>
 					<ol>
 						{#each withTimes(events, timeZone) as { item, time, repeated } (item.id)}
-							{const Icon = $derived(kinds[item.type].icon)}
+							{const Icon = $derived(icons[item.type])}
+							{const { label, text } = $derived(describe(item))}
+							{const link = $derived(href(item))}
+							{const outside = $derived(item.entityType === 'github_repo')}
 							<li>
-								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-								<a class="event" href={href(item)} id={'entry-' + item.id}>
+								<svelte:element
+									this={link ? 'a' : 'div'}
+									class="event"
+									href={link}
+									target={outside ? '_blank' : undefined}
+									rel={outside ? 'noopener noreferrer' : undefined}
+									tabindex={link ? undefined : -1}
+									id={'entry-' + item.id}
+								>
 									<time
 										class={['text-sm text-ink-soft tabular-nums', { 'sr-only': repeated }]}
 										datetime={item.occurredAt}
@@ -83,12 +100,11 @@
 										{:else if Icon}<span class="icon"><Icon weight="bold" /></span>{/if}
 									</span>
 									<span class="min-w-0 wrap-anywhere">
-										<span class="block text-sm text-ink-soft">{kinds[item.type].label()}</span>
-										<span class="font-semibold">
-											{item.mood ? moods[item.mood - 1].label() : item.title}
-										</span>
+										<span class="block text-sm text-ink-soft">{label}</span>
+										<span class="font-semibold">{text}</span>
+										{#if outside}<span class="sr-only">{m.achievement_link_new_tab()}</span>{/if}
 									</span>
-								</a>
+								</svelte:element>
 							</li>
 						{/each}
 					</ol>
@@ -164,7 +180,7 @@
 		border-radius: 4px;
 	}
 	@media (hover: hover) and (pointer: fine) {
-		.event:hover .font-semibold {
+		a.event:hover .font-semibold {
 			text-decoration: underline;
 			text-underline-offset: 4px;
 		}
