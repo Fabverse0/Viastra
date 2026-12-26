@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { EntryForm } from '#lib/goals/form.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import NumberField from './ui/NumberField.svelte';
 
 	let {
 		form = $bindable(),
@@ -12,22 +13,11 @@
 </script>
 
 <div class="grid gap-4 sm:grid-cols-2">
-	<div>
-		<label for="{id}-value" class="mb-1.5 block text-sm font-semibold">
-			{unit ? m.entry_value_unit({ unit }) : m.entry_value()}
-		</label>
-		<input
-			id="{id}-value"
-			type="number"
-			inputmode="decimal"
-			class="field"
-			bind:value={form.value}
-			min="0.01"
-			max="999999999999.99"
-			step="0.01"
-			required
-		/>
-	</div>
+	<NumberField
+		bind:value={form.value}
+		label={unit ? m.entry_value_unit({ unit }) : m.entry_value()}
+		required
+	/>
 	<div>
 		<label for="{id}-date" class="mb-1.5 block text-sm font-semibold">{m.entry_date()}</label>
 		<input

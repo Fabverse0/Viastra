@@ -264,7 +264,8 @@
 	}
 	main {
 		padding: calc(1.375rem + env(safe-area-inset-top)) 1rem
-			calc(7.5rem + env(safe-area-inset-bottom));
+			/* The last row can scroll out from under a message, which reaches 9.875rem. */
+			calc(11rem + env(safe-area-inset-bottom));
 	}
 	.bottom {
 		position: fixed;

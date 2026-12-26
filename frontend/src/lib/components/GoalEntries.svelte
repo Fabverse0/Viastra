@@ -23,13 +23,13 @@
 	let { goal, today }: { goal: Goal; today: string } = $props();
 
 	const id = $props.id();
-	const empty = (): EntryForm => ({ value: null, note: '', date: today });
+	const empty = (): EntryForm => ({ value: '', note: '', date: today });
 	const action = new Action();
 	let form = $state(untrack(empty));
 	let adding = $state(false);
 	let archived = $state(false);
 
-	const typed = $derived(form.value !== null || form.note.trim() !== '');
+	const typed = $derived(form.value.trim() !== '' || form.note.trim() !== '');
 	const loggable = $derived(goal.archivedAt === null && isOpen(goal));
 	guardUnsaved(() => typed);
 

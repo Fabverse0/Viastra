@@ -7,11 +7,13 @@
 	import { formatShortDay } from '#lib/dates.js';
 	import { isOpen } from '#lib/goals/describe.js';
 	import { percentChanges, percentForm } from '#lib/goals/form.js';
+	import { wholePercent } from '#lib/numbers.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorNote from './ErrorNote.svelte';
 	import GoalRing from './GoalRing.svelte';
 	import GoalStatus from './GoalStatus.svelte';
 	import AreaLabel from './ui/AreaLabel.svelte';
+	import NumberField from './ui/NumberField.svelte';
 
 	let {
 		goal,
@@ -71,24 +73,18 @@
 
 	{#if byHand}
 		<form onsubmit={savePercent} class="mt-5 text-start">
-			<label for={id} class="mb-1.5 block text-sm font-semibold">{m.goal_manual_label()}</label>
-			<div class="flex gap-2">
-				<input
-					{id}
-					type="number"
-					inputmode="numeric"
-					class="field"
-					bind:value={percent.form.value}
-					min="0"
-					max="100"
-					step="1"
-					required
-					readonly={action.pending}
-				/>
+			<NumberField
+				bind:value={percent.form.value}
+				label={m.goal_manual_label()}
+				limits={wholePercent}
+				wrong={m.number_wrong_percent()}
+				required
+				readonly={action.pending}
+			>
 				<button class="button" aria-disabled={action.pending || !percent.changed}>
 					{m.save()}
 				</button>
-			</div>
+			</NumberField>
 		</form>
 	{/if}
 

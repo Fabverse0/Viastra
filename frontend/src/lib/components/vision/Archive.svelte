@@ -33,8 +33,7 @@
 	}
 </script>
 
-<!-- On a phone the last row needs room to scroll out from under a message with undo. -->
-<section class="mt-4 px-2 max-md:pb-16">
+<section class="mt-4 px-2">
 	<h2 class="sr-only">{m.tasks_archived()}</h2>
 	<label class="choice w-fit">
 		<input type="checkbox" bind:checked={shown} />

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AffirmationForm } from '#lib/vision/form.js';
-	import { validity } from '#lib/vision/validity.js';
+	import { validity } from '#lib/ui/validity.js';
 
 	let { form = $bindable() }: { form: AffirmationForm } = $props();
 
