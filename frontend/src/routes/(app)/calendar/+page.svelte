@@ -35,9 +35,10 @@
 	import MiniMonth from '#lib/components/calendar/MiniMonth.svelte';
 	import MonthGrid from '#lib/components/calendar/MonthGrid.svelte';
 	import NewEvent from '#lib/components/calendar/NewEvent.svelte';
-	import PlanDialog, { type PlanTarget } from '#lib/components/calendar/PlanDialog.svelte';
+	import PlanDialog from '#lib/components/calendar/PlanDialog.svelte';
 	import Unscheduled from '#lib/components/calendar/Unscheduled.svelte';
 	import WeekStrip from '#lib/components/calendar/WeekStrip.svelte';
+	import type { PlanTarget } from '#lib/components/calendar/types.js';
 	import { now } from '#lib/data/clock.svelte.js';
 	import { refreshAll, useResource } from '#lib/data/resource.svelte.js';
 	import { noteSignedOut } from '#lib/data/session.svelte.js';
@@ -282,7 +283,7 @@
 	{#if view === 'agenda'}
 		{#key date}<Agenda {date} {hidden} />{/key}
 	{:else if view === 'month'}
-		<MonthGrid {date} {entries} {stamps} onselect={(day) => show({ date: day })} />
+		<MonthGrid {date} {entries} {stamps} onselect={(day: string) => show({ date: day })} />
 	{:else}
 		{#key view}
 			<HourGrid
@@ -291,8 +292,8 @@
 				{loaded}
 				timeZone={data.user.timeZone}
 				scroll={view === 'day' && !wide.current ? 'page' : 'box'}
-				onopen={(day) => show({ view: 'day', date: day })}
-				onnew={(span) => creator?.start(span)}
+				onopen={(day: string) => show({ view: 'day', date: day })}
+				onnew={(span: Span) => creator?.start(span)}
 			/>
 		{/key}
 	{/if}
@@ -315,7 +316,7 @@
 		{hidden}
 		{lookup}
 		draggable={roomy.current}
-		onpick={(task) => planTask(task)}
+		onpick={(task: Task) => planTask(task)}
 		ondrop={dropTask}
 	/>
 	<AreaFilter areas={active} {hidden} onchange={hide} />
@@ -340,7 +341,7 @@
 				{#if view === 'month'}
 					{@render dayPanel()}
 				{:else}
-					<MiniMonth {date} {entries} {stamps} heading onselect={(day) => show({ date: day })} />
+					<MiniMonth {date} {entries} {stamps} heading onselect={(day: string) => show({ date: day })} />
 				{/if}
 			</section>
 			{@render lists()}
@@ -356,12 +357,12 @@
 		{#if view === 'month'}
 			<div class="card month">
 				<ErrorNote error={calendar.error} stale={loaded} onretry={calendar.reload} />
-				<MiniMonth {date} {entries} {stamps} onselect={(day) => show({ date: day })} />
+				<MiniMonth {date} {entries} {stamps} onselect={(day: string) => show({ date: day })} />
 			</div>
 			<section class="px-1 py-1">{@render dayPanel()}</section>
 		{:else if view === 'day'}
 			<div>
-				<WeekStrip {date} onselect={(day) => show({ date: day })} />
+				<WeekStrip {date} onselect={(day: string) => show({ date: day })} />
 				<div class="card main mt-2">{@render calendarView()}</div>
 			</div>
 		{:else if view === 'week'}
@@ -384,7 +385,7 @@
 		bind:open={editor.open}
 		bind:changed={editor.changed}
 		bind:title={editor.title}
-		onloaded={(day) => showLinked(editor.id, day)}
+		onloaded={(day: string) => showLinked(editor.id, day)}
 		onsaved={follow}
 		onclose={() => closeEditor(editor)}
 	/>

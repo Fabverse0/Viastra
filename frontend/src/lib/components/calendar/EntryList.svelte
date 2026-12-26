@@ -27,10 +27,10 @@
 
 <ul class={{ small }}>
 	{#each entries as entry (entry.key)}
-		{@const area = board.areaOf(entry)}
-		{@const done = board.ticks.isDone(entry)}
-		{@const skipped = entry.kind === 'task' && entry.item.status === 'skipped'}
-		{@const words = describeEntry(entry, day)}
+		{const area = $derived(board.areaOf(entry))}
+		{const done = $derived(board.ticks.isDone(entry))}
+		{const skipped = $derived(entry.kind === 'task' && entry.item.status === 'skipped')}
+		{const words = $derived(describeEntry(entry, day))}
 		<li>
 			<span class="time" aria-hidden="true">{startOf(entry)}</span>
 			<div class={['row', { goal: isGoal(entry), done: done || skipped }]}>
@@ -53,9 +53,9 @@
 					{/if}
 				</button>
 				{#if board.ticks.canTick(entry, board.today)}
-					{@const task = entry}
-					{@const label = `${m.calendar_mark_done()}: ${entry.title}`}
-					{@const save = (next: boolean) => board.ticks.set(task, next)}
+					{const task = $derived(entry)}
+					{const label = $derived(`${m.calendar_mark_done()}: ${entry.title}`)}
+					{const save = (next: boolean) => board.ticks.set(task, next)}
 					{#if small}
 						<Check checked={done} {label} color={area?.color} size="list" onchange={save} />
 					{:else}

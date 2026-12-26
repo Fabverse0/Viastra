@@ -43,7 +43,7 @@
 					label={name}
 					color={area?.color}
 					size="list"
-					onchange={(shown) => toggle(id, shown)}
+					onchange={(shown: boolean) => toggle(id, shown)}
 				/>
 				<!-- The box already has this name. A press on it works too, for a mouse or a finger. -->
 				<button

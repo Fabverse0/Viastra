@@ -19,10 +19,11 @@
 	import { toast } from '#lib/ui/toast.svelte.js';
 	import CalendarError from './CalendarError.svelte';
 	import EventChanges from './EventChanges.svelte';
-	import EventDraft, { type SeriesDraft } from './EventDraft.svelte';
+	import EventDraft from './EventDraft.svelte';
 	import EventFields from './EventFields.svelte';
 	import { eventLabels } from './labels.js';
 	import OccurrenceForm from './OccurrenceForm.svelte';
+	import type { SeriesDraft } from './types.js';
 
 	let {
 		id: eventId,
@@ -147,7 +148,7 @@
 	}}
 >
 	{#if event.data && draft}
-		{@const stored = event.data}
+		{const stored = $derived(event.data)}
 		{#if stored.archivedAt !== null}
 			<p>{m.event_archived()}</p>
 			{#if archivedArea}
@@ -192,9 +193,9 @@
 					{today}
 					bind:edited={
 						() => (edited?.date === occurrenceDate ? edited.times : undefined),
-						(times) => (edited = times && { date: occurrenceDate, times })
+						(times: Times | undefined) => (edited = times && { date: occurrenceDate, times })
 					}
-					onsaved={(day) => {
+					onsaved={(day: string) => {
 						open = false;
 						onsaved(day);
 					}}
@@ -251,5 +252,5 @@
 	{/if}
 </Dialog>
 {#if event.data}
-	<EventDraft event={event.data} {userId} onready={(ready) => (draft = ready)} />
+	<EventDraft event={event.data} {userId} onready={(ready: SeriesDraft) => (draft = ready)} />
 {/if}

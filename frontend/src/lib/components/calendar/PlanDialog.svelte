@@ -1,21 +1,3 @@
-<script lang="ts" module>
-	import type { TaskEntry, DeadlineEntry } from '#lib/calendar/entries.js';
-
-	/** A task to give hours, or one occurrence of a recurring task. */
-	export type PlanTarget = {
-		id: string;
-		title: string;
-		occurrenceDate: string | null;
-		/** Where the form opens. The minutes are after 03:00 of the date. */
-		date: string;
-		start: number;
-		end: number;
-		hasHours: boolean;
-		/** When it is in the calendar already, so that it can be ticked. */
-		entry?: TaskEntry | DeadlineEntry;
-	};
-</script>
-
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -32,6 +14,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import CalendarError from './CalendarError.svelte';
 	import PlanFields from './PlanFields.svelte';
+	import type { PlanTarget } from './types.js';
 
 	let {
 		target,
@@ -173,9 +156,11 @@
 			startTime={form.startTime}
 			endTime={form.endTime}
 			hasHours={form.hasHours}
-			ondate={(date) => (form.date = date)}
-			onstart={(time) => Object.assign(form, withPlanStart(form, time))}
-			onend={(time) => (form.endTime = time)}
+			ondate={(date: string) => (form.date = date)}
+			onstart={(time: string) => {
+				Object.assign(form, withPlanStart(form, time));
+			}}
+			onend={(time: string) => (form.endTime = time)}
 		/>
 		<CalendarError error={action.error} />
 		<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>

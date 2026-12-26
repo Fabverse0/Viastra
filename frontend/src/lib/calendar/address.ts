@@ -15,7 +15,7 @@ export type Choices = {
 const viewOf = (value: unknown) => views.find((name) => name === value);
 
 export function readAddress(
-	params: URLSearchParams,
+	params: Pick<URLSearchParams, 'get'>,
 	fallback: { view: View; date: string }
 ): Address {
 	const date = params.get('date') ?? '';

@@ -66,7 +66,7 @@
 <WeekdayNames center />
 <div class="mini">
 	{#each days as { day, count, dots } (day)}
-		{@const stamped = stamps.includes(day)}
+		{const stamped = $derived(stamps.includes(day))}
 		<button
 			type="button"
 			class={{

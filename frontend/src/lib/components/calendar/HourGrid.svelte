@@ -144,7 +144,7 @@
 	<div class="row body" bind:this={body}>
 		<div class="scale">
 			{#each { length: 23 }, index}
-				{@const at = (index + 1) * 60}
+				{const at = $derived((index + 1) * 60)}
 				{#if !(showsToday && Math.abs(at - minute) < 25)}
 					<span style:top="{(at / DAY) * 100}%" aria-hidden="true">{showTime(clockAt(at))}</span>
 				{/if}
@@ -157,7 +157,7 @@
 			{/if}
 		</div>
 		{#each columns as { day, segments, places, change } (day)}
-			{@const drop = board.drag.at(day, 'hours')}
+			{const drop = $derived(board.drag.at(day, 'hours'))}
 			<!-- The button for a new event does the same as a click on empty hours. -->
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<ul
@@ -182,8 +182,8 @@
 					<li class="now" style:top="{(minute / DAY) * 100}%" aria-hidden="true"></li>
 				{/if}
 				{#if drop && typeof drop.slot.start === 'number'}
-					{@const { start } = drop.slot}
-					{@const end = drop.slot.end ?? start + drop.source.length}
+					{const { start } = $derived(drop.slot)}
+					{const end = $derived(drop.slot.end ?? start + drop.source.length)}
 					<li
 						class={['ghost', { drawn: drop.mode === 'new' }]}
 						style={spot(Math.max(0, start), Math.min(DAY, end))}
@@ -199,7 +199,7 @@
 	</div>
 </div>
 {#each changes as { hours, skipped }, index (index)}
-	{@const names = { hours: hours.map(showTime).join(', ') }}
+	{const names = $derived({ hours: hours.map(showTime).join(', ') })}
 	<p class="mt-3 text-caption text-ink-soft">
 		{skipped ? m.calendar_hour_skipped(names) : m.calendar_hour_twice(names)}
 	</p>

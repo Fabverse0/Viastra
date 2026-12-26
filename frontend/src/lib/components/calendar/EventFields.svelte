@@ -3,7 +3,7 @@
 	import AreaIcon from '#lib/components/ui/AreaIcon.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { areaTones } from '#lib/areas/look.js';
-	import { firstDate, withStart, type EventForm } from '#lib/calendar/event-form.js';
+	import { firstDate, withStart, type EventForm, type Times } from '#lib/calendar/event-form.js';
 	import { areaLabel } from '#lib/goals/describe.js';
 	import Markdown from '#lib/markdown/Markdown.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -35,6 +35,11 @@
 	// Only where it starts. The tabs decide from then on.
 	// svelte-ignore state_referenced_locally
 	let preview = $state(startsReading && form.notes.trim() !== '');
+
+	/** The fields for the time get the whole form, and only these four come back changed. */
+	function setTimes({ startDate, startTime, endDate, endTime }: Times) {
+		Object.assign(form, { startDate, startTime, endDate, endTime });
+	}
 </script>
 
 <div class="space-y-4">
@@ -55,9 +60,9 @@
 			date={form.startDate}
 			startTime={form.startTime}
 			endTime={form.endTime}
-			ondate={(date) => Object.assign(form, withStart(form, date, form.startTime))}
-			onstart={(time) => Object.assign(form, withStart(form, form.startDate, time))}
-			onend={(time) => (form.endTime = time)}
+			ondate={(date: string) => setTimes(withStart(form, date, form.startTime))}
+			onstart={(time: string) => setTimes(withStart(form, form.startDate, time))}
+			onend={(time: string) => (form.endTime = time)}
 		/>
 	{:else}
 		<div role="group" aria-label={m.event_when()}>
@@ -69,8 +74,7 @@
 				<TimeFields
 					times={form}
 					allDay={form.allDay}
-					onchange={({ startDate, startTime, endDate, endTime }) =>
-						Object.assign(form, { startDate, startTime, endDate, endTime })}
+					onchange={setTimes}
 				/>
 			</div>
 		</div>
@@ -145,7 +149,7 @@
 				value={preview ? 'preview' : 'edit'}
 				label={m.event_notes_mode()}
 				size="small"
-				onchange={(value) => (preview = value === 'preview')}
+				onchange={(value: string) => (preview = value === 'preview')}
 			/>
 		</div>
 		<textarea

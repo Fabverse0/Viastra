@@ -74,7 +74,7 @@
 
 <ErrorNote error={resource.error} stale={resource.data !== undefined} onretry={resource.reload} />
 {#if resource.data}
-	{@const { from, to } = resource.data}
+	{const { from, to } = $derived(resource.data)}
 	{#if from > '2000-01-01'}
 		<button type="button" class="button" aria-disabled={adding} onclick={() => more('earlier')}>
 			{m.calendar_agenda_earlier()}

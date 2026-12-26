@@ -93,7 +93,7 @@
 	<p class="mb-4 text-caption text-ink-soft">
 		{m.event_scope_one_detail({ date: formatNearDay(date, today) })}
 	</p>
-	<TimeFields {times} allDay={event.allDay} onchange={(next) => (edited = next)} />
+	<TimeFields {times} allDay={event.allDay} onchange={(next: Times) => (edited = next)} />
 	<CalendarError error={action.error} />
 	<button class="button-solid mt-5 w-full" aria-disabled={action.pending || unchanged}>
 		{action.pending ? m.saving() : m.event_save_one()}
