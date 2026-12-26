@@ -22,6 +22,9 @@ var (
 	databaseText = i18n.Text{ID: "%s (database Notion)", EN: "%s (Notion database)"}
 )
 
+// A callout in a list is indented a few levels. More would be copied to each of its lines.
+const maxQuoteIndent = 32
+
 var imageTypes = []string{".apng", ".avif", ".bmp", ".gif", ".heic", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp"}
 
 func isImage(name string) bool {
@@ -63,41 +66,48 @@ func convertBlocks(text string) string {
 		text = strings.TrimSuffix(text, "\n")
 		lines = append(lines, line{text, strings.TrimSpace(text), code})
 	}
-	// Where the callout ends that is open at a line, if it ends at all.
-	end := make([]int, len(lines)+1)
-	end[len(lines)] = -1
-	for i := len(lines) - 1; i >= 0; i-- {
-		end[i] = end[i+1]
-		if !lines[i].code && lines[i].trimmed == "</aside>" {
-			end[i] = i
+	// The lines that open and close a callout. A tag without its partner stays.
+	callout := make([]bool, len(lines))
+	var open []int
+	for i, l := range lines {
+		switch {
+		case l.code:
+		case l.trimmed == "<aside>":
+			open = append(open, i)
+		case l.trimmed == "</aside>" && len(open) > 0:
+			callout[open[len(open)-1]], callout[i] = true, true
+			open = open[:len(open)-1]
 		}
 	}
 	var out []string
-	quoted, quote := -1, ""
+	// A callout inside another one is part of the same quote.
+	depth, indent, quote := 0, "", ""
 	for i, l := range lines {
 		text := l.text
 		if !l.code {
 			switch {
-			case i == quoted:
-				quoted = -1
-				continue
-			case l.trimmed == "<aside>" && (quoted >= 0 || end[i] >= 0):
-				if quoted < 0 {
-					quoted, quote = end[i], text[:strings.Index(text, "<")]+">"
+			case callout[i] && l.trimmed == "<aside>":
+				if depth == 0 {
+					indent = text[:strings.Index(text, "<")]
+					quote = indent[:min(len(indent), maxQuoteIndent)] + ">"
 				}
+				depth++
 				continue
-			case l.trimmed == "<details>" || l.trimmed == "</details>":
+			case callout[i]:
+				depth--
+				continue
+			case l.trimmed == "<details>" || l.trimmed == "<details open>" || l.trimmed == "</details>":
 				continue
 			case strings.HasPrefix(l.trimmed, "<summary>") && strings.HasSuffix(l.trimmed, "</summary>"):
-				indent := text[:strings.Index(text, "<")]
+				before := text[:strings.Index(text, "<")]
 				inner := strings.TrimSuffix(strings.TrimPrefix(l.trimmed, "<summary>"), "</summary>")
-				if text = indent; inner != "" {
+				if text = before; inner != "" {
 					text += "**" + inner + "**"
 				}
 			}
 		}
-		if quoted >= 0 {
-			inner := strings.TrimPrefix(text, strings.TrimSuffix(quote, ">"))
+		if depth > 0 {
+			inner := strings.TrimPrefix(text, indent)
 			if strings.TrimSpace(inner) == "" {
 				text = quote
 			} else {

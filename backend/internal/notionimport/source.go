@@ -46,14 +46,17 @@ const (
 // A source is an export whose entries can be read one by one.
 type source struct {
 	entries []*zip.File
-	parts   []*os.File
+	// disk holds the zips inside, one after the other. A file for each would let a small
+	// upload of many tiny zips open any number of files.
+	disk    *os.File
+	written int64
 	left    int64 // How much more text may be read.
 }
 
 func (s *source) close() {
-	for _, file := range s.parts {
-		_ = file.Close()
-		_ = os.Remove(file.Name())
+	if s.disk != nil {
+		_ = s.disk.Close()
+		_ = os.Remove(s.disk.Name())
 	}
 }
 
@@ -95,12 +98,12 @@ func (s *source) openPart(entry *zip.File, left *int64, entries *int) error {
 		return errInvalidFile
 	}
 	defer func() { _ = content.Close() }()
-	file, err := os.CreateTemp("", "viastra-notion-*")
-	if err != nil {
-		return err
+	if s.disk == nil {
+		if s.disk, err = os.CreateTemp("", "viastra-notion-*"); err != nil {
+			return err
+		}
 	}
-	s.parts = append(s.parts, file)
-	size, err := io.Copy(file, io.LimitReader(content, *left+1))
+	size, err := io.Copy(s.disk, io.LimitReader(content, *left+1))
 	if size > *left {
 		return errTooLarge
 	}
@@ -111,7 +114,9 @@ func (s *source) openPart(entry *zip.File, left *int64, entries *int) error {
 		return errInvalidFile
 	}
 	*left -= size
-	part, err := openZip(file, size, entries)
+	start := s.written
+	s.written += size
+	part, err := openZip(io.NewSectionReader(s.disk, start, size), size, entries)
 	if err != nil {
 		return err
 	}
@@ -126,7 +131,7 @@ func openZip(file io.ReaderAt, size int64, entries *int) (*zip.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	if *entries -= found; *entries < 0 {
+	if found > *entries {
 		return nil, errTooLarge
 	}
 	// Names that lead out of a folder are checked per entry.
@@ -134,6 +139,8 @@ func openZip(file io.ReaderAt, size int64, entries *int) (*zip.Reader, error) {
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, errInvalidFile
 	}
+	// Not what was found: the directory of a stored zip inside is found as well.
+	*entries -= len(reader.File)
 	return reader, nil
 }
 
@@ -203,10 +210,17 @@ func (d *database) hasRow(title string) bool {
 }
 
 // readTable adds the columns and titles of a CSV file to a database. What follows a
-// mistake in the file is left out.
-func (d *database) readTable(content []byte) {
+// mistake in the file is left out. They stay in memory, so no more than room are kept,
+// which is shared by all tables. A row beyond it is read as an ordinary page.
+func (d *database) readTable(content []byte, room *int) {
 	table := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(content, []byte("\ufeff"))))
 	table.LazyQuotes, table.FieldsPerRecord, table.ReuseRecord = true, -1, true
+	keep := func(set map[string]bool, text string) {
+		if !set[text] && *room > 0 {
+			*room--
+			set[strings.Clone(text)] = true
+		}
+	}
 	for first := true; ; first = false {
 		record, err := table.Read()
 		if err != nil {
@@ -214,10 +228,12 @@ func (d *database) readTable(content []byte) {
 		}
 		if first {
 			for _, column := range record {
-				d.columns[strings.Clone(column)] = true
+				if len(column) <= maxNameBytes {
+					keep(d.columns, column)
+				}
 			}
 		} else {
-			d.titles[strings.Clone(cleanLine(record[0]))] = true
+			keep(d.titles, clipTitle(cleanLine(record[0])))
 		}
 	}
 }

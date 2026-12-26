@@ -104,8 +104,9 @@ func (s *Service) run(ctx context.Context, user auth.User, file io.ReaderAt, siz
 	}
 	job := &job{
 		source: src, locale: user.Locale, zone: zone, now: s.now(), maxLinks: s.limits.links, maxText: s.limits.text,
-		result: Result{DryRun: dryRun, Titles: []string{}, LeftOut: []LeftOut{}},
-		byPath: map[string]string{}, folders: map[string]*database{}, tables: map[string][]*database{},
+		tableRoom: s.limits.entries,
+		result:    Result{DryRun: dryRun, Titles: []string{}, LeftOut: []LeftOut{}},
+		byPath:    map[string]string{}, folders: map[string]*database{}, tables: map[string][]*database{},
 	}
 	if err := job.index(ctx); err != nil {
 		return Result{}, err
@@ -141,7 +142,9 @@ type job struct {
 	now      time.Time
 	maxLinks int
 	maxText  int64
-	result   Result
+	// How many more titles and columns of tables are kept.
+	tableRoom int
+	result    Result
 
 	pages    []pageEntry
 	byPath   map[string]string      // The keys of pages without an ID in their name.
@@ -224,7 +227,7 @@ func (j *job) addTable(entry *zip.File) error {
 		j.folders[folder] = db
 		j.tables[path.Dir(folder)] = append(j.tables[path.Dir(folder)], db)
 	}
-	db.readTable(content)
+	db.readTable(content, &j.tableRoom)
 	return nil
 }
 
@@ -400,7 +403,7 @@ func (j *job) note(entry pageEntry, resolve func(string) (pgtype.UUID, bool)) (n
 	if !ok {
 		// Too much for the frontmatter, so it stays in the text as Notion wrote it.
 		front, _ = frontmatter(entry.key, databaseName, nil)
-		p.body = p.block + "\n\n" + p.body
+		p.body = written(p.properties) + "\n\n" + p.body
 	}
 	note.Frontmatter, note.Body = front, c.body(p.body)
 	if note.Check() != nil {

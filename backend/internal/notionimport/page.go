@@ -17,6 +17,8 @@ const (
 	maxTitleRunes       = 200
 	maxBodyBytes        = 200 << 10
 	maxFrontmatterBytes = 16 << 10
+	// The longest name of a property that is looked for.
+	maxNameBytes = 256
 )
 
 // notionID matches the ID of a page at the end of a file name or an address.
@@ -46,6 +48,14 @@ func cleanLine(text string) string {
 	}, strings.ReplaceAll(text, "\x00", "")))
 }
 
+// clipTitle cuts a title to what a note can hold.
+func clipTitle(title string) string {
+	if utf8.RuneCountInString(title) <= maxTitleRunes {
+		return title
+	}
+	return string([]rune(title)[:maxTitleRunes-1]) + "…"
+}
+
 // A database is known by its CSV files, which name its columns. Each of its rows is a
 // page as well.
 type database struct {
@@ -61,7 +71,6 @@ type property struct{ name, value string }
 type page struct {
 	title      string
 	properties []property
-	block      string // The properties as they were written.
 	body       string
 }
 
@@ -81,11 +90,11 @@ func parsePage(text, name string, db *database) page {
 	}
 	text = strings.Trim(text, "\n")
 	if db != nil {
-		p.properties, p.block, text = cutProperties(text, db.columns)
+		p.properties, text = cutProperties(text, db.columns)
 	}
-	if utf8.RuneCountInString(p.title) > maxTitleRunes {
+	if clipped := clipTitle(p.title); clipped != p.title {
 		text = strings.TrimRight("# "+p.title+"\n\n"+text, "\n")
-		p.title = string([]rune(p.title)[:maxTitleRunes-1]) + "…"
+		p.title = clipped
 	}
 	p.body = text
 	return p
@@ -93,23 +102,41 @@ func parsePage(text, name string, db *database) page {
 
 // cutProperties reads the "name: value" lines at the start of a row, up to the first
 // empty line. A line without the name of a column belongs to the value above it.
-func cutProperties(text string, columns map[string]bool) (props []property, block, rest string) {
-	block, rest, _ = strings.Cut(text, "\n\n")
-	for line := range strings.SplitSeq(block, "\n") {
-		if name, value, ok := cutProperty(line, columns); ok {
-			props = append(props, property{name, value})
-		} else if len(props) > 0 {
-			props[len(props)-1].value += "\n" + line
-		} else {
-			return nil, "", text
+func cutProperties(text string, columns map[string]bool) (props []property, rest string) {
+	block, rest, _ := strings.Cut(text, "\n\n")
+	// The lines of the last value are joined once, however many there are.
+	var lines []string
+	join := func() {
+		if len(props) > 0 {
+			props[len(props)-1].value = strings.Join(lines, "\n")
 		}
 	}
-	return props, block, strings.TrimLeft(rest, "\n")
+	for line := range strings.SplitSeq(block, "\n") {
+		if name, value, ok := cutProperty(line, columns); ok {
+			join()
+			props, lines = append(props, property{name: name}), append(lines[:0], value)
+		} else if len(props) > 0 {
+			lines = append(lines, line)
+		} else {
+			return nil, text
+		}
+	}
+	join()
+	return props, strings.TrimLeft(rest, "\n")
+}
+
+// written makes the lines of properties again, for a note that cannot hold them apart.
+func written(props []property) string {
+	lines := make([]string, len(props))
+	for i, p := range props {
+		lines[i] = strings.TrimSuffix(p.name+": "+p.value, " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func cutProperty(line string, columns map[string]bool) (name, value string, ok bool) {
 	// A name can contain a colon itself, so the longest one counts.
-	for i := range len(line) {
+	for i := range min(len(line), maxNameBytes+1) {
 		if line[i] != ':' || i+1 < len(line) && line[i+1] != ' ' || !columns[line[:i]] {
 			continue
 		}
@@ -148,6 +175,10 @@ func frontmatter(key, databaseName string, props []property) ([]byte, bool) {
 	}
 	seen := map[string]bool{idProperty: true, databaseProperty: true}
 	for _, p := range props {
+		// Also bounds the work, when one name comes again and again.
+		if b.Len() > maxFrontmatterBytes {
+			return nil, false
+		}
 		name := p.name
 		for seen[name] || name == p.name && strings.HasPrefix(name, exportPrefix) {
 			name += " (Notion)"

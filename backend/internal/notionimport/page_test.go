@@ -98,6 +98,8 @@ func TestConvert(t *testing.T) {
 		{"callout in a list", "- a\n    <aside>\n    b\n    </aside>", "- a\n    > b"},
 		{"callout that never ends", "<aside>\na", "<aside>\na"},
 		{"toggle", "<details>\n<summary>More</summary>\n\ntext\n</details>", "**More**\n\ntext"},
+		{"callout in a callout", "<aside>\na\n<aside>\nb\n</aside>\nc\n</aside>\nd", "> a\n> b\n> c\nd"},
+		{"open toggle", "<details open>\n<summary>More</summary>\nx\n</details>", "**More**\nx"},
 		{"code", "```html\n<aside>\n![x](x.png)\n</aside>\n```", "```html\n<aside>\n![x](x.png)\n</aside>\n```"},
 	} {
 		if got := testConverter("id").body(tt.text); got != tt.want {
