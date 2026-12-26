@@ -93,9 +93,7 @@ describe('planDay', () => {
 	it('takes the status of a recurring focus task from its occurrence', () => {
 		const run = recurring('run');
 		const { result } = plan({ focus: [run], occurrences: [occurrence(run, 'done')] });
-		expect(result.focus).toEqual([
-			{ task: run, occurrenceDate: date, status: 'done', plan: null }
-		]);
+		expect(result.focus).toEqual([{ task: run, occurrenceDate: date, status: 'done', plan: null }]);
 	});
 
 	it('leaves out the status buttons of a recurring focus task that no longer falls on the day', () => {
@@ -205,9 +203,9 @@ describe('dayWords', () => {
 		expect(
 			words({ occurrences: [moved(run, { date, startTime: '06:00', endTime: '07:00' })] })
 		).toEqual([['06.00 sampai 07.00', 'Dipindah dari Jumat, 1 Januari']]);
-		expect(words({ occurrences: [moved(run, { date, startTime: null, endTime: null })] })).toEqual(
-			[['Dipindah dari Jumat, 1 Januari']]
-		);
+		expect(words({ occurrences: [moved(run, { date, startTime: null, endTime: null })] })).toEqual([
+			['Dipindah dari Jumat, 1 Januari']
+		]);
 	});
 
 	it('does not call an occurrence moved that only got hours', () => {

@@ -21,12 +21,21 @@ export type AgendaEntry = {
 
 /** The events of a day and the tasks that have hours on it, in the order of the day. */
 export function agendaOf({ events, tasks }: Calendar, date: string): AgendaEntry[] {
-	const planned = tasks.filter(({ startTime, status }) => startTime !== null && status !== 'skipped');
-	const moment = ({ startsAt }: AgendaEntry) => (startsAt === null ? -Infinity : Date.parse(startsAt));
+	const planned = tasks.filter(
+		({ startTime, status }) => startTime !== null && status !== 'skipped'
+	);
+	const moment = ({ startsAt }: AgendaEntry) =>
+		startsAt === null ? -Infinity : Date.parse(startsAt);
 	return [
 		...events.map((event) => entryOf('event', event, event.startDate, untilOf(event, date), date)),
 		...planned.map((task) =>
-			entryOf('task', task, task.date, m.today_calendar_until({ end: clockText(task.endTime) }), date)
+			entryOf(
+				'task',
+				task,
+				task.date,
+				m.today_calendar_until({ end: clockText(task.endTime) }),
+				date
+			)
 		)
 	].sort((one, other) => {
 		const [first, second] = [moment(one), moment(other)];
