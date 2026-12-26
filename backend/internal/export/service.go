@@ -5,6 +5,7 @@ package export
 import (
 	"context"
 	_ "embed"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -70,6 +71,32 @@ type Service struct {
 // NewService takes the modules to export, normally from Sources.
 func NewService(pool *pgxpool.Pool, sources []Source) *Service {
 	return &Service{pool: pool, sources: sources}
+}
+
+// MarkdownSources are the modules whose Markdown can leave the server apart from
+// an export. The inbox, the timeline and the numbers of other services cannot.
+func MarkdownSources(goalService *goals.Service) []Source {
+	return []Source{
+		areas.Export,
+		goalService.Export,
+		achievements.Export,
+		manifesting.Export,
+		tasks.Export,
+		calendar.Export,
+		notes.Locate,
+		dailylog.Locate,
+		reviews.Locate,
+		notes.Export,
+		dailylog.Export,
+		reviews.Export,
+	}
+}
+
+// Markdown writes the chosen Markdown files of a user to target.
+func (s *Service) Markdown(
+	ctx context.Context, userID pgtype.UUID, loc *time.Location, selection archive.Selection, target archive.Target,
+) error {
+	return s.fill(ctx, userID, archive.NewMarkdown(loc, target, selection))
 }
 
 // fill writes the user's data to out. All modules read the same snapshot, so a

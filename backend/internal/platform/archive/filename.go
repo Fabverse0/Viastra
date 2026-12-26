@@ -50,6 +50,9 @@ func Folder(name string, archivedAt pgtype.Timestamptz) string {
 	return name
 }
 
+// SafeName reports whether a name can be used for a file or folder as it is.
+func SafeName(name string) bool { return fileName(name) == name }
+
 // fileName turns any title into a name that Windows, macOS and Linux accept and
 // that an Obsidian link can hold.
 func fileName(title string) string {

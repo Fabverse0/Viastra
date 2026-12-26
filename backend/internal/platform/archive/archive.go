@@ -50,7 +50,39 @@ type Archive struct {
 
 	paths map[string]bool
 	rows  map[pgtype.UUID]reference
+
+	// Set for an archive without a zip and a JSON document, see NewMarkdown.
+	target    Target
+	selection Selection
 }
+
+// A Target receives the Markdown files instead of a zip. A writer is valid until
+// the next file starts.
+type Target interface {
+	Create(path string) (io.Writer, error)
+}
+
+// A Selection leaves parts of the Markdown out. The zero value keeps everything.
+type Selection struct {
+	// Keep reports whether the file at a path without ".md" is wanted. Nil wants all.
+	Keep func(path string) bool
+	// NoMood and NoLogText leave the mood, or the written text, out of the daily logs.
+	NoMood, NoLogText bool
+}
+
+// NewMarkdown starts an export of only the Markdown files. It needs no Close and
+// no Finish, and writes nothing to disk.
+func NewMarkdown(loc *time.Location, target Target, selection Selection) *Archive {
+	return &Archive{
+		loc: loc, json: bufio.NewWriter(io.Discard), names: map[string]bool{}, paths: map[string]bool{},
+		rows: map[pgtype.UUID]reference{}, target: target, selection: selection,
+	}
+}
+
+// Selection returns what the Markdown leaves out.
+func (a *Archive) Selection() Selection { return a.selection }
+
+func (a *Archive) keeps(path string) bool { return a.selection.Keep == nil || a.selection.Keep(path) }
 
 // A reference is where another module's row is found in the Markdown.
 type reference struct{ path, title string }
@@ -220,6 +252,12 @@ func (a *Archive) Create(path string, modified pgtype.Timestamptz) (io.Writer, e
 	if modified.Valid {
 		at = modified.Time
 	}
+	if a.target != nil {
+		if !a.keeps(path) {
+			return io.Discard, nil
+		}
+		return a.target.Create(path + ".md")
+	}
 	return a.create(markdownRoot+path+".md", at)
 }
 
@@ -293,7 +331,7 @@ func (a *Archive) Title(id pgtype.UUID) string {
 // Link returns Markdown that shows the title of a remembered row and, when the
 // row has a file, opens that file in Obsidian.
 func (a *Archive) Link(id pgtype.UUID) string {
-	if path := a.rows[id].path; path != "" {
+	if path := a.rows[id].path; path != "" && a.keeps(path) {
 		return "[[" + path + "|" + wikilink.Label(a.Title(id)) + "]]"
 	}
 	return Inline(a.Title(id))
@@ -308,7 +346,7 @@ func (a *Archive) FilePath(id pgtype.UUID) string { return a.rows[id].path }
 func (a *Archive) ResolveLinks(markdown string) string {
 	return wikilink.Replace(markdown, func(link wikilink.Link) (path, title string, ok bool) {
 		row := a.rows[link.ID]
-		return row.path, row.title, row.path != ""
+		return row.path, row.title, row.path != "" && a.keeps(row.path)
 	})
 }
 
