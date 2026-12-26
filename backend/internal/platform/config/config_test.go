@@ -27,7 +27,7 @@ func setEnv(t *testing.T, overrides map[string]string) {
 		"VAPID_PRIVATE_KEY":           "",
 		"VAPID_SUBJECT":               "",
 		"MCP_TRUSTED_PROXIES":         "",
-		"RAILWAY_GIT_COMMIT_SHA":           "",
+		"RAILWAY_GIT_COMMIT_SHA":      "",
 	}
 	for key, value := range values {
 		if override, ok := overrides[key]; ok {
