@@ -177,7 +177,8 @@ Link: [https://example.com/jam?a=1\&b=2](<https://example.com/jam?a=1&amp;b=2>)
 - [ ] Peregangan · area Kesehatan · repeats FREQ=DAILY from 2026-12-01
   - Done: 2026-12-19, 2026-12-20
   - Skipped: 2026-12-21
-  - Planned: 2026-12-21 for 2026-12-22
+  - Open: 2026-12-23
+  - Planned: 2026-12-21 for 2026-12-22, 2026-12-23 for 2026-12-24
 `)
 	wantText(t, "archived tasks", d.files["markdown/tasks/archived.md"], `# Archived tasks
 
@@ -289,7 +290,7 @@ Lancar
 		}
 	}
 	for table, want := range map[string]int{
-		"areas": 2, "achievements": 4, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 3, "dailyFocus": 1, "calendarEvents": 4, "calendarEventOccurrences": 2,
+		"areas": 2, "achievements": 4, "goals": 2, "milestones": 2, "goalProgressEntries": 2, "tasks": 4, "taskOccurrences": 4, "dailyFocus": 1, "calendarEvents": 4, "calendarEventOccurrences": 2,
 		"notes": 2, "inboxItems": 4, "affirmations": 2, "visionItems": 2, "wishlistItems": 2, "dailyLogs": 1, "reviews": 2, "timelineEvents": 2,
 	} {
 		if got := len(d.rows(t, table)); got != want {
