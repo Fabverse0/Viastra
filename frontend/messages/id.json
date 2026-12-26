@@ -1360,5 +1360,8 @@
 	"theme_text": "Berlaku di perangkat ini saja.",
 	"theme_system": "Ikuti perangkat",
 	"theme_light": "Terang",
-	"theme_dark": "Gelap"
+	"theme_dark": "Gelap",
+	"server_waking": "Servernya sedang bangun, biasanya sekitar satu menit.",
+	"server_waking_detail": "Viastra mencoba lagi sendiri. Tunggu sebentar.",
+	"server_starting": "Servernya masih bangun. Coba lagi sebentar lagi."
 }

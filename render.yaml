@@ -1,0 +1,48 @@
+# Render Blueprint for the backend. See docs/deploy.md and docs/adr/0026.
+# Values marked "sync: false" are asked for once, when the Blueprint is created.
+# Render ignores them on later syncs, so change them in the dashboard.
+# Render sets RENDER_GIT_COMMIT itself, and /api/live reports it.
+services:
+  - type: web
+    name: viastra-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: backend
+    # Must not touch the database: Render calls it every few seconds, and a free
+    # Neon database that is asked that often never sleeps.
+    healthCheckPath: /api/live
+    # GitHub Actions deploys, after the tests and the migrations.
+    autoDeployTrigger: "off"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      # Render expects port 10000.
+      - key: HTTP_ADDR
+        value: ":10000"
+      # The address in the browser, not the one of this service.
+      - key: APP_BASE_URL
+        value: https://viastra.pages.dev
+      # The pooled Neon address, the one with -pooler in the host.
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ALLOWED_EMAILS
+        sync: false
+      - key: INTEGRATION_ENCRYPTION_KEYS
+        sync: false
+      - key: JOBS_TOKEN
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: https://viastra.pages.dev
+      # Optional and left empty.
+      - key: MCP_TRUSTED_PROXIES
+        sync: false

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchForCache, isApiPath, shellMatchesBuild } from './rules.js';
+import { fetchForCache, isApiPath, isHostingFile, shellMatchesBuild } from './rules.js';
 
 describe('isApiPath', () => {
 	it.each(['/api', '/api/', '/api/me', '/api/events', '/api/auth/google/login'])(
@@ -13,6 +13,20 @@ describe('isApiPath', () => {
 		'leaves %s alone',
 		(path) => {
 			expect(isApiPath(path)).toBe(false);
+		}
+	);
+});
+
+describe('isHostingFile', () => {
+	// The hosting reads or redirects these, so asking for them would make the install fail.
+	it.each(['/_headers', '/_app/404.html'])('matches %s', (path) => {
+		expect(isHostingFile(path)).toBe(true);
+	});
+
+	it.each(['/', '/manifest.webmanifest', '/icon-192.png', '/_app/immutable/chunks/a.js'])(
+		'leaves %s alone',
+		(path) => {
+			expect(isHostingFile(path)).toBe(false);
 		}
 	);
 });

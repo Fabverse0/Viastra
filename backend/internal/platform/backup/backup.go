@@ -1,7 +1,8 @@
 // Package backup makes, checks and restores encrypted PostgreSQL dumps.
 //
 // A backup is a pg_dump custom-format archive inside a passphrase-encrypted age
-// file, so the age program can open it without Viastra.
+// file, so the age program can open it without Viastra. The database can be the
+// one on the laptop or a hosted one; everything else runs on the laptop.
 package backup
 
 import (
@@ -36,7 +37,9 @@ const (
 
 var (
 	// backupName matches only the files Create makes. Nothing else is ever removed.
-	backupName   = regexp.MustCompile(`^viastra-\d{8}T\d{6}Z-[A-Z2-7]{6}\.dump\.age$`)
+	backupName = regexp.MustCompile(`^viastra-(neon-)?\d{8}T\d{6}Z-[A-Z2-7]{6}\.dump\.age$`)
+	// checkName matches only the databases tryRestore makes.
+	checkName    = regexp.MustCompile(`^viastra_check_(\d{8}t\d{6}z)_[a-z2-7]{6}$`)
 	databaseName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 )
 
@@ -49,24 +52,48 @@ type Backup struct {
 	// Keep is how many backups stay in Dir after a new one is made.
 	Keep       int
 	Passphrase string
-	Postgres   Postgres
+	// Postgres is the server on the laptop. Restore writes to this one only.
+	Postgres Postgres
+	// Neon works on the backups of the hosted database, which are named, listed
+	// and removed apart from the laptop's.
+	Neon bool
+	// Remote dumps the hosted database. Only Create of a Neon backup needs it.
+	Remote Dump
 	// RepoDir is this public repository. Git must ignore backups stored inside it.
 	RepoDir string
 	// workFactor lowers the passphrase cost in tests. Zero keeps age's default.
 	workFactor int
 }
 
-// Create writes a new backup of database, checks it, and only then removes the
-// oldest ones. It returns a path whenever the new backup is good, even if an
-// error says that old ones were not removed.
+func (b Backup) prefix() string {
+	if b.Neon {
+		return "viastra-neon-"
+	}
+	return "viastra-"
+}
+
+// own reports whether name is a backup of the same database as this one's.
+func (b Backup) own(name string) bool {
+	return backupName.MatchString(name) && strings.HasPrefix(name, "viastra-neon-") == b.Neon
+}
+
+// Create writes a new backup, checks it, and only then removes the oldest ones.
+// It dumps database on the laptop, or the remote one for Neon, where database is
+// empty. A Neon backup must also restore on the laptop before it is kept. It
+// returns a path whenever the new backup is good, even if an error says that old
+// ones were not removed.
 func (b Backup) Create(ctx context.Context, database string) (string, error) {
-	if err := checkDatabaseName(database); err != nil {
-		return "", err
+	if !b.Neon {
+		if err := checkDatabaseName(database); err != nil {
+			return "", err
+		}
+	} else if b.Remote == nil || database != "" {
+		return "", errors.New("a Neon backup needs the remote database and no local one")
 	}
 	if err := os.MkdirAll(b.Dir, 0o700); err != nil {
 		return "", fmt.Errorf("create backup folder: %w", err)
 	}
-	name := "viastra-" + time.Now().UTC().Format(timeLayout) + "-" + rand.Text()[:6] + ".dump.age"
+	name := b.prefix() + time.Now().UTC().Format(timeLayout) + "-" + rand.Text()[:6] + ".dump.age"
 	if err := b.checkIgnored(ctx, name); err != nil {
 		return "", err
 	}
@@ -81,14 +108,24 @@ func (b Backup) Create(ctx context.Context, database string) (string, error) {
 	if err := b.Check(ctx, partial); err != nil {
 		return "", fmt.Errorf("check new backup: %w", err)
 	}
+	// Counted in the trial restore, so the hosted database is only ever dumped.
+	var users string
+	if b.Neon {
+		var err error
+		if users, err = b.tryRestore(ctx, partial); err != nil {
+			return "", fmt.Errorf("try to restore the new backup on the laptop: %w", err)
+		}
+	}
 	if err := os.Rename(partial, path); err != nil {
 		return "", fmt.Errorf("save backup: %w", err)
 	}
 
 	// A fresh or wiped database must not push out the backups that still hold data.
-	users, err := b.query(ctx, database, "SELECT count(*) FROM users")
-	if err != nil {
-		return path, fmt.Errorf("count users, so no older backup was removed: %w", err)
+	if !b.Neon {
+		var err error
+		if users, err = b.query(ctx, database, countUsers); err != nil {
+			return path, fmt.Errorf("count users, so no older backup was removed: %w", err)
+		}
 	}
 	if users == "0" {
 		return path, errNoUsers
@@ -97,6 +134,59 @@ func (b Backup) Create(ctx context.Context, database string) (string, error) {
 		return path, fmt.Errorf("remove old backups: %w", err)
 	}
 	return path, nil
+}
+
+const checkPrefix = "viastra_check_"
+
+const countUsers = "SELECT count(*) FROM users"
+
+// tryRestore loads the backup at path into a database made for this alone,
+// counts its users, and drops it again.
+func (b Backup) tryRestore(ctx context.Context, path string) (users string, err error) {
+	if err := b.dropLeftovers(ctx); err != nil {
+		return "", err
+	}
+	database := checkPrefix + strings.ToLower(time.Now().UTC().Format(timeLayout)+"_"+rand.Text()[:6])
+	if err := b.Postgres(ctx, nil, io.Discard, "createdb", "--template=template0", database); err != nil {
+		return "", err
+	}
+	defer func() {
+		// Even after Ctrl+C.
+		err = errors.Join(err, b.Postgres(context.WithoutCancel(ctx), nil, io.Discard, "dropdb", database))
+	}()
+	if err := b.load(ctx, path, database); err != nil {
+		return "", err
+	}
+	return b.query(ctx, database, countUsers)
+}
+
+// dropLeftovers removes the databases of trial restores that were killed. They
+// hold readable personal data. Recent ones may belong to a run that is still going.
+func (b Backup) dropLeftovers(ctx context.Context) error {
+	names, err := b.query(ctx, "postgres", "SELECT datname FROM pg_database WHERE starts_with(datname, '"+checkPrefix+"')")
+	if err != nil {
+		return err
+	}
+	for name := range strings.FieldsSeq(names) {
+		match := checkName.FindStringSubmatch(name)
+		if match == nil {
+			continue
+		}
+		made, err := time.Parse(timeLayout, strings.ToUpper(match[1]))
+		if err != nil || time.Since(made) < stalePartialAge {
+			continue
+		}
+		if err := b.Postgres(ctx, nil, io.Discard, "dropdb", name); err != nil {
+			return fmt.Errorf("drop what an older trial restore left: %w", err)
+		}
+	}
+	return nil
+}
+
+// load puts all of the backup into database in one transaction, so it gets
+// everything or nothing.
+func (b Backup) load(ctx context.Context, path, database string) error {
+	return b.read(ctx, path, io.Discard, "pg_restore", "--dbname="+database, "--single-transaction", "--no-owner")
 }
 
 // write stores a new dump at path and returns once it is on the disk.
@@ -128,7 +218,13 @@ func (b Backup) dump(ctx context.Context, w io.Writer, database string) error {
 	if err != nil {
 		return err
 	}
-	if err := b.Postgres(ctx, nil, encrypted, "pg_dump", "--format=custom", "--dbname="+database); err != nil {
+	source := b.Remote
+	if !b.Neon {
+		source = func(ctx context.Context, stdout io.Writer) error {
+			return b.Postgres(ctx, nil, stdout, "pg_dump", "--format=custom", "--dbname="+database)
+		}
+	}
+	if err := source(ctx, encrypted); err != nil {
 		// A full disk also breaks pg_dump's pipe. Report the cause.
 		if out.err != nil {
 			return out.err
@@ -226,8 +322,7 @@ func (b Backup) Restore(ctx context.Context, path, database string) (err error) 
 		}
 	}
 
-	// One transaction: the database gets everything or nothing.
-	return b.read(ctx, path, io.Discard, "pg_restore", "--dbname="+database, "--single-transaction", "--no-owner")
+	return b.load(ctx, path, database)
 }
 
 func (b Backup) query(ctx context.Context, database, sql string) (string, error) {
@@ -245,7 +340,7 @@ func (b Backup) Latest() (string, error) {
 	}
 	// ReadDir sorts by name, and the names start with the time.
 	for _, entry := range slices.Backward(entries) {
-		if entry.Type().IsRegular() && backupName.MatchString(entry.Name()) {
+		if entry.Type().IsRegular() && b.own(entry.Name()) {
 			return filepath.Join(b.Dir, entry.Name()), nil
 		}
 	}
@@ -267,13 +362,13 @@ func (b Backup) prune(current string) error {
 		if !entry.Type().IsRegular() {
 			continue
 		}
-		if backupName.MatchString(name) {
+		if b.own(name) {
 			if name < current {
 				older = append(older, name)
 			}
 			continue
 		}
-		if base, ok := strings.CutSuffix(name, partialSuffix); ok && backupName.MatchString(base) {
+		if base, ok := strings.CutSuffix(name, partialSuffix); ok && b.own(base) {
 			if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > stalePartialAge {
 				stale = append(stale, name)
 			}
@@ -299,7 +394,7 @@ func (b Backup) FutureDated() []string {
 	var names []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if backupName.MatchString(name) && strings.TrimPrefix(name, "viastra-")[:len(now)] > now {
+		if b.own(name) && strings.TrimPrefix(name, b.prefix())[:len(now)] > now {
 			names = append(names, name)
 		}
 	}

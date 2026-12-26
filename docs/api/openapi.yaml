@@ -173,6 +173,21 @@ paths:
         "503":
           description: The database does not answer.
           content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}
+  /api/live:
+    get:
+      tags: [Operations]
+      operationId: checkLive
+      summary: Check that the server answers
+      description: |
+        For the hosting platform, a pinger that keeps a free server awake, the web app while the
+        server wakes up, and the deploy workflow. It does not ask the database, so calling it often
+        does not keep a sleeping database awake.
+      security: []
+      responses:
+        "200":
+          description: The server answers.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Live"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
   /api/internal/jobs/run:
     post:
       tags: [Operations]
@@ -4220,6 +4235,15 @@ components:
       properties:
         status: {type: string, enum: [ok, degraded]}
         database: {type: string, enum: [ok, unavailable]}
+    Live:
+      type: object
+      required: [status, version]
+      additionalProperties: false
+      properties:
+        status: {type: string, enum: [ok]}
+        version:
+          type: string
+          description: The commit that the server was built from, or `unknown`.
     User:
       type: object
       required: [id, email, name, timeZone, locale]

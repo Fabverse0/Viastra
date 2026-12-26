@@ -87,6 +87,7 @@ func docsConfig(t *testing.T) config.Config {
 		AllowedEmails: docsEmails, IntegrationKeys: docsKeys(t), JobsToken: secret.New(docsJobsToken),
 		PushKey: docsPushKey(t), PushSubject: "https://viastra.example",
 		MCPTrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+		Version:           "unused",
 	}
 	for field, value := range reflect.ValueOf(cfg).Fields() {
 		if value.IsZero() {

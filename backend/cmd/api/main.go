@@ -99,6 +99,7 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	if err != nil {
 		return nil, err
 	}
+	router.Get("/api/live", httpserver.LiveHandler(cfg.Version))
 	authService := auth.NewService(pool, cfg.AllowedEmails)
 	authHandler := auth.NewHandler(
 		authService,

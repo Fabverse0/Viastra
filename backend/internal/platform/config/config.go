@@ -40,6 +40,8 @@ type Config struct {
 	PushKey *webpush.Key
 	// PushSubject tells push services whom to contact, as a mailto: or https: URL.
 	PushSubject string
+	// Version is the commit that Render built, and "unknown" elsewhere.
+	Version string
 }
 
 // Load reads the process environment and reports every invalid setting at once.
@@ -60,6 +62,7 @@ func Load() (Config, error) {
 		DatabaseURL:        required("DATABASE_URL"),
 		GoogleClientID:     required("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: required("GOOGLE_CLIENT_SECRET"),
+		Version:            getOr("RENDER_GIT_COMMIT", "unknown"),
 	}
 
 	if cfg.Env != "development" && cfg.Env != "production" {

@@ -27,6 +27,9 @@ type Settings struct {
 	Passphrase   string
 	databaseURL  string
 	postgresPort string
+	// The hosted database's address, and what is wrong with its line in .env.
+	neonURL    string
+	neonURLErr error
 }
 
 // ProjectDir returns the folder holding docker-compose.yml, at or above start.
@@ -70,6 +73,10 @@ func Load(projectDir string, getenv func(string) string) (Settings, error) {
 		Passphrase:   get("BACKUP_PASSPHRASE", ""),
 		databaseURL:  get("DATABASE_URL", ""),
 		postgresPort: get("POSTGRES_PORT", "5434"),
+	}
+	// Read apart from the others: a bad line here must not stop a laptop backup.
+	if s.neonURL = strings.TrimSpace(getenv(NeonURLKey)); s.neonURL == "" {
+		s.neonURL, s.neonURLErr = dotenvValue(file[NeonURLKey])
 	}
 	keep := get("BACKUP_KEEP", strconv.Itoa(defaultKeep))
 	if err := errors.Join(bad...); err != nil {
@@ -115,6 +122,17 @@ func (s Settings) Database() (string, error) {
 	}
 	name := strings.TrimPrefix(u.Path, "/")
 	return name, checkDatabaseName(name)
+}
+
+// Neon is the hosted database, taken from BACKUP_NEON_URL.
+func (s Settings) Neon() (Remote, error) {
+	if s.neonURLErr != nil {
+		return Remote{}, fmt.Errorf("%s in .env: %w", NeonURLKey, s.neonURLErr)
+	}
+	if s.neonURL == "" {
+		return Remote{}, errors.New(NeonURLKey + " is required, set it in .env to the direct address of the Neon database")
+	}
+	return parseRemote(s.neonURL)
 }
 
 // readDotenv returns the text after "=" for each key.

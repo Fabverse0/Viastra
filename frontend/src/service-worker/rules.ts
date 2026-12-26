@@ -4,6 +4,11 @@ export function isApiPath(pathname: string) {
 	return pathname === '/api' || pathname.startsWith('/api/');
 }
 
+/** Cloudflare reads _headers itself, and redirects an address that ends in .html. */
+export function isHostingFile(pathname: string) {
+	return pathname.endsWith('/_headers') || pathname.endsWith('/404.html');
+}
+
 /** A redirect or an error page must never be stored under the address that was asked for. */
 export async function fetchForCache(
 	path: string,
