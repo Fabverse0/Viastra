@@ -12,7 +12,7 @@
 
 	let { date, areas }: { date: string; areas: Area[] } = $props();
 
-	const LIMIT = 5;
+	const LIMIT = 4;
 
 	const calendar = useResource((signal) => getCalendar({ from: date, to: date }, { signal }));
 	const entries = $derived(calendar.data && agendaOf(calendar.data, date));
@@ -40,7 +40,7 @@
 					<div class="min-w-0">
 						<!-- The addresses are resolved in hrefOf. -->
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-						<a href={hrefOf(entry)} class={['title', entry.done && 'done']}>{entry.title}</a>
+						<a href={hrefOf(entry)} class={['title line-clamp-3', entry.done && 'done']}>{entry.title}</a>
 						<p class="flex flex-wrap gap-x-2 text-caption text-muted-foreground tabular-nums">
 							{#each entry.details as detail, index (index)}
 								<span class="wrap-anywhere">{detail}</span>
@@ -75,7 +75,6 @@
 		padding-block: 0.375rem;
 	}
 	.title {
-		display: block;
 		font-weight: 600;
 		line-height: 1.3;
 		overflow-wrap: anywhere;

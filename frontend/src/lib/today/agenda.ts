@@ -12,7 +12,7 @@ export type AgendaEntry = {
 	areaId: string | null;
 	/** An hour, or a word when it takes the whole day or began earlier. */
 	start: string;
-	/** Until when, and from where it was moved. */
+	/** Until when, and from which day an event was moved. The list of tasks says that of a task. */
 	details: string[];
 	done: boolean;
 	startsAt: string | null;
@@ -46,7 +46,7 @@ function entryOf(
 	if (startTime === null) start = m.today_calendar_all_day();
 	else if (from < date) start = m.today_calendar_continued();
 	const origin =
-		moved && occurrenceDate !== null && occurrenceDate !== from
+		type === 'event' && moved && occurrenceDate !== null && occurrenceDate !== from
 			? m.today_calendar_moved({ date: formatNearDay(occurrenceDate, date) })
 			: '';
 	return {

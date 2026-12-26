@@ -127,7 +127,7 @@ describe('agendaOf', () => {
 		]);
 	});
 
-	it('says from which day something was moved', () => {
+	it('says from which day an event was moved', () => {
 		const moved = { occurrenceDate: '2027-01-01', moved: true };
 		const later = { occurrenceDate: date, moved: true };
 		expect(

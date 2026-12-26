@@ -274,7 +274,7 @@
 	@media (width >= 48rem) {
 		.board {
 			gap: 0.875rem;
-			grid-template-areas: 'sky sky' 'focus tasks' 'calendar rest' 'log rest' 'goal goal';
+			grid-template-areas: 'sky sky' 'focus tasks' 'calendar log' 'goal goal' 'rest rest';
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
