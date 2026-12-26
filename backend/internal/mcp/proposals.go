@@ -259,12 +259,29 @@ func (s *Service) checkDraft(ctx context.Context, from caller, input draft) (mcp
 	if params.Title, ok = request.SingleLine(input.title, maxTitleRunes); !ok || !utf8.ValidString(input.title) {
 		return params, refusal(fmt.Sprintf("The title must be one line of 1 to %d characters.", maxTitleRunes))
 	}
+	if !strings.ContainsFunc(params.Title, func(r rune) bool {
+		return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
+	}) {
+		return params, refusal("The title needs at least one visible character.")
+	}
 	params.Content = strings.ReplaceAll(input.content, "\r\n", "\n")
 	if utf8.RuneCountInString(params.Content) > maxContentRunes || !utf8.ValidString(params.Content) {
 		return params, refusal(fmt.Sprintf("The text must be at most %d characters.", maxContentRunes))
 	}
 	if hasHidden(params.Title) || hasHidden(params.Content) {
 		return params, refusal("The text has invisible or control characters. Leave them out, so that the user sees all of it.")
+	}
+	const maxBlankLines = 2
+	blankLines := 0
+	for line := range strings.SplitSeq(params.Content, "\n") {
+		if strings.TrimSpace(line) != "" {
+			blankLines = 0
+			continue
+		}
+		blankLines++
+		if blankLines > maxBlankLines {
+			return params, refusal("Use at most two consecutive blank lines.")
+		}
 	}
 	err := s.gate.Look(ctx, from.grant, func(view *gate.View) error {
 		if input.area != "" {
