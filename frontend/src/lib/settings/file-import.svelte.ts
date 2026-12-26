@@ -29,10 +29,12 @@ export class FileImport<Report extends { dryRun: boolean }> {
 		if (!file || this.action.pending) return;
 		this.preview = undefined;
 		this.done = undefined;
-		await this.action.run(async () => {
-			const report = await this.#send(file);
-			if (file === this.file && report.dryRun) this.preview = { file, report };
-		});
+		await this.action.run(
+			() => this.#send(file),
+			(report) => {
+				if (file === this.file && report.dryRun) this.preview = { file, report };
+			}
+		);
 	}
 
 	/** Resolves to whether the file was imported. */
