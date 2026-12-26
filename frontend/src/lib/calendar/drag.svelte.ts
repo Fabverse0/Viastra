@@ -185,7 +185,8 @@ function scrollNear(x: number, y: number): boolean {
 		.find((element) => element !== null);
 	if (!box) return false;
 	const { top, bottom } = box.getBoundingClientRect();
-	const head = Number(box.dataset.scroller) || 0;
+	// The names of the days stay at the top.
+	const head = box.firstElementChild?.clientHeight ?? 0;
 	const near = y < top + head + EDGE ? y - top - head - EDGE : Math.max(0, y - bottom + EDGE);
 	if (near === 0) return false;
 	const before = box.scrollTop;

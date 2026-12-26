@@ -110,7 +110,7 @@
 	bind:this={box}
 	class={['hours', scroll, { single: wide }]}
 	style:--days={days.length}
-	data-scroller={scroll === 'box' ? (head?.offsetHeight ?? 0) : undefined}
+	data-scroller={scroll === 'box' ? '' : undefined}
 	role="group"
 	aria-label={m.calendar_hours_label()}
 >
