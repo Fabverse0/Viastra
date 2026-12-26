@@ -29,7 +29,7 @@ Agent yang dipakai hanya Claude Code dan Codex.
 backend/
   cmd/api/          entry point server
   internal/         satu modul per domain
-    auth/ areas/ goals/ tasks/ inbox/ dailylog/ notes/ timeline/
+    auth/ areas/ goals/ tasks/ calendar/ inbox/ dailylog/ notes/ timeline/
     reviews/ summaries/ notifications/ search/ export/ manifesting/ links/ live/
     achievements/   Fase 3
     integrations/   Fase 2 ke atas, satu subfolder per provider
