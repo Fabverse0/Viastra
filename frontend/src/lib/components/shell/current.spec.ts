@@ -5,6 +5,7 @@ it.each([
 	['/(app)', '/(app)', 'page'],
 	['/(app)', '/(app)/log/[date]', 'true'],
 	['/(app)', '/(app)/tasks', undefined],
+	['/(app)/calendar', '/(app)/calendar', 'page'],
 	['/(app)/tasks', '/(app)/tasks', 'page'],
 	['/(app)/tasks', '/(app)/tasks/[id]', 'true'],
 	['/(app)/goals', '/(app)/goals/import', 'true'],

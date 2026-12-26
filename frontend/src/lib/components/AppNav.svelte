@@ -21,7 +21,7 @@
 	import { currentState } from './shell/current.js';
 	import MoreDialog from './shell/MoreDialog.svelte';
 	import OfflineNote from './shell/OfflineNote.svelte';
-	import { goals, more, pill, settings, tasks, today, type Place } from './shell/places.js';
+	import { calendar, more, pill, settings, tasks, today, type Place } from './shell/places.js';
 	import Dialog from './ui/Dialog.svelte';
 
 	let {
@@ -162,9 +162,9 @@
 					</a>
 				</li>
 				<li>
-					<a href={resolve(goals.route)} aria-current={marked(goals)}>
-						<goals.icon weight="bold" aria-hidden="true" />
-						{goals.label()}
+					<a href={resolve(calendar.route)} aria-current={marked(calendar)}>
+						<calendar.icon weight="bold" aria-hidden="true" />
+						{calendar.label()}
 					</a>
 				</li>
 				<li>
