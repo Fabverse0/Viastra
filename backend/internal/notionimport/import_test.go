@@ -3,6 +3,7 @@ package notionimport
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
@@ -570,6 +571,45 @@ func TestTwoPagesWithOneID(t *testing.T) {
 		entry{"C/P " + idA + ".md", "# P\n\nsecond"}), false)
 	if got.Notes != 1 || fmt.Sprint(got.LeftOut) != "[{P duplicate}]" || owner.notes(t)["P"].body != "first" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// The router gives every body a short time. An upload of 100 MB takes longer, so the
+// handler has to take its own.
+func TestSlowUploadOutlivesTheDeadlineOfTheRouter(t *testing.T) {
+	app := newTestApp(t)
+	owner := app.signIn(t, "owner")
+	file := zipOf(t, entry{"P " + startID + ".md", "# P\n\nx"})
+	// Only a real connection has a deadline.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
+			t.Error(err)
+		}
+		app.router.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	body, upload := io.Pipe()
+	defer func() { _ = upload.Close() }()
+	go func() {
+		_, _ = upload.Write(file[:len(file)/2])
+		time.Sleep(time.Second)
+		_, _ = upload.Write(file[len(file)/2:])
+		_ = upload.Close()
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+importPath, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Cookie", "viastra_session="+owner.token)
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if text, err := io.ReadAll(resp.Body); resp.StatusCode != http.StatusOK || err != nil {
+		t.Errorf("slow upload = %d %s %v", resp.StatusCode, text, err)
 	}
 }
 
