@@ -366,13 +366,14 @@ Rancangan ini bisa berubah dan bertambah.
 | Bagian | Layanan |
 | --- | --- |
 | Development | Docker Compose di laptop |
-| Frontend | Cloudflare Pages |
-| Backend | Koyeb (cadangan: Render) |
-| Database | Neon |
-| Pemicu job | cron-job.org atau GitHub Actions |
+| Frontend | Cloudflare Pages, yang juga meneruskan `/api` ke backend |
+| Backend | Render (web service gratis, Docker, Singapore) |
+| Database | Neon (PostgreSQL 19, Singapore) |
+| Deploy | GitHub Actions, setelah CI lulus di `main` |
+| Pemicu job | cron-job.org |
 | Jangka panjang (opsional) | Oracle Cloud Always Free atau VPS |
 
-Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
+Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang. Koyeb tidak dipakai karena tidak lagi punya paket gratis. Tidak ada kartu pembayaran di layanan mana pun. Langkahnya ada di `docs/deploy.md`, alasannya di ADR 0026.
 
 ---
 
@@ -462,3 +463,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang.
 | 2026-12-26 | GitHub dan WakaTime disambungkan dengan token yang ditempel pengguna. Repo private dan fork tidak tampil di Jejak sampai dinyalakan. Angka harian yang berubah ditulis sebagai kejadian baru, dan yang terakhir yang ditampilkan. Lihat ADR 0023. |
 | 2026-12-26 | Kiriman ke Obsidian masuk ke satu folder di repo GitHub yang wajib private. Bagiannya dipilih pengguna dan mood terpisah. Isi yang sudah terkirim tetap ada di riwayat Git. Lihat ADR 0025. |
 | 2026-12-26 | Ada tema gelap. Pilihannya mengikuti perangkat, terang, atau gelap, dan disimpan per perangkat, bukan di akun, karena HP dan laptop dipakai di tempat yang cahayanya berbeda. |
+| 2026-12-26 | Backend di Render, bukan Koyeb yang tidak lagi punya paket gratis. Frontend di `viastra.pages.dev` dan database di Neon. GitHub Actions menjalankan migration lalu deploy setelah CI lulus, dan cron-job.org memanggil Render langsung. Lihat ADR 0026. |
