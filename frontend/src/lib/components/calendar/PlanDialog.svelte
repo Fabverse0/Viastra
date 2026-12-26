@@ -10,6 +10,7 @@
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import { Action, useResource } from '#lib/data/resource.svelte.js';
+	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatNearDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import CalendarError from './CalendarError.svelte';
@@ -43,12 +44,16 @@
 	const isChanged = item !== undefined && isOccurrence && (item.moved || item.startTime !== null);
 
 	// A due task can already have a plan on another day. Use it until the user edits the form.
-	const form = $derived.by(() => {
-		if (edited) return edited;
+	const proposed = $derived.by(() => {
 		if (entry?.kind !== 'deadline' || !plan || plan.date < board.today) return initialForm;
 		const { date, startTime, endTime } = plan;
 		return { date, hasHours: true, startTime, endTime };
 	});
+	const form = $derived(edited ?? proposed);
+	// Back to another page takes this dialog with it, so it asks first.
+	guardUnsaved(
+		() => open && edited !== undefined && JSON.stringify(edited) !== JSON.stringify(proposed)
+	);
 
 	function editPlan(fields: Partial<PlanForm>) {
 		edited = { ...form, ...fields };

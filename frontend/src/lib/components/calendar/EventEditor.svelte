@@ -4,7 +4,13 @@
 	import { getEvent, patchEvent, type CalendarEvent } from '#lib/api/calendar.js';
 	import { describeRule } from '#lib/tasks/describe.js';
 	import { buildRule, parseRule } from '#lib/tasks/recurrence.js';
-	import { endsTooEarly, shownDate, type EventForm, type Times } from '#lib/calendar/event-form.js';
+	import {
+		endsTooEarly,
+		occurrenceTimes,
+		shownDate,
+		type EventForm,
+		type Times
+	} from '#lib/calendar/event-form.js';
 	import { showTime } from '#lib/calendar/hours.js';
 	import { showUndo } from '#lib/calendar/undo.js';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
@@ -12,6 +18,7 @@
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { Action, useResource } from '#lib/data/resource.svelte.js';
+	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { formatDay } from '#lib/dates.js';
 	import { choosableAreas } from '#lib/goals/areas.js';
 	import { areaLabel } from '#lib/goals/describe.js';
@@ -61,6 +68,12 @@
 	let draft = $state.raw<SeriesDraft>();
 	/** What was typed for one occurrence. This editor can be opened for another one later. */
 	let edited = $state.raw<{ date: string | null; times: Times }>();
+	// The series has a guard of its own, in EventDraft.
+	guardUnsaved(() => {
+		if (!event.data || !edited?.date) return false;
+		const stored = occurrenceTimes(event.data, edited.date);
+		return JSON.stringify(edited.times) !== JSON.stringify(stored);
+	});
 	let chosen = $state<'one' | 'all'>();
 	const scope = $derived(chosen ?? (occurrenceDate === null || draft?.changed ? 'all' : 'one'));
 	const repeats = $derived(event.data?.recurrenceRule !== null);
