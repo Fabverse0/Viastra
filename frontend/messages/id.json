@@ -976,7 +976,6 @@
 	"calendar_others_stay": "{text}. Tanggal lainnya tetap.",
 	"calendar_unplanned": "{title} dilepas dari kalender",
 	"calendar_put_back": "{title} kembali ke jadwal semula",
-	"calendar_moving": "Memindahkan {title}",
 	"calendar_agenda_empty": "Belum ada apa-apa dari {from} sampai {to}.",
 	"calendar_agenda_earlier": "Muat yang lebih awal",
 	"calendar_agenda_later": "Muat yang berikutnya",

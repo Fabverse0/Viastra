@@ -3,6 +3,7 @@
 	import { getBoard } from '#lib/calendar/board.js';
 	import { entryLabel } from '#lib/calendar/describe.js';
 	import { isGoal, type Entry } from '#lib/calendar/entries.js';
+	import { addDays, daysBetween } from '#lib/dates.js';
 	import EntryMark from './EntryMark.svelte';
 
 	let { entry, day }: { entry: Entry; day: string } = $props();
@@ -20,7 +21,14 @@
 	style:--soft={areaTones[area?.color ?? 'gray'].soft}
 	{@attach board.drag.move(
 		() => board.sourceOf(entry),
-		(slot) => board.drop(entry, slot)
+		(slot) =>
+			board.drop(
+				entry,
+				// A later day of something longer was grabbed, so its first day comes earlier.
+				typeof slot.start === 'number'
+					? slot
+					: { ...slot, date: addDays(slot.date, daysBetween(day, entry.firstDay)) }
+			)
 	)}
 >
 	<EntryMark {entry} />

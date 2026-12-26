@@ -976,7 +976,6 @@
 	"calendar_others_stay": "{text}. The other dates stay.",
 	"calendar_unplanned": "{title} is off the calendar",
 	"calendar_put_back": "{title} is back where it was",
-	"calendar_moving": "Moving {title}",
 	"calendar_agenda_empty": "Nothing from {from} to {to} yet.",
 	"calendar_agenda_earlier": "Load earlier days",
 	"calendar_agenda_later": "Load later days",

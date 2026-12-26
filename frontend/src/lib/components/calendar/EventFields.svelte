@@ -3,10 +3,11 @@
 	import AreaIcon from '#lib/components/ui/AreaIcon.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { areaTones } from '#lib/areas/look.js';
-	import { firstDate, type EventForm } from '#lib/calendar/event-form.js';
+	import { firstDate, withStart, type EventForm } from '#lib/calendar/event-form.js';
 	import { areaLabel } from '#lib/goals/describe.js';
 	import Markdown from '#lib/markdown/Markdown.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import PlanFields from './PlanFields.svelte';
 	import RepeatFields from './RepeatFields.svelte';
 	import TimeFields from './TimeFields.svelte';
 
@@ -14,6 +15,7 @@
 		form = $bindable(),
 		areas,
 		today,
+		task = false,
 		customRule = null,
 		startsReading = false
 	}: {
@@ -21,6 +23,8 @@
 		/** Areas that can be chosen. Include the one that is chosen now, even from the archive. */
 		areas: Area[];
 		today: string;
+		/** A task has a plan on one day, so it does not repeat or last whole days here. */
+		task?: boolean;
 		/** The stored rule, when the form cannot show it. */
 		customRule?: string | null;
 		/** Shows notes that are there already as they look, instead of as Markdown. */
@@ -46,59 +50,70 @@
 		/>
 	</div>
 
-	<div role="group" aria-label={m.event_when()}>
-		<label class="choice">
-			<input type="checkbox" bind:checked={form.allDay} />
-			{m.event_all_day()}
-		</label>
-		<div class="mt-1.5">
-			<TimeFields
-				times={form}
-				allDay={form.allDay}
-				onchange={({ startDate, startTime, endDate, endTime }) =>
-					Object.assign(form, { startDate, startTime, endDate, endTime })}
-			/>
-		</div>
-	</div>
-
-	<div role="group" aria-label={m.event_repeats()}>
-		{#if customRule !== null}
-			<div class="flex flex-wrap gap-x-6">
-				{#each [{ value: 'custom', label: m.event_custom_rule }, { value: 'repeat', label: m.event_repeats }, { value: 'once', label: m.task_once }] as { value, label } (value)}
-					<label class="choice">
-						<input type="radio" bind:group={form.schedule} {value} />
-						{label()}
-					</label>
-				{/each}
-			</div>
-			{#if form.schedule === 'custom'}
-				<p class="text-caption wrap-anywhere text-ink-soft">
-					{m.event_custom_detail({ rule: customRule })}
-				</p>
-			{/if}
-		{:else}
+	{#if task}
+		<PlanFields
+			date={form.startDate}
+			startTime={form.startTime}
+			endTime={form.endTime}
+			ondate={(date) => Object.assign(form, withStart(form, date, form.startTime))}
+			onstart={(time) => Object.assign(form, withStart(form, form.startDate, time))}
+			onend={(time) => (form.endTime = time)}
+		/>
+	{:else}
+		<div role="group" aria-label={m.event_when()}>
 			<label class="choice">
-				<input
-					type="checkbox"
-					bind:checked={
-						() => form.schedule === 'repeat',
-						(checked) => (form.schedule = checked ? 'repeat' : 'once')
-					}
-				/>
-				{m.event_repeats()}
+				<input type="checkbox" bind:checked={form.allDay} />
+				{m.event_all_day()}
 			</label>
-		{/if}
-		{#if form.schedule === 'repeat'}
 			<div class="mt-1.5">
-				<RepeatFields
-					bind:repeat={form.repeat}
-					start={form.startDate}
-					first={firstDate(form)}
-					{today}
+				<TimeFields
+					times={form}
+					allDay={form.allDay}
+					onchange={({ startDate, startTime, endDate, endTime }) =>
+						Object.assign(form, { startDate, startTime, endDate, endTime })}
 				/>
 			</div>
-		{/if}
-	</div>
+		</div>
+
+		<div role="group" aria-label={m.event_repeats()}>
+			{#if customRule !== null}
+				<div class="flex flex-wrap gap-x-6">
+					{#each [{ value: 'custom', label: m.event_custom_rule }, { value: 'repeat', label: m.event_repeats }, { value: 'once', label: m.task_once }] as { value, label } (value)}
+						<label class="choice">
+							<input type="radio" bind:group={form.schedule} {value} />
+							{label()}
+						</label>
+					{/each}
+				</div>
+				{#if form.schedule === 'custom'}
+					<p class="text-caption wrap-anywhere text-ink-soft">
+						{m.event_custom_detail({ rule: customRule })}
+					</p>
+				{/if}
+			{:else}
+				<label class="choice">
+					<input
+						type="checkbox"
+						bind:checked={
+							() => form.schedule === 'repeat',
+							(checked) => (form.schedule = checked ? 'repeat' : 'once')
+						}
+					/>
+					{m.event_repeats()}
+				</label>
+			{/if}
+			{#if form.schedule === 'repeat'}
+				<div class="mt-1.5">
+					<RepeatFields
+						bind:repeat={form.repeat}
+						start={form.startDate}
+						first={firstDate(form)}
+						{today}
+					/>
+				</div>
+			{/if}
+		</div>
+	{/if}
 
 	<fieldset>
 		<legend class="label">{m.event_area()}</legend>
