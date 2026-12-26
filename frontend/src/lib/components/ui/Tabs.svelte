@@ -102,4 +102,10 @@
 			font-size: 0.875rem;
 		}
 	}
+	/* Three tabs with long English names fit on the narrowest phone. */
+	@media (width < 22.5rem) {
+		button {
+			padding-inline: 0.5625rem;
+		}
+	}
 </style>

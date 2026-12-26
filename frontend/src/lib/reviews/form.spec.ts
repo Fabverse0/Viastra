@@ -22,6 +22,8 @@ describe('reviewChanges', () => {
 it('keeps a focus on one line', () => {
 	expect(oneLine('Tidur\r\ncukup\tya')).toBe('Tidur cukup ya');
 	expect(oneLine('Tidur ')).toBe('Tidur ');
+	// What a word processor or a PDF leaves in copied text, and the backend refuses.
+	expect(oneLine('Tidur\u000bcukup\u2028ya\u0000')).toBe('Tidur cukup ya ');
 });
 
 describe('reviewState', () => {

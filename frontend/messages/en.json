@@ -801,6 +801,7 @@
 	"achievement_draft_manual": "The browser does not allow copying by itself. The text is selected, so you can copy it now.",
 	"achievement_draft_reset": "Put the text together again",
 	"achievement_draft_restore": "Bring back my version",
+	"achievement_link_too_long": "This address is longer than 2,000 characters, so it cannot be stored whole. Use a shorter one.",
 	"review_range": "{from} to {to}",
 	"review_kind": "Kind of review",
 	"review_weekly": "Weekly",
