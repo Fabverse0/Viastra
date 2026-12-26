@@ -186,3 +186,20 @@ func TestEventsAfterMovingZone(t *testing.T) {
 		t.Errorf("a plan is on the user's own day, got %+v", planned)
 	}
 }
+
+// 06:30 UTC is the second 01:30 of that night in New York.
+func TestChangingOneSideKeepsTheOther(t *testing.T) {
+	a := newApp(t).signIn(t, "owner", "Asia/Jakarta")
+	for _, tc := range []struct{ change, starts, ends string }{
+		{`{"endTime":"04:00","endDate":"2027-11-07"}`, "06:30", "09:00"},
+		{`{"endTime":"01:45"}`, "06:30", "06:45"}, // Not before the start, which was the first 01:45.
+		{`{"startTime":"23:00"}`, "03:00", "06:50"},
+		{`{"startTime":"01:30","endTime":"01:50","title":"Same"}`, "06:30", "06:50"},
+	} {
+		path := eventsPath + "/" + a.addIn(t, "Asia/Jakarta", "America/New_York", event("Night", "2027-11-07", "13:30", "2027-11-07", "13:50"))
+		got := read[Event](t, a, http.MethodPatch, path, tc.change)
+		if starts, ends := got.StartsAt.Format("15:04"), got.EndsAt.Format("15:04"); starts != tc.starts || ends != tc.ends {
+			t.Errorf("after %s = %s to %s UTC, want %s to %s", tc.change, starts, ends, tc.starts, tc.ends)
+		}
+	}
+}

@@ -29,8 +29,10 @@ RETURNING *;
 
 -- name: ListEventsBetween :many
 -- What goes on between two instants, or on the whole days that they bound. Every
--- repeating event is in it, because an occurrence can be moved to before its start.
-SELECT * FROM calendar_events
+-- repeating event is in it, because an occurrence can be moved to before its start. Notes
+-- are left out, because they can be long.
+SELECT id, area_id, title, starts_at, ends_at, start_date, end_date, start_time, end_time, recurrence_rule
+FROM calendar_events
 WHERE user_id = sqlc.arg(user_id) AND archived_at IS NULL
   AND (recurrence_rule IS NOT NULL
        OR starts_at < sqlc.arg(until)::timestamptz AND ends_at > sqlc.arg(since)::timestamptz
@@ -38,5 +40,5 @@ WHERE user_id = sqlc.arg(user_id) AND archived_at IS NULL
 ORDER BY id;
 
 -- name: LookUpEvents :many
-SELECT * FROM calendar_events
+SELECT id, title, starts_at, start_date, archived_at FROM calendar_events
 WHERE user_id = sqlc.arg(user_id) AND id = ANY(sqlc.arg(ids)::uuid[]);

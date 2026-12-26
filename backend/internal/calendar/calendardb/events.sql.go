@@ -159,7 +159,8 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Calen
 }
 
 const listEventsBetween = `-- name: ListEventsBetween :many
-SELECT id, user_id, area_id, title, notes, starts_at, ends_at, start_date, end_date, created_at, updated_at, archived_at, start_time, end_time, recurrence_rule FROM calendar_events
+SELECT id, area_id, title, starts_at, ends_at, start_date, end_date, start_time, end_time, recurrence_rule
+FROM calendar_events
 WHERE user_id = $1 AND archived_at IS NULL
   AND (recurrence_rule IS NOT NULL
        OR starts_at < $2::timestamptz AND ends_at > $3::timestamptz
@@ -175,9 +176,23 @@ type ListEventsBetweenParams struct {
 	FromDate pgtype.Date
 }
 
+type ListEventsBetweenRow struct {
+	ID             pgtype.UUID
+	AreaID         pgtype.UUID
+	Title          string
+	StartsAt       pgtype.Timestamptz
+	EndsAt         pgtype.Timestamptz
+	StartDate      pgtype.Date
+	EndDate        pgtype.Date
+	StartTime      pgtype.Time
+	EndTime        pgtype.Time
+	RecurrenceRule pgtype.Text
+}
+
 // What goes on between two instants, or on the whole days that they bound. Every
-// repeating event is in it, because an occurrence can be moved to before its start.
-func (q *Queries) ListEventsBetween(ctx context.Context, arg ListEventsBetweenParams) ([]CalendarEvent, error) {
+// repeating event is in it, because an occurrence can be moved to before its start. Notes
+// are left out, because they can be long.
+func (q *Queries) ListEventsBetween(ctx context.Context, arg ListEventsBetweenParams) ([]ListEventsBetweenRow, error) {
 	rows, err := q.db.Query(ctx, listEventsBetween,
 		arg.UserID,
 		arg.Until,
@@ -189,22 +204,17 @@ func (q *Queries) ListEventsBetween(ctx context.Context, arg ListEventsBetweenPa
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CalendarEvent
+	var items []ListEventsBetweenRow
 	for rows.Next() {
-		var i CalendarEvent
+		var i ListEventsBetweenRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.UserID,
 			&i.AreaID,
 			&i.Title,
-			&i.Notes,
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.StartDate,
 			&i.EndDate,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ArchivedAt,
 			&i.StartTime,
 			&i.EndTime,
 			&i.RecurrenceRule,
@@ -220,7 +230,7 @@ func (q *Queries) ListEventsBetween(ctx context.Context, arg ListEventsBetweenPa
 }
 
 const lookUpEvents = `-- name: LookUpEvents :many
-SELECT id, user_id, area_id, title, notes, starts_at, ends_at, start_date, end_date, created_at, updated_at, archived_at, start_time, end_time, recurrence_rule FROM calendar_events
+SELECT id, title, starts_at, start_date, archived_at FROM calendar_events
 WHERE user_id = $1 AND id = ANY($2::uuid[])
 `
 
@@ -229,31 +239,29 @@ type LookUpEventsParams struct {
 	Ids    []pgtype.UUID
 }
 
-func (q *Queries) LookUpEvents(ctx context.Context, arg LookUpEventsParams) ([]CalendarEvent, error) {
+type LookUpEventsRow struct {
+	ID         pgtype.UUID
+	Title      string
+	StartsAt   pgtype.Timestamptz
+	StartDate  pgtype.Date
+	ArchivedAt pgtype.Timestamptz
+}
+
+func (q *Queries) LookUpEvents(ctx context.Context, arg LookUpEventsParams) ([]LookUpEventsRow, error) {
 	rows, err := q.db.Query(ctx, lookUpEvents, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CalendarEvent
+	var items []LookUpEventsRow
 	for rows.Next() {
-		var i CalendarEvent
+		var i LookUpEventsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.UserID,
-			&i.AreaID,
 			&i.Title,
-			&i.Notes,
 			&i.StartsAt,
-			&i.EndsAt,
 			&i.StartDate,
-			&i.EndDate,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 			&i.ArchivedAt,
-			&i.StartTime,
-			&i.EndTime,
-			&i.RecurrenceRule,
 		); err != nil {
 			return nil, err
 		}
