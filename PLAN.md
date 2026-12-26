@@ -367,7 +367,7 @@ Rancangan ini bisa berubah dan bertambah.
 | --- | --- |
 | Development | Docker Compose di laptop |
 | Frontend | Cloudflare Pages, yang juga meneruskan `/api` ke backend |
-| Backend | Render (web service gratis, Docker, Singapore) |
+| Backend | Railway (paket gratis, Docker) |
 | Database | Neon (PostgreSQL 19, Singapore) |
 | Deploy | GitHub Actions, setelah CI lulus di `main` |
 | Pemicu job | cron-job.org |
@@ -465,3 +465,4 @@ Karena semuanya dibungkus Docker, pindah penyedia cukup dengan deploy ulang. Koy
 | 2026-12-26 | Ada tema gelap. Pilihannya mengikuti perangkat, terang, atau gelap, dan disimpan per perangkat, bukan di akun, karena HP dan laptop dipakai di tempat yang cahayanya berbeda. |
 | 2026-12-26 | Backend di Render, bukan Koyeb yang tidak lagi punya paket gratis. Frontend di `viastra.pages.dev` dan database di Neon. GitHub Actions menjalankan migration lalu deploy setelah CI lulus, dan cron-job.org memanggil Render langsung. Lihat ADR 0026. |
 | 2026-12-26 | Database di Neon di-backup dari laptop dengan `.\backup.ps1 -Source neon`. Kodenya hanya bisa membaca Neon, dan setiap backup dicoba dipulihkan di laptop sebelum disimpan. Lihat ADR 0016. |
+| 2026-12-26 | Backend pindah ke Railway sebelum sempat jalan, karena Render ternyata meminta kartu pembayaran saat layanan gratis dibuat. Bagian lain tidak berubah. Lihat ADR 0026. |

@@ -76,18 +76,20 @@ jobs:
       - name: Check the secrets and the commit
         env:
           NEON_DIRECT_URL: ${{ secrets.NEON_DIRECT_URL }}
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
           BACKEND_URL: ${{ secrets.BACKEND_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ github.token }}
         run: |
           missing=()
-          for name in NEON_DIRECT_URL RENDER_DEPLOY_HOOK_URL BACKEND_URL CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+          for name in NEON_DIRECT_URL RAILWAY_TOKEN RAILWAY_SERVICE_ID RAILWAY_ENVIRONMENT_ID BACKEND_URL CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::notice title=Deploy skipped::Missing secrets: ${missing[*]}. See docs/deploy.md."
+            echo "::notice title=Deploy skipped::Missing in the environment: ${missing[*]}. See docs/deploy.md."
             exit 0
           fi
           # An older run that is started again must not replace a newer release.
@@ -106,7 +108,7 @@ jobs:
             *-pooler.*) echo "::error::NEON_DIRECT_URL is the pooled address. Migrations need the direct one."; exit 1 ;;
           esac
           if [[ ! "$BACKEND_URL" =~ ^https://[^/]+$ ]]; then
-            echo "::error::BACKEND_URL must look like https://name.onrender.com, without a slash at the end."
+            echo "::error::BACKEND_URL must look like https://name.up.railway.app, without a slash at the end."
             exit 1
           fi
           echo "GO=true" >> "$GITHUB_ENV"
@@ -143,21 +145,27 @@ jobs:
           done
           "$(go env GOPATH)/bin/goose" -env=none up
 
-      - name: Start the deploy on Render
+      - name: Start the deploy on Railway
         if: env.GO == 'true'
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
         run: |
-          # The address holds a key, so neither it nor the answer is printed.
-          code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 60 \
-            --request POST "${RENDER_DEPLOY_HOOK_URL}&ref=${SHA}") || code=000
-          case "$code" in
-            200|201|202) echo "Render accepted the deploy." ;;
-            *) echo "::error::The Render deploy hook answered $code."; exit 1 ;;
-          esac
+          body=$(jq -n --arg service "$RAILWAY_SERVICE_ID" --arg environment "$RAILWAY_ENVIRONMENT_ID" --arg sha "$SHA" '{
+            query: "mutation($service: String!, $environment: String!, $sha: String!) { serviceInstanceDeployV2(serviceId: $service, environmentId: $environment, commitSha: $sha) }",
+            variables: {service: $service, environment: $environment, sha: $sha}
+          }')
+          answer=$(curl --silent --show-error --max-time 60 https://backboard.railway.com/graphql/v2 \
+            --header "Project-Access-Token: $RAILWAY_TOKEN" --header 'Content-Type: application/json' --data "$body")
+          # GraphQL answers 200 even when it refuses.
+          if ! jq -e '.data.serviceInstanceDeployV2' <<< "$answer" > /dev/null; then
+            echo "::error::Railway refused the deploy: $(jq -r '[.errors[]?.message] | join("; ")' <<< "$answer" 2>/dev/null)"
+            exit 1
+          fi
+          echo "Railway accepted the deploy."
 
-      # A free build takes minutes, and Render gives up on a new version that is not
-      # healthy after 15. The old version answers until the new one is ready.
+      # A build takes minutes. The old version answers until the new one is healthy.
       - name: Wait for the new backend
         if: env.GO == 'true'
         env:
@@ -172,10 +180,10 @@ jobs:
             fi
             sleep 15
           done
-          echo "::error::The backend did not report $SHA in 25 minutes. See the logs on Render."
+          echo "::error::The backend did not report $SHA in 25 minutes. See the logs on Railway."
           exit 1
 
-      # Only now, after the steps that hold the database address and the deploy hook.
+      # Only now, after the steps that hold the database address and the Railway token.
       - uses: actions/setup-node@v7
         if: env.GO == 'true'
         with:
