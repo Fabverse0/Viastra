@@ -6,6 +6,7 @@ import type { Task } from '#lib/api/tasks.js';
 import { collectEntries, type Entry } from './entries';
 import { accepts, moveEntry, moveTask, resized } from './moves';
 
+const getEvent = vi.spyOn(calendarApi, 'getEvent');
 const patchEvent = vi.spyOn(calendarApi, 'patchEvent').mockResolvedValue({} as never);
 const patchEventOccurrence = vi
 	.spyOn(calendarApi, 'patchEventOccurrence')
@@ -131,11 +132,30 @@ describe('moving an event', () => {
 	});
 
 	it('goes back to where it was moved before', async () => {
-		const moved = entry({ event: { occurrenceDate: '2026-12-18', moved: true } });
-		await moveEntry(moved, { date: '2026-12-26', start: 300 }).undo();
-		expect(patchEventOccurrence).toHaveBeenLastCalledWith('e1', '2026-12-18', {
-			move: expect.objectContaining({ startDate: '2026-12-25', startTime: '08:00' }) as unknown
+		const move = {
+			startDate: '2027-03-13',
+			startTime: '02:30',
+			endDate: '2027-03-14',
+			endTime: '04:30'
+		};
+		const occurrenceDate = '2027-03-12';
+		getEvent.mockResolvedValueOnce({
+			changes: [{ occurrenceDate, cancelled: false, move }]
+		} as calendarApi.CalendarEvent);
+		const moved = entry({
+			event: {
+				occurrenceDate,
+				moved: true,
+				startDate: '2027-03-14',
+				startTime: '03:30',
+				endDate: '2027-03-14',
+				endTime: '04:30'
+			}
 		});
+		const change = moveEntry(moved, { date: '2027-03-15', start: 300 });
+		await change.save();
+		await change.undo();
+		expect(patchEventOccurrence).toHaveBeenLastCalledWith('e1', occurrenceDate, { move });
 	});
 });
 

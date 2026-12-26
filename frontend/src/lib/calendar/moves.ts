@@ -1,4 +1,10 @@
-import { patchEvent, patchEventOccurrence, type CalendarEventItem } from '#lib/api/calendar.js';
+import {
+	getEvent,
+	patchEvent,
+	patchEventOccurrence,
+	type CalendarEventItem,
+	type PatchEventOccurrenceInput
+} from '#lib/api/calendar.js';
 import { getTask, patchTask, planOccurrence, type Task, type TaskPlan } from '#lib/api/tasks.js';
 import { addDays, daysBetween } from '#lib/dates.js';
 import type { Entry } from './entries';
@@ -99,9 +105,25 @@ function moveEvent(item: CalendarEventItem, slot: Slot, hours: Entry['hours']): 
 			single: false
 		};
 	}
+	let previousMove: PatchEventOccurrenceInput['move'] = null;
 	return {
-		save: () => patchEventOccurrence(id, occurrenceDate, { move: after() }),
-		undo: () => patchEventOccurrence(id, occurrenceDate, { move: moved ? before : null }),
+		save: async () => {
+			if (moved) {
+				const event = await getEvent(id);
+				const move = event.changes.find((change) => change.occurrenceDate === occurrenceDate)?.move;
+				// The grid shows adjusted clock times. Undo needs the stored wall times.
+				previousMove = move
+					? {
+							startDate: move.startDate,
+							startTime: move.startTime,
+							endDate: move.endDate,
+							endTime: move.endTime
+						}
+					: null;
+			}
+			return patchEventOccurrence(id, occurrenceDate, { move: after() });
+		},
+		undo: () => patchEventOccurrence(id, occurrenceDate, { move: previousMove }),
 		single: true
 	};
 }
