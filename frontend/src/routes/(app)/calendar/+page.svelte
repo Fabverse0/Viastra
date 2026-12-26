@@ -276,18 +276,17 @@
 	const unsaved = $derived(editors.filter(({ open, changed }) => !open && changed));
 </script>
 
+<!-- Also while the areas load, or empty hours would ignore a tap. -->
 {#snippet create()}
-	{#if areas.data}
-		<NewEvent
-			bind:this={creator}
-			areas={active}
-			{today}
-			{userId}
-			span={defaultSpan(date, today, minute)}
-			compact={!wide.current}
-			oncreated={follow}
-		/>
-	{/if}
+	<NewEvent
+		bind:this={creator}
+		areas={active}
+		{today}
+		{userId}
+		span={defaultSpan(date, today, minute)}
+		compact={!wide.current}
+		oncreated={follow}
+	/>
 {/snippet}
 
 {#snippet calendarView()}
