@@ -61,6 +61,7 @@ Endpoint dan aturan GitHub diambil dari dokumentasi resmi pada 2026-12-26: [Git 
 ## Konsekuensi
 
 - Mematikan bagian, menghapus, atau mengarsipkan data menghilangkan atau memindahkan file di commit berikutnya, **tetapi versi lamanya tetap ada di riwayat Git**. Menghilangkannya berarti menghapus repositorinya.
+- Batas permintaan GitHub di tengah unggahan membuang unggahan yang belum di-commit. Jalan berikutnya mengulanginya.
 - Isi repositori tidak terenkripsi. GitHub bisa membacanya.
 - Menulis ulang daftar tugas atau acara mengubah seluruh file daftarnya, karena ekspor menyatukannya.
 - Menghapus atau mengganti judul salah satu dari dua data berjudul sama bisa mengganti nama file yang lain (ADR 0010).
