@@ -26,7 +26,7 @@ GitHub: **Settings > Developer settings > Personal access tokens > Fine-grained 
 - **Permissions > Repository**: `Contents: Read and write`. `Metadata: Read` ikut otomatis.
 - Beri masa berlaku, dan catat tanggalnya. Kalau habis, sambungkan lagi dengan token baru.
 
-Tempel token ini di Viastra bersama nama repositorinya (`pemilik/nama`), pilih nama folder (bawaan `Viastra`), lalu centang bagian yang ingin dikirim. Semuanya mati sampai kamu mencentangnya. Selama kartu di halaman Pengaturan belum ada, sambungan ini hanya bisa dipakai lewat API (`docs/api/openapi.yaml`).
+Tempel token ini di Viastra bersama nama repositorinya (`pemilik/nama`), pilih nama folder (bawaan `Viastra`), lalu centang bagian yang ingin dikirim. Semuanya mati sampai kamu mencentangnya. Kartunya ada di **Pengaturan**, di bawah GitHub dan WakaTime.
 
 Jangan pilih folder yang sudah berisi catatanmu. Viastra menolaknya, karena isinya akan terhapus.
 

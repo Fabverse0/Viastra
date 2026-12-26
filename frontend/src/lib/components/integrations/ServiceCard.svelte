@@ -1,15 +1,15 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import {
-		connectGitHub,
-		connectWakaTime,
 		disconnectIntegration,
-		listIntegrations
+		listIntegrations,
+		type Integration
 	} from '#lib/api/integrations.js';
 	import Loadable from '#lib/components/Loadable.svelte';
 	import { Action, type Loaded, type Resource } from '#lib/data/resource.svelte.js';
 	import {
 		connectText,
+		needsNewConnection,
 		neverSynced,
 		notSetUp,
 		reasonText,
@@ -24,12 +24,20 @@
 	let {
 		provider,
 		services,
+		send,
+		fields,
+		onconnected,
 		children: below
 	}: {
 		provider: Provider;
 		services: Resource<Awaited<ReturnType<typeof listIntegrations>>>;
-		/** What the service adds below its connection. */
-		children?: Snippet<[connected: boolean]>;
+		/** Connects with the token and whatever else the service asks for. */
+		send: (token: string) => Promise<Integration>;
+		/** What the form asks for besides the token. */
+		fields?: Snippet<[pending: boolean]>;
+		onconnected?: () => void;
+		/** What the service adds below its connection, which is undefined without one. */
+		children?: Snippet<[item: Integration | undefined]>;
 	} = $props();
 
 	const id = $props.id();
@@ -38,8 +46,34 @@
 	// Only held until it is sent. It is never put anywhere else.
 	let token = $state('');
 	let message = $state('');
+	// Set when the message is the reason of the connection, which the card shows above.
+	let said = $state<Integration['reason']>(null);
 	let connecting = $state(false);
 	const date = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+	const texts = {
+		github: {
+			about: m.integration_github_about,
+			token: m.integration_github_token,
+			connect: m.integration_github_connect,
+			disconnect: m.integration_github_disconnect_confirm,
+			account: m.integration_account
+		},
+		wakatime: {
+			about: m.integration_wakatime_about,
+			token: m.integration_wakatime_token,
+			connect: m.integration_wakatime_connect,
+			disconnect: m.integration_wakatime_disconnect_confirm,
+			account: m.integration_account
+		},
+		obsidian: {
+			about: m.obsidian_about,
+			token: m.obsidian_token,
+			connect: m.obsidian_connect,
+			disconnect: m.obsidian_disconnect_confirm,
+			account: m.obsidian_repository_connected
+		}
+	};
+	const text = $derived(texts[provider]);
 	const states = {
 		off: [m.integration_state_off, 'chip'],
 		connected: [m.integration_state_on, 'chip'],
@@ -52,20 +86,23 @@
 		const sent = token.trim();
 		token = '';
 		message = '';
+		said = null;
 		connecting = true;
-		const send = provider === 'github' ? connectGitHub : connectWakaTime;
-		if (await action.run(() => send(sent))) {
-			message = m.integration_connected({ service });
+		let connected: Integration | undefined;
+		if (await action.run(async () => (connected = await send(sent)))) {
+			// Connecting can succeed while the first send is stopped.
+			said = connected?.reason ?? null;
+			message = connected?.reason
+				? reasonText(provider, connected.reason)
+				: m.integration_connected({ service });
+			onconnected?.();
 		}
 	}
 
 	async function disconnect() {
-		const question =
-			provider === 'github'
-				? m.integration_github_disconnect_confirm()
-				: m.integration_wakatime_disconnect_confirm();
-		if (action.pending || !confirm(question)) return;
+		if (action.pending || !confirm(text.disconnect())) return;
 		message = '';
+		said = null;
 		connecting = false;
 		if (await action.run(() => disconnectIntegration(provider))) {
 			message = m.integration_disconnected({ service });
@@ -76,20 +113,27 @@
 <section class="card min-w-0" aria-labelledby="{id}-title">
 	<h2 id="{id}-title" class="text-heading">{service}</h2>
 	<p class="mb-3 text-ink-soft">
-		{provider === 'github' ? m.integration_github_about() : m.integration_wakatime_about()}
+		{text.about()}
 	</p>
 	<Loadable resource={services}>
 		{#snippet children({ integrations, available }: Loaded<typeof services>)}
 			{const item = $derived(integrations.find((found) => found.provider === provider))}
 			{const state = $derived(stateOf(item))}
 			{const usable = $derived(available && !notSetUp(action.error))}
-			<p><span class={states[state][1]}>{states[state][0]()}</span></p>
+			{const stopped = $derived(
+				state === 'needs_reconnect' && !needsNewConnection(provider, item?.reason ?? null)
+			)}
+			<p>
+				<span class={states[state][1]}>
+					{stopped ? m.obsidian_state_stopped() : states[state][0]()}
+				</span>
+			</p>
 			{#if item && state !== 'off'}
 				{#if item.reason}
 					<p class="mt-2 font-semibold">{reasonText(provider, item.reason)}</p>
 				{/if}
 				{#if item.account}
-					<p class="mt-2">{m.integration_account({ name: item.account })}</p>
+					<p class="mt-2">{text.account({ name: item.account })}</p>
 				{/if}
 				<p class="text-caption text-ink-soft">
 					{item.lastSyncedAt
@@ -100,11 +144,11 @@
 			{/if}
 			{#if !usable}
 				<p class="mt-2 text-ink-soft">{m.integration_not_set_up()}</p>
-			{:else if state !== 'connected'}
+			{:else if state === 'off' || (state === 'needs_reconnect' && !stopped)}
 				<Steps {provider} />
 				<form class="grid gap-2" onsubmit={connect}>
 					<label class="grid gap-1 text-sm font-semibold">
-						{provider === 'github' ? m.integration_github_token() : m.integration_wakatime_token()}
+						{text.token()}
 						<input
 							class="field"
 							type="password"
@@ -116,15 +160,21 @@
 							bind:value={token}
 						/>
 					</label>
+					{@render fields?.(action.pending)}
 					<button class="button justify-self-start" type="submit" aria-disabled={action.pending}>
-						{provider === 'github'
-							? m.integration_github_connect()
-							: m.integration_wakatime_connect()}
+						{text.connect()}
 					</button>
 				</form>
 			{/if}
-			<p role="status">
-				{action.pending ? (connecting ? m.integration_connecting() : m.saving()) : message}
+			<!-- A reason is only read out here, and no longer once the connection has another. -->
+			<p role="status" class={{ 'sr-only': !action.pending && said !== null }}>
+				{action.pending
+					? connecting
+						? m.integration_connecting()
+						: m.saving()
+					: said === null || said === item?.reason
+						? message
+						: ''}
 			</p>
 			<p role="alert" class="text-destructive">
 				{action.error && !notSetUp(action.error) ? connectText(provider, action.error) : ''}
@@ -139,7 +189,7 @@
 					{m.integration_disconnect({ service })}
 				</button>
 			{/if}
-			{@render below?.(state !== 'off')}
+			{@render below?.(state === 'off' ? undefined : item)}
 		{/snippet}
 	</Loadable>
 </section>
