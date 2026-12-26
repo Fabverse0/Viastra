@@ -708,7 +708,6 @@
 	"wish_fulfilled_toast": "{title} came true",
 	"wish_price": "Estimated price",
 	"wish_price_about": "About {price}",
-	"wish_price_read": "Read as {price}",
 	"wish_link": "Link to a shop or details",
 	"wish_open_link": "Open {site}",
 	"wish_reward": "Reward for a goal",
@@ -913,5 +912,9 @@
 	"review_save_finish": "Save and mark as done",
 	"review_reopen": "Reopen",
 	"review_done_on": "Marked as done {moment}",
-	"review_focus_source": "Open last week's review"
+	"review_focus_source": "Open last week's review",
+	"number_read": "Read as {number}",
+	"number_ambiguous": "This can mean {grouped} or {decimal}. Write one of them.",
+	"number_wrong": "Write a number above 0, with at most 12 digits before the point and two after it. For example 1,500 or 7.5.",
+	"number_wrong_percent": "Write a whole number from 0 to 100."
 }

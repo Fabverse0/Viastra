@@ -708,7 +708,6 @@
 	"wish_fulfilled_toast": "{title} terwujud",
 	"wish_price": "Perkiraan harga",
 	"wish_price_about": "Sekitar {price}",
-	"wish_price_read": "Dibaca sebagai {price}",
 	"wish_link": "Tautan toko atau info",
 	"wish_open_link": "Buka {site}",
 	"wish_reward": "Hadiah untuk goal",
@@ -913,5 +912,9 @@
 	"review_save_finish": "Simpan dan tandai selesai",
 	"review_reopen": "Buka lagi",
 	"review_done_on": "Ditandai selesai {moment}",
-	"review_focus_source": "Buka review minggu lalu"
+	"review_focus_source": "Buka review minggu lalu",
+	"number_read": "Dibaca {number}",
+	"number_ambiguous": "Ini bisa berarti {grouped} atau {decimal}. Tulis salah satunya.",
+	"number_wrong": "Tulis angka lebih dari 0, dengan paling banyak 12 angka di depan koma dan dua di belakangnya. Contohnya 1.500 atau 7,5.",
+	"number_wrong_percent": "Tulis angka bulat dari 0 sampai 100."
 }

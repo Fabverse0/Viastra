@@ -112,7 +112,7 @@ describe('promoteForm', () => {
 			startDate: '2026-12-26',
 			endDate: '',
 			progressType: 'target',
-			targetValue: 25e6,
+			targetValue: '25.000.000',
 			unit: ''
 		});
 	});
@@ -120,7 +120,7 @@ describe('promoteForm', () => {
 	it('does not measure an amount without a price', () => {
 		expect(promoteForm(open, '2026-12-26')).toMatchObject({
 			progressType: 'auto',
-			targetValue: null
+			targetValue: ''
 		});
 	});
 });
