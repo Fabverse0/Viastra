@@ -42,8 +42,10 @@
 		}).filter(({ list }) => list.length > 0);
 	});
 
+	const busy = $derived(adding || resource.loading);
+
 	async function more(direction: 'earlier' | 'later') {
-		if (resource.loading || adding) return;
+		if (busy) return;
 		adding = true;
 		const before = new Set(days.map(({ day }) => day));
 		const [top, height] = [scrollY, document.documentElement.scrollHeight];
@@ -76,7 +78,7 @@
 {#if resource.data}
 	{const { from, to } = $derived(resource.data)}
 	{#if from > '2000-01-01'}
-		<button type="button" class="button" aria-disabled={adding} onclick={() => more('earlier')}>
+		<button type="button" class="button" aria-disabled={busy} onclick={() => more('earlier')}>
 			{m.calendar_agenda_earlier()}
 		</button>
 	{/if}
@@ -107,7 +109,7 @@
 	</div>
 	{#if to < LAST_DAY}
 		<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-			<button type="button" class="button" aria-disabled={adding} onclick={() => more('later')}>
+			<button type="button" class="button" aria-disabled={busy} onclick={() => more('later')}>
 				{m.calendar_agenda_later()}
 			</button>
 			<p class="text-caption text-ink-soft" role="status">
