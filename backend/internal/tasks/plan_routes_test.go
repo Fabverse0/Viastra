@@ -485,3 +485,118 @@ func TestLostDatesCannotBeMoved(t *testing.T) {
 		a.onDay(t, token, "2027-01-08")
 	}
 }
+
+// Without its rule a reopened occurrence is nowhere, so its move must not hold the day.
+func TestReopenedMoveDoesNotHoldItsDay(t *testing.T) {
+	a := newApp(t, "2027-01-19T20:00:00Z") // January 20.
+	token := a.signIn(t, "owner")
+	id := a.create(t, token, tasksPath, `{"title":"Run","recurrenceRule":"FREQ=WEEKLY;BYDAY=MO","recurrenceStart":"2027-01-01"}`)
+	a.move(t, token, id, "2027-01-04", "2027-01-05")
+	a.move(t, token, id, "2027-01-11", "2027-01-12")
+	a.setStatus(t, token, id, "2027-01-04", "done")
+	a.setStatus(t, token, id, "2027-01-11", "done")
+	a.patchTask(t, token, id, `{"recurrenceRule":null}`)
+	rec := a.request(t, token, http.MethodPut, occurrencePath(id, "2027-01-11"), `{"status":"open"}`)
+	want(t, rec, 200, "")
+	if got := decode[movedOccurrence](t, rec); got.Plan != nil {
+		t.Errorf("the reopened occurrence keeps %s", got.Plan)
+	}
+	a.move(t, token, id, "2027-01-04", "2027-01-12")
+	a.onDay(t, token, "2027-01-12", "2027-01-04 done")
+}
+
+// A file or an old row can still hold a day that no view shows.
+func TestHiddenMoveIsAConflictAndNoFault(t *testing.T) {
+	a := newApp(t, "2027-01-19T20:00:00Z")
+	token := a.signIn(t, "owner")
+	id := a.create(t, token, tasksPath, `{"title":"Run","recurrenceRule":"FREQ=WEEKLY;BYDAY=MO","recurrenceStart":"2027-01-01"}`)
+	a.setStatus(t, token, id, "2027-01-04", "done")
+	a.patchTask(t, token, id, `{"recurrenceRule":null}`)
+	if _, err := a.pool.Exec(t.Context(), `INSERT INTO task_occurrences (user_id, task_id, occurrence_date, status, planned_date)
+		SELECT user_id, id, '2027-01-11', 'open', '2027-01-12' FROM tasks`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, a.request(t, token, http.MethodPatch, occurrencePath(id, "2027-01-04"), `{"plan":{"date":"2027-01-12"}}`), 409, "occurrence_exists")
+}
+
+func TestReopeningAMovedOccurrenceAfterARuleChange(t *testing.T) {
+	for _, tc := range []struct {
+		name, rule string
+		later      int // Days after January 5.
+		onNewDay   string
+		score      string
+	}{
+		{"a rule without its date", "FREQ=WEEKLY;BYDAY=FR", 2, "", "0 of 0"},
+		{"a rule that has its new day", "FREQ=DAILY", 0, "2027-01-05 open", "0 of 0"},
+		{"still today", "FREQ=WEEKLY;BYDAY=FR", 0, "2027-01-04 open", "0 of 0"},
+		{"a rule that still has its date", "FREQ=WEEKLY;BYDAY=MO;INTERVAL=1", 2, "2027-01-04 open", "0 of 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newApp(t, "2027-01-04T20:00:00Z") // Tuesday, January 5.
+			token := a.signIn(t, "owner")
+			id := a.create(t, token, tasksPath, `{"title":"Run","recurrenceRule":"FREQ=WEEKLY;BYDAY=MO","recurrenceStart":"2027-01-01"}`)
+			a.move(t, token, id, "2027-01-04", today)
+			a.setStatus(t, token, id, "2027-01-04", "done")
+			a.patchTask(t, token, id, fmt.Sprintf(`{"recurrenceRule":%q}`, tc.rule))
+			a.now = a.now.AddDate(0, 0, tc.later)
+			a.setStatus(t, token, id, "2027-01-04", "open")
+			if tc.onNewDay == "" {
+				a.onDay(t, token, today)
+			} else {
+				a.onDay(t, token, today, tc.onNewDay)
+			}
+			if got := a.score(t, token, tc.later+1); got != tc.score {
+				t.Errorf("score = %s, want %s", got, tc.score)
+			}
+		})
+	}
+}
+
+// Its own date is gone, so putting it back would lose the occurrence.
+func TestMovedOccurrenceCannotGoBackToALostDate(t *testing.T) {
+	a := newApp(t, "2027-01-04T20:00:00Z") // Tuesday, January 5.
+	token := a.signIn(t, "owner")
+	id := a.create(t, token, tasksPath, `{"title":"Run","recurrenceRule":"FREQ=WEEKLY;BYDAY=MO","recurrenceStart":"2027-01-01"}`)
+	a.move(t, token, id, "2027-01-04", "2027-01-06")
+	a.patchTask(t, token, id, `{"recurrenceRule":"FREQ=WEEKLY;BYDAY=FR"}`)
+	path := occurrencePath(id, "2027-01-04")
+	refuse := func(status string) {
+		t.Helper()
+		for _, plan := range []string{`null`, `{"date":"2027-01-04"}`, `{"date":"2027-01-04","startTime":"08:00","endTime":"09:00"}`} {
+			want(t, a.request(t, token, http.MethodPatch, path, `{"plan":`+plan+`}`), 422, "invalid_occurrence")
+		}
+		a.onDay(t, token, "2027-01-06", "2027-01-04 "+status)
+	}
+	refuse("open")
+	a.now = a.now.Add(24 * time.Hour)
+	a.setStatus(t, token, id, "2027-01-04", "done")
+	refuse("done")
+	a.setStatus(t, token, id, "2027-01-04", "open")
+	refuse("open")
+	a.move(t, token, id, "2027-01-04", "2027-01-07") // Any other free day is fine.
+}
+
+func TestArchivedTaskKeepsItsPlanWhenItStartsToRecur(t *testing.T) {
+	a := newApp(t, "2027-01-04T20:00:00Z")
+	token := a.signIn(t, "owner")
+	id := a.create(t, token, tasksPath, `{"title":"Read","plan":{"date":"2027-01-07","startTime":"19:00","endTime":"20:00"}}`)
+	a.patchTask(t, token, id, archive)
+	a.patchTask(t, token, id, `{"recurrenceRule":"FREQ=WEEKLY;BYDAY=TH","recurrenceStart":"2027-01-05"}`)
+	a.patchTask(t, token, id, restore)
+	view := a.onDay(t, token, "2027-01-07", "2027-01-07 open")
+	if len(view.Occurrences) == 1 && view.Occurrences[0].Plan.String() != "2027-01-07 19:00-20:00" {
+		t.Errorf("plan = %q", view.Occurrences[0].Plan)
+	}
+}
+
+// A day that another occurrence left is free, also when the one on it is reopened.
+func TestReopenedMoveStaysOnALeftDay(t *testing.T) {
+	a := newApp(t, "2027-01-11T20:00:00Z") // January 12.
+	token := a.signIn(t, "owner")
+	id := a.create(t, token, tasksPath, `{"title":"Run","recurrenceRule":"FREQ=WEEKLY;BYDAY=MO","recurrenceStart":"2027-01-01"}`)
+	a.move(t, token, id, "2027-01-11", "2027-01-12")
+	a.move(t, token, id, "2027-01-04", "2027-01-11")
+	a.setStatus(t, token, id, "2027-01-04", "done")
+	a.setStatus(t, token, id, "2027-01-04", "open")
+	a.onDay(t, token, "2027-01-11", "2027-01-04 open")
+}
