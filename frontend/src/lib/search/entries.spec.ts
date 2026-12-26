@@ -27,7 +27,8 @@ describe('searchEntry', () => {
 		['achievement', '/achievements/x'],
 		['wishlist_item', '/vision/wishlist/x'],
 		['vision_item', '/vision/board/x'],
-		['affirmation', '/vision?view=affirmations']
+		['affirmation', '/vision?view=affirmations'],
+		['event', '/calendar?event=x']
 	] as const)('opens the page of a %s', (type, path) => {
 		expect(searchEntry(result(type)).href).toBe(path);
 	});
