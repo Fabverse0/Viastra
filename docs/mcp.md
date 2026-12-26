@@ -2,7 +2,7 @@
 
 Kamu bisa menyambungkan program AI yang sudah kamu pakai, misalnya Claude Code atau Codex, ke Viastra. AI itu bisa membaca bagian yang kamu buka, lalu mengusulkan tugas, catatan, atau pencapaian. Usulannya baru jadi data setelah kamu setujui di aplikasi.
 
-AI tidak bisa mengubah, menyelesaikan, mengarsipkan, atau menghapus apa pun.
+Di Viastra, sambungan ini hanya bisa membaca data yang kamu buka dan mengirim usulan.
 
 ## Sebelum mulai
 
@@ -119,13 +119,13 @@ Contoh yang bisa kamu minta:
 
 AI memakai tujuh alat: `cari_catatan`, `ringkas_periode`, `progres_goal`, `timeline`, `usul_tugas`, `usul_catatan`, dan `usul_pencapaian`. Yang tidak kamu izinkan tidak terlihat olehnya.
 
-Biarkan program AI tetap bertanya sebelum memakai `usul_*`. Kalau ada teks di catatanmu yang menyuruh AI melakukan sesuatu, itu bisa saja diturutinya. Periksa isi usulan sebelum menyetujuinya.
+Teks di catatan bisa berisi instruksi. Kalau program AI menuruti instruksi itu, ia bisa meneruskan data yang sudah dibacanya lewat alat lain, misalnya alat untuk mengirim pesan. Persetujuan usulan hanya melindungi perubahan di Viastra. Biarkan program AI tetap bertanya sebelum memakai `usul_*`, dan periksa isinya sebelum menyetujui.
 
 ## Mengelola akses
 
-- **Usulan** menunggu di aplikasi. Kamu bisa menerima atau menolaknya. Yang sudah diterima bisa dibatalkan, dan datanya pindah ke arsip.
+- **Usulan** menunggu di aplikasi. Kamu bisa menerima atau menolaknya. Usulan yang sudah tersimpan tetap bisa kamu putuskan setelah token dicabut. Yang sudah diterima bisa dibatalkan, dan datanya pindah ke arsip.
 - **Log aktivitas** mencatat setiap panggilan: kapan, token mana, alat apa, jenis datanya, dan berapa hasilnya. Isi pertanyaan dan jawabannya tidak dicatat. Log dihapus setelah 90 hari.
-- **Mencabut token** langsung menghentikan aksesnya. Lakukan ini kalau laptop hilang atau token sempat terlihat orang.
+- **Mencabut token** menolak permintaan baru. Viastra memeriksa izin lagi sebelum mengirim hasil dan sebelum menyimpan usulan. Kalau pencabutan sudah berlaku saat diperiksa, hasil atau usulan itu ditolak. Data yang sudah dikirim tetap bisa tersimpan di program AI. Cabut token kalau laptop hilang atau token sempat terlihat orang.
 - **Keluar dari semua perangkat tidak mencabut token.** Cabut tokennya sendiri.
 
 Untuk melepas sambungan dari programnya:
@@ -144,7 +144,7 @@ codex mcp remove viastra
 | Tidak bisa tersambung | Backend belum jalan. Buka http://127.0.0.1:8081/health untuk memeriksanya. |
 | `401 unauthenticated` | Token salah, sudah habis, atau dicabut. Bisa juga programnya belum dibuka ulang setelah langkah 2. Program AI mungkin menawarkan login. Abaikan, karena Viastra hanya memakai token. |
 | `403` | Alamatnya dibuka dari browser. Endpoint ini memang hanya untuk program AI. |
-| `429 too_many_requests` | Terlalu sering memanggil, atau 10 kali salah token. Tunggu satu menit. |
+| `429 too_many_requests` | Terlalu banyak permintaan, terlalu banyak percobaan dengan token yang salah, atau server sedang memeriksa beberapa token sekaligus. Tunggu lalu coba lagi. |
 | Alatnya tidak lengkap | Jenis datanya belum dibuka untuk token itu, atau `mayPropose` belum dinyalakan. Setelah diubah, sambungkan ulang dari program AI-nya. |
 | Ada catatan yang tidak ketemu | Catatan itu menautkan sesuatu yang tertutup, atau sudah diarsipkan. |
 | Goal atau tugas tidak muncul | Areanya belum dibuka. Area yang baru dibuat selalu tertutup untuk token lama. |
