@@ -1308,5 +1308,10 @@
 	"integration_repo_private_off": "Private repositories stay out until you turn them on.",
 	"integration_repo_fork_off": "Forks stay out until you turn them on, so that commits do not count twice.",
 	"integration_repo_missing": "No longer listed by GitHub",
-	"integration_repo_refused": "Commits cannot be read"
+	"integration_repo_refused": "Commits cannot be read",
+	"obsidian_reason_public": "Others can read the repository, so nothing is sent. Make it private.",
+	"obsidian_reason_not_found": "The repository cannot be found. It may be deleted, renamed, or not covered by the token. Connect again.",
+	"obsidian_reason_folder_taken": "The folder holds files that Viastra did not write. Choose another folder name or move the files.",
+	"obsidian_reason_folder_large": "GitHub cannot list the folder completely. Use a repository of its own for Viastra.",
+	"obsidian_reason_branch": "The default branch refuses the commit, for example because it is protected. Remove the protection."
 }

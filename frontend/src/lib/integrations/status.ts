@@ -29,7 +29,12 @@ export function reasonText(provider: Provider, reason: NonNullable<Integration['
 			provider === 'github'
 				? m.integration_github_reason_permission()
 				: m.integration_wakatime_reason_permission(),
-		service_blocked: () => m.integration_reason_blocked({ service })
+		service_blocked: () => m.integration_reason_blocked({ service }),
+		repository_public: () => m.obsidian_reason_public(),
+		repository_not_found: () => m.obsidian_reason_not_found(),
+		folder_taken: () => m.obsidian_reason_folder_taken(),
+		folder_too_large: () => m.obsidian_reason_folder_large(),
+		branch_refused: () => m.obsidian_reason_branch()
 	}[reason]();
 }
 
