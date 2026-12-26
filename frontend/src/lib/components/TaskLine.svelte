@@ -137,7 +137,9 @@
 			href={resolve('/(app)/tasks/[id]', { id: task.id })}
 			class={[
 				'title wrap-anywhere',
-				lead ? 'block text-focus text-balance' : 'inline-block min-w-11 text-task',
+				lead
+					? 'block text-focus text-balance'
+					: 'inline-block min-w-11 align-top text-task leading-6',
 				(done || item.status === 'skipped') && 'text-muted-foreground'
 			]}
 		>
