@@ -70,3 +70,12 @@ it('keeps a ticked task in its place, although the server lists it last or not a
 	expect(show(['c', 'b', 'a'])).toBe('c,b,a');
 	expect(show(['c', 'new'], ['new'])).toBe('c,new');
 });
+
+it('keeps the row of a task in its place while one of its occurrences is held', () => {
+	const settling = new Settling();
+	const places = new Places();
+	const keep = (ids: string[]) => places.keep(ids, (id) => id, settling.holdsTask);
+	keep(['a', 'b']);
+	settling.hold({ ...item, occurrenceDate: '2027-01-01' });
+	expect(keep(['b', 'a'])).toEqual(['a', 'b']);
+});

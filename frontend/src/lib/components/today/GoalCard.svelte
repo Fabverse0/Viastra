@@ -50,7 +50,7 @@
 		const byDate = all.sort((one, other) =>
 			(one.dueDate ?? '9999').localeCompare(other.dueDate ?? '9999')
 		);
-		return places.keep(byDate, ({ id }) => id, settling.has);
+		return places.keep(byDate, ({ id }) => id, settling.holdsTask);
 	}
 
 	const short = (title: string) => (title.length > 28 ? `${title.slice(0, 27).trimEnd()}…` : title);

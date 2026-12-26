@@ -69,7 +69,7 @@
 				: one
 		);
 		return groupByDate(
-			places.keep(held, ({ id }) => id, settling.has),
+			places.keep(held, ({ id }) => id, settling.holdsTask),
 			{ ...day, occurrences }
 		);
 	}

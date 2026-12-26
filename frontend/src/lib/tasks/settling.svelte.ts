@@ -12,7 +12,10 @@ export class Settling {
 	#held = new SvelteMap<string, DayItem>();
 	#released = -Infinity;
 
-	has = (id: string): boolean => this.#held.has(id);
+	has = (key: string): boolean => this.#held.has(key);
+
+	/** For lists with one row for each task, whichever of its occurrences was ticked. */
+	holdsTask = (taskId: string): boolean => this.items.some(({ task }) => task.id === taskId);
 
 	/** Also those that the server no longer lists, because they are done. */
 	get items(): DayItem[] {
