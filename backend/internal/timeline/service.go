@@ -16,6 +16,10 @@ import (
 type payload struct {
 	Title string `json:"title,omitempty"`
 	Mood  *int16 `json:"mood,omitempty"`
+	// The events of connected services only.
+	Commits  *int     `json:"commits,omitempty"`
+	Seconds  *int     `json:"seconds,omitempty"`
+	Projects []string `json:"projects,omitempty"`
 }
 
 type Item struct {

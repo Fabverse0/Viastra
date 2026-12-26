@@ -28,6 +28,8 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
 	"github.com/Fabverse0/viastra/backend/internal/integrations"
+	"github.com/Fabverse0/viastra/backend/internal/integrations/github"
+	"github.com/Fabverse0/viastra/backend/internal/integrations/wakatime"
 	"github.com/Fabverse0/viastra/backend/internal/links"
 	"github.com/Fabverse0/viastra/backend/internal/live"
 	"github.com/Fabverse0/viastra/backend/internal/manifesting"
@@ -88,8 +90,9 @@ func run() error {
 	return serve(ctx, stop, cfg, logger, router)
 }
 
-// newRouter puts all modules together. ctx ends when the server stops.
-func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, pushTransport http.RoundTripper) (chi.Router, error) {
+// newRouter puts all modules together. ctx ends when the server stops. transport calls
+// other services, and nil means the network.
+func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, transport http.RoundTripper) (chi.Router, error) {
 	router, err := httpserver.NewRouter(logger, pool, cfg.BaseURL)
 	if err != nil {
 		return nil, err
@@ -171,13 +174,18 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 	})
 	links.NewHandler(linkService, logger).Register(router, authHandler.RequireUser)
 	notifications.NewHandler(notifications.NewService(pool), logger).Register(router, authHandler.RequireUser)
-	pushClient := webpush.NewClient(cfg.PushKey, cfg.PushSubject, pushTransport)
+	pushClient := webpush.NewClient(cfg.PushKey, cfg.PushSubject, transport)
 	push := notifications.NewPush(pool, pushClient, authService, summaryService, dailyLogService, manifestingService, time.Now, logger)
 	notifications.NewPushHandler(push, authHandler.SessionID, logger).Register(router, authHandler.RequireUser)
 	export.NewHandler(export.NewService(pool, export.Sources(goalService)), time.Now, logger).Register(router, authHandler.RequireUser)
 	dataimport.NewHandler(dataimport.NewService(areaService, dataimport.Targets(), time.Now), logger).Register(router, authHandler.RequireUser)
 	integrationService := integrations.NewService(pool, cfg.IntegrationKeys)
 	integrations.NewHandler(integrationService, logger).Register(router, authHandler.RequireUser)
+	syncer := integrations.NewSyncer(integrationService, authService.Users, time.Now, logger)
+	githubService := github.NewService(pool, integrationService, transport, time.Now, liveHandler.Publish, logger)
+	github.NewHandler(githubService, logger).Register(router, authHandler.RequireUser)
+	wakatimeService := wakatime.NewService(pool, integrationService, transport, time.Now, liveHandler.Publish, logger)
+	wakatime.NewHandler(wakatimeService, logger).Register(router, authHandler.RequireUser)
 	aiService := mcp.NewService(
 		pool, gate.New(pool, goalService), authService, areaService,
 		mcp.Creators{Tasks: taskService, Notes: noteService, Achievements: achievementService}, time.Now, liveHandler.Changed,
@@ -188,6 +196,8 @@ func newRouter(ctx context.Context, cfg config.Config, logger *slog.Logger, pool
 		jobs.Job{Name: "send_notifications", Run: push.SendDue},
 		jobs.Job{Name: "delete_expired_sessions", Run: authService.DeleteExpiredSessions},
 		jobs.Job{Name: "reencrypt_integration_tokens", Run: integrationService.ReencryptTokens},
+		jobs.Job{Name: "sync_github", Run: syncer.Job(githubService.Source())},
+		jobs.Job{Name: "sync_wakatime", Run: syncer.Job(wakatimeService.Source())},
 		jobs.Job{Name: "delete_old_ai_activity", Run: aiService.DeleteOldActivity},
 	)
 	jobs.NewHandler(ctx, jobRunner, cfg.JobsToken).Register(router)

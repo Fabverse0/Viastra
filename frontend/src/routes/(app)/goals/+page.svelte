@@ -31,7 +31,7 @@
 	import { errorText } from '#lib/errors.js';
 	import { choosableAreas, groupByArea, listAllAreas } from '#lib/goals/areas.js';
 	import { areaLabel, describeProgress, statusLabels } from '#lib/goals/describe.js';
-	import { emptyGoalForm, newGoal, type GoalForm } from '#lib/goals/form.js';
+	import { draftGoal, newGoal, type GoalForm } from '#lib/goals/form.js';
 	import { byAttention, planStatus } from '#lib/goals/status.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/ui/toast.svelte.js';
@@ -90,8 +90,7 @@
 	guardUnsaved(() => !!form && (form.title.trim() !== '' || form.description.trim() !== ''));
 
 	function openForm() {
-		if (!list.data) return;
-		form ??= emptyGoalForm(list.data.today);
+		form = draftGoal(form, list.data?.today, timeZone);
 		adding = true;
 	}
 
@@ -209,10 +208,16 @@
 </Loadable>
 
 <Dialog bind:open={adding} title={m.goal_new()}>
+	<ErrorNote error={list.data ? undefined : list.error} onretry={list.reload} />
 	{#if form}
 		<form onsubmit={create}>
 			<fieldset disabled={action.pending} class="min-w-0" data-autofocus>
-				<GoalFields bind:form areas={choosableAreas(list.data?.areas ?? [], '')} />
+				<GoalFields
+					bind:form
+					areas={list.data || list.error !== undefined
+						? choosableAreas(list.data?.areas ?? [], '')
+						: undefined}
+				/>
 			</fieldset>
 			<button class="button-solid mt-5 w-full" aria-disabled={action.pending}>
 				{action.pending ? m.saving() : m.goal_create()}

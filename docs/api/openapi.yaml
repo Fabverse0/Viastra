@@ -180,7 +180,8 @@ paths:
       summary: Run all background jobs
       description: |
         For an external scheduler. The jobs send the notifications that are due, delete expired
-        sessions and old entries of the AI activity log, and encrypt integration tokens again after a key change. The call returns when all of them are done, and it is
+        sessions and old entries of the AI activity log, encrypt integration tokens again after a key
+        change, and fetch news from GitHub and WakaTime. The call returns when all of them are done, and it is
         safe to repeat. Without `JOBS_TOKEN` in the configuration this path does not exist.
       security:
         - jobsToken: []
@@ -3204,7 +3205,7 @@ paths:
       tags: [Settings]
       operationId: listIntegrations
       summary: List connected services
-      description: Tokens are never returned. No service can be connected yet, so the list is empty for now.
+      description: Tokens are never returned.
       responses:
         "200":
           description: The services that are or were connected.
@@ -3221,6 +3222,147 @@ paths:
         "400": {$ref: "#/components/responses/InvalidQueryString"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/github/connect:
+    post:
+      tags: [Settings]
+      operationId: connectGitHub
+      summary: Connect GitHub
+      description: |
+        Takes a fine-grained personal access token, which starts with `github_pat_`, with the
+        repository permissions `Metadata: Read` and `Contents: Read`. It is checked once and stored
+        encrypted. Connecting again replaces the token. A job then fetches the repositories and
+        counts commits about once an hour.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ConnectWithToken"}}}
+      responses:
+        "200":
+          description: The connection.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: |
+            The token cannot be used. `classic_token` is the older kind, which is not accepted.
+            `token_refused` means that GitHub does not know it, or that it has expired.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_token, classic_token, token_refused]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/ConnectUnavailable"}
+  /api/integrations/github/repos:
+    get:
+      tags: [Settings]
+      operationId: listGitHubRepos
+      summary: List the repositories
+      description: All that the token showed, the latest push first. Empty until the first job has run.
+      responses:
+        "200":
+          description: The repositories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repos]
+                additionalProperties: false
+                properties:
+                  repos:
+                    type: array
+                    items: {$ref: "#/components/schemas/GitHubRepo"}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/github/repos/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/ItemId"}
+    patch:
+      tags: [Settings]
+      operationId: updateGitHubRepo
+      summary: Choose what happens with a repository
+      description: >-
+        Leaving a repository out of the timeline also hides its earlier commits, and taking it in
+        shows them again. Commits that were never counted follow with the next job.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                portfolioCandidate: {type: boolean}
+                inTimeline: {type: boolean}
+      responses:
+        "200":
+          description: The changed repository.
+          content: {application/json: {schema: {$ref: "#/components/schemas/GitHubRepo"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/integrations/wakatime/connect:
+    post:
+      tags: [Settings]
+      operationId: connectWakaTime
+      summary: Connect WakaTime
+      description: |
+        Takes an access token from https://wakatime.com/oauth, which starts with `waka_tok_`, with
+        the scope `read_heartbeats`. An API key cannot read anything and is refused. The token is
+        checked once and stored encrypted. A job then stores the coding time every few hours.
+      parameters:
+        - {$ref: "#/components/parameters/ClientId"}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ConnectWithToken"}}}
+      responses:
+        "200":
+          description: The connection.
+          content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/CrossOrigin"}
+        "422":
+          description: |
+            The token cannot be used. `missing_permission` means that the scope is missing, and
+            `token_refused` that WakaTime does not know the token.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_token, api_key_not_supported, token_refused, missing_permission]}}
+        "500": {$ref: "#/components/responses/Internal"}
+        "503": {$ref: "#/components/responses/ConnectUnavailable"}
+  /api/integrations/wakatime/coding-time:
+    get:
+      tags: [Settings]
+      operationId: getCodingTime
+      summary: Add up coding time
+      description: The time of the user's days, which start at 03:00, per day and per project.
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, description: "Included. At most 366 days in all.", schema: {type: string, format: date}}
+      responses:
+        "200":
+          description: The sums.
+          content: {application/json: {schema: {$ref: "#/components/schemas/CodingTime"}}}
+        "400": {$ref: "#/components/responses/InvalidQueryString"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "422":
+          description: A date is missing or wrong, or the range is.
+          content:
+            application/json:
+              schema:
+                allOf: [{$ref: "#/components/schemas/Error"}]
+                properties: {error: {enum: [invalid_range]}}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/integrations/{provider}/disconnect:
     parameters:
       - {name: provider, in: path, required: true, schema: {type: string}}
@@ -3228,7 +3370,9 @@ paths:
       tags: [Settings]
       operationId: disconnectIntegration
       summary: Disconnect a service
-      description: Deletes the stored tokens.
+      description: >-
+        Deletes the stored tokens. What the service delivered stays. The token itself stays valid at
+        the service until the user removes it there.
       parameters:
         - {$ref: "#/components/parameters/ClientId"}
       responses:
@@ -3675,7 +3819,7 @@ paths:
             application/json:
               schema:
                 allOf: [{$ref: "#/components/schemas/Error"}]
-                properties: {error: {enum: [upload_failed, invalid_query_string, batch_not_supported]}}
+                properties: {error: {enum: [upload_failed, invalid_query_string]}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/CrossOrigin"}
         "409":
@@ -3845,6 +3989,15 @@ components:
           schema:
             allOf: [{$ref: "#/components/schemas/Error"}]
             properties: {error: {enum: [push_unavailable]}}
+    ConnectUnavailable:
+      description: >-
+        The service does not answer properly at the moment (`service_unavailable`), or the server has
+        no key to encrypt tokens (`integrations_unavailable`).
+      content:
+        application/json:
+          schema:
+            allOf: [{$ref: "#/components/schemas/Error"}]
+            properties: {error: {enum: [service_unavailable, integrations_unavailable]}}
     Internal:
       description: A fault in the server.
       content:
@@ -4535,25 +4688,38 @@ components:
             - achievement.created
             - wishlist.fulfilled
             - mood.recorded
-        source: {type: string, enum: [app]}
+            - commits.recorded
+            - coding.recorded
+          description: |
+            `commits.recorded` is the number of the user's commits in one repository on one day, and
+            `coding.recorded` the coding time of one day. Both can still change, and only the latest
+            number is returned.
+        source: {type: string, enum: [app, github, wakatime]}
         occurredAt: {type: string, format: date-time}
         day: {type: string, format: date, description: The user's day that `occurredAt` belongs to.}
         entityType:
           type: string
-          enum: [task, milestone, goal, note, achievement, wishlist_item, daily_log]
+          enum: [task, milestone, goal, note, achievement, wishlist_item, daily_log, github_repo, coding_day]
         entityId: {type: string, format: uuid}
         entityDate:
           type: [string, "null"]
           format: date
-          description: The day of a daily log or of an occurrence of a recurring task.
+          description: The day of a daily log, of an occurrence of a recurring task, or of commits and coding time.
         goalId:
           type: [string, "null"]
           format: uuid
           description: >-
             The goal of the milestone, so that the event can be linked. Looked up when read, archived
             goals included. Null for every other entity type.
-        title: {type: string, description: The title at that moment. Absent for `mood.recorded`.}
+        title: {type: string, description: The title at that moment. Absent for `mood.recorded` and `coding.recorded`.}
         mood: {type: integer, minimum: 1, maximum: 5, description: Only for `mood.recorded`.}
+        commits: {type: integer, minimum: 1, description: Only for `commits.recorded`.}
+        seconds: {type: integer, minimum: 60, description: Only for `coding.recorded`. In full minutes.}
+        projects:
+          type: array
+          maxItems: 3
+          description: Only for `coding.recorded`. The projects with the most time, the longest first.
+          items: {type: string}
 
     ReviewKind:
       type: string
@@ -5100,16 +5266,85 @@ components:
           enum: [sent, gone, rejected, failed]
     Integration:
       type: object
-      required: [provider, status, scopes, connectedAt, disconnectedAt]
+      required: [provider, status, reason, account, scopes, connectedAt, disconnectedAt, lastSyncedAt]
       additionalProperties: false
       properties:
         provider: {type: string}
         status: {type: string, enum: [connected, disconnected, needs_reconnect]}
+        reason:
+          type: [string, "null"]
+          enum: [token_unreadable, token_refused, missing_permission, service_blocked, null]
+          description: |
+            Why the status is `needs_reconnect`, otherwise null.
+
+            - `token_unreadable`: the server can no longer decrypt the token.
+            - `token_refused`: the token is wrong, was revoked or has expired.
+            - `missing_permission`: the token works, but may not read what is needed. For GitHub this can
+              be about single repositories, which then have `commitsRefused`. The others go on.
+            - `service_blocked`: the service has refused every request for a day.
+        account: {type: [string, "null"], description: The name of the user at the service. Always null for WakaTime.}
         scopes:
           type: array
           items: {type: string}
         connectedAt: {type: string, format: date-time}
         disconnectedAt: {type: [string, "null"], format: date-time}
+        lastSyncedAt: {type: [string, "null"], format: date-time, description: Null until the first job has run.}
+    ConnectWithToken:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        token: {type: string, description: A secret. It is encrypted and never returned.}
+    GitHubRepo:
+      type: object
+      required: [id, name, description, language, url, private, fork, pushedAt, portfolioCandidate, inTimeline, commitsRefused, missingSince]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, description: With its owner., examples: [octocat/hello-world]}
+        description: {type: string}
+        language: {type: [string, "null"]}
+        url: {type: string}
+        private: {type: boolean}
+        fork: {type: boolean}
+        pushedAt: {type: [string, "null"], format: date-time}
+        portfolioCandidate: {type: boolean, description: Set by the user.}
+        inTimeline:
+          type: boolean
+          description: Whether commits appear in the timeline. Until the user chooses, that is so for public repositories that are not forks.
+        commitsRefused: {type: boolean, description: The token may not read the commits.}
+        missingSince:
+          type: [string, "null"]
+          format: date-time
+          description: Since when GitHub no longer lists the repository. What was counted stays.
+    CodingTime:
+      type: object
+      required: [from, to, totalSeconds, days, projects]
+      additionalProperties: false
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        totalSeconds: {type: integer}
+        days:
+          type: array
+          description: Only days with coding time, in order.
+          items:
+            type: object
+            required: [date, seconds]
+            additionalProperties: false
+            properties:
+              date: {type: string, format: date}
+              seconds: {type: integer}
+        projects:
+          type: array
+          description: The longest first.
+          items:
+            type: object
+            required: [name, seconds]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              seconds: {type: integer}
 
     AiKinds:
       type: array
@@ -5187,7 +5422,8 @@ components:
           required:
             [areas, goals, milestones, goalProgressEntries, achievements, affirmations, visionItems,
              wishlistItems, tasks, taskOccurrences, dailyFocus, calendarEvents, calendarEventOccurrences,
-             notes, inboxItems, dailyLogs, reviews, timelineEvents]
+             notes, inboxItems, dailyLogs, reviews, githubRepos,
+             githubCommitDays, codingDays, codingTimes, timelineEvents]
           additionalProperties: false
           properties:
             areas: {type: integer}
@@ -5195,6 +5431,10 @@ components:
             milestones: {type: integer}
             goalProgressEntries: {type: integer}
             achievements: {type: integer}
+            githubRepos: {type: integer}
+            githubCommitDays: {type: integer}
+            codingDays: {type: integer}
+            codingTimes: {type: integer}
             affirmations: {type: integer}
             visionItems: {type: integer}
             wishlistItems: {type: integer}

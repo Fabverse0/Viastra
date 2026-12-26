@@ -400,4 +400,9 @@ INSERT INTO wishlist_items (user_id, title, estimated_price, reward_goal_id)
 SELECT user_id, 'keyboard', 1500000, id FROM goals;
 INSERT INTO links (user_id, source_type, source_id, target_type, target_id, position)
 SELECT user_id, 'note', id, 'goal', '00000000-0000-7000-8000-000000000003', 1 FROM notes;
+INSERT INTO github_repos (user_id, github_id, full_name, url, private, fork) SELECT id, 1, 'a/b', 'https://github.com/a/b', false, false FROM users;
+INSERT INTO github_commit_days (repo_id, user_id, day, commits, last_commit_at) SELECT id, user_id, '2027-01-07', 2, '2027-01-07 01:00Z' FROM github_repos;
+INSERT INTO github_counts (repo_id, user_id, time_zone) SELECT id, user_id, 'Asia/Jakarta' FROM github_repos;
+INSERT INTO coding_days (user_id, day, last_active_at) SELECT id, '2027-01-07', '2027-01-07 01:00Z' FROM users;
+INSERT INTO coding_times (coding_day_id, user_id, project, seconds) SELECT id, user_id, 'viastra', 60 FROM coding_days;
 `

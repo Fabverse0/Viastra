@@ -10,18 +10,34 @@ export type TimelineItem = {
 		| 'note.created'
 		| 'achievement.created'
 		| 'wishlist.fulfilled'
-		| 'mood.recorded';
-	source: 'app';
+		| 'mood.recorded'
+		| 'commits.recorded'
+		| 'coding.recorded';
+	source: 'app' | 'github' | 'wakatime';
 	occurredAt: string;
 	day: string;
 	entityType:
-		'task' | 'milestone' | 'goal' | 'note' | 'achievement' | 'wishlist_item' | 'daily_log';
+		| 'task'
+		| 'milestone'
+		| 'goal'
+		| 'note'
+		| 'achievement'
+		| 'wishlist_item'
+		| 'daily_log'
+		| 'github_repo'
+		| 'coding_day';
 	entityId: string;
 	entityDate: string | null;
 	/** The goal of a milestone event, null for every other one. */
 	goalId: string | null;
 	title?: string;
 	mood?: Mood;
+	/** Only for commits.recorded, whose title is the repository with its owner. */
+	commits?: number;
+	/** Only for coding.recorded, in full minutes. */
+	seconds?: number;
+	/** Only for coding.recorded: at most three, the longest first. */
+	projects?: string[];
 };
 
 export type TimelinePage = { items: TimelineItem[]; nextCursor: string | null };

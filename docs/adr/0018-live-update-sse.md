@@ -37,7 +37,7 @@ Viastra bisa terbuka di laptop dan HP sekaligus. Perubahan di satu tempat harus 
 6. **Handler yang panic** tidak menerbitkan apa pun, kecuali kalau jawaban 2xx sudah telanjur dikirim.
 7. **Pratinjau impor tidak menerbitkan.** Handler impor menandainya dengan `live.Unchanged`. Selain itu, permintaan yang ternyata tidak mengubah apa-apa tetap menerbitkan, karena muat ulang yang percuma tidak merugikan.
 8. **Yang tidak diterbitkan:**
-   - Job berkala. Tiga job yang ada mengurus notifikasi, sesi, dan enkripsi token. Job notifikasi bisa mengubah status perangkat (ADR 0020). Itu tidak disiarkan, karena halaman pengaturan membacanya saat dibuka. Job atau integrasi yang mengubah data tampilan harus memanggil `Hub.Publish` sendiri, dan hub-nya perlu dibuka dulu untuk modul itu.
+   - Job berkala. Tiga job pertama mengurus notifikasi, sesi, dan enkripsi token. Job notifikasi bisa mengubah status perangkat (ADR 0020). Itu tidak disiarkan, karena halaman pengaturan membacanya saat dibuka. Job atau integrasi yang mengubah data tampilan harus memanggil `live.Handler.Publish` sendiri. Job GitHub dan WakaTime melakukannya kalau ada yang berubah (ADR 0023).
    - Tujuh area bawaan yang dibuat saat daftar area pertama kali dibaca, serta nama dan email yang diperbarui saat login. Keduanya terbaca saat halaman dibuka.
    - Perubahan yang tersimpan tetapi jawabannya gagal. Perangkat lain baru melihatnya pada perubahan berikutnya atau saat tersambung lagi.
 
