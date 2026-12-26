@@ -91,7 +91,16 @@ func newTestApp(t *testing.T) *testApp {
 	notes.NewHandler(noteService, logger).Register(router, guard)
 	manifestingService := manifesting.NewService(db, areaService, now)
 	manifesting.NewHandler(manifestingService, logger).Register(router, guard)
-	inboxService := inbox.NewService(db, map[string]inbox.CreateFunc{}, func(error) bool { return false })
+	inboxService := inbox.NewService(db, map[string]inbox.CreateFunc{
+		inbox.TypeTask:         taskService.CreateInTx,
+		inbox.TypeNote:         noteService.CreateInTx,
+		inbox.TypeAchievement:  achievementService.CreateInTx,
+		inbox.TypeWishlistItem: manifesting.CreateWishlistItemInTx,
+	}, func(err error) bool {
+		_, invalidTask := errors.AsType[tasks.ValidationError](err)
+		return invalidTask || errors.Is(err, notes.ErrInvalidInput) ||
+			errors.Is(err, achievements.ErrInvalidInput) || errors.Is(err, manifesting.ErrInvalidInput)
+	})
 	inbox.NewHandler(inboxService, logger).Register(router, guard)
 	logService := dailylog.NewService(db, now)
 	dailylog.NewHandler(logService, logger).Register(router, guard)

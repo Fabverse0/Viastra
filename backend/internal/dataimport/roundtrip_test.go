@@ -10,6 +10,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// paths are the pages of an account. #601 stands for id(601).
+var paths = []string{
+	"/api/areas", "/api/areas?archived=true", "/api/goals", "/api/goals?archived=true", "/api/goals/#201", "/api/goals/#201/entries",
+	"/api/achievements", "/api/achievements?archived=true", "/api/affirmations", "/api/affirmations/today",
+	"/api/vision-items", "/api/wishlist", "/api/tasks", "/api/tasks?archived=true", "/api/tasks/consistency?days=30",
+	"/api/tasks/day/2026-12-24", "/api/tasks/day/2026-12-19", "/api/calendar?from=2026-12-19&to=2027-01-31",
+	"/api/calendar/events", "/api/calendar/events?archived=true", "/api/links/event/#681", "/api/notes", "/api/notes/#601", "/api/inbox", "/api/inbox?status=processed",
+	"/api/daily-logs/2026-12-20", "/api/daily-logs?from=2026-12-01&to=2026-12-31",
+	"/api/reviews/weekly/2026-12-21", "/api/reviews/monthly/2026-12-01", "/api/reviews/yearly/2026-01-01", "/api/reviews/focus",
+	"/api/settings/notifications", "/api/timeline", "/api/links/goal/#201", "/api/links/note/#601", "/api/search?q=lari", "/api/search?q=baik",
+}
+
 // What may differ after a round trip: the profile, which stays that of the account,
 // the IDs, which all change in the same bits, and the numbers of the events, which
 // keep their order.
@@ -22,6 +34,12 @@ func TestImportRestoresTheWholeExport(t *testing.T) {
 	file, before := owner.export(t)
 	stored := owner.dump(t)
 
+	// Looking around in a new account must not fill it.
+	for _, path := range paths {
+		if rec := other.send(t, http.MethodGet, strings.Replace(path, "#", "", 1), nil); rec.Code >= http.StatusInternalServerError {
+			t.Errorf("GET %s in a new account = %d", path, rec.Code)
+		}
+	}
 	result := other.restore(t, file)
 	if result.DryRun || result.Counts["areas"] != 3 || result.Counts["timelineEvents"] != 14 || result.Counts["taskOccurrences"] != 4 {
 		t.Errorf("result = %+v", result)
@@ -36,16 +54,7 @@ func TestImportRestoresTheWholeExport(t *testing.T) {
 	}
 
 	// The new account answers every question like the old one.
-	for _, path := range []string{
-		"/api/areas", "/api/areas?archived=true", "/api/goals", "/api/goals?archived=true", "/api/goals/#201", "/api/goals/#201/entries",
-		"/api/achievements", "/api/achievements?archived=true", "/api/affirmations", "/api/affirmations/today",
-		"/api/vision-items", "/api/wishlist", "/api/tasks", "/api/tasks?archived=true", "/api/tasks/consistency?days=30",
-		"/api/tasks/day/2026-12-24", "/api/tasks/day/2026-12-19", "/api/calendar?from=2026-12-19&to=2027-01-31",
-		"/api/calendar/events", "/api/calendar/events?archived=true", "/api/links/event/#681", "/api/notes", "/api/notes/#601", "/api/inbox", "/api/inbox?status=processed",
-		"/api/daily-logs/2026-12-20", "/api/daily-logs?from=2026-12-01&to=2026-12-31",
-		"/api/reviews/weekly/2026-12-21", "/api/reviews/monthly/2026-12-01", "/api/reviews/yearly/2026-01-01", "/api/reviews/focus",
-		"/api/settings/notifications", "/api/timeline", "/api/links/goal/#201", "/api/links/note/#601", "/api/search?q=lari", "/api/search?q=baik",
-	} {
+	for _, path := range paths {
 		mine, theirs := path, path
 		if at := strings.Index(path, "#"); at >= 0 {
 			var n int

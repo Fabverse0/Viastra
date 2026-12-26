@@ -281,7 +281,7 @@ func TestImportChecksEveryRule(t *testing.T) {
 		"focus later": {func(f file) { f.rows("dailyFocus")[0].(row)["focusDate"] = "2026-12-26" },
 			archive.Problem{Table: "dailyFocus", Row: 1, Code: "invalid_focus_date"}},
 		"ID twice": {func(f file) { f["notes"] = append(f.rows("notes"), f.rows("notes")[0]) },
-			archive.Problem{Table: "notes", Row: 5, ID: id(601), Field: "id", Code: "duplicate_id"}},
+			archive.Problem{Table: "notes", Row: 6, ID: id(601), Field: "id", Code: "duplicate_id"}},
 		"time zone": {func(f file) { f["profile"].(row)["timeZone"] = "Asia/Nowhere" },
 			archive.Problem{Table: "profile", Code: "invalid_time_zone"}},
 		"locale":     {func(f file) { f["profile"].(row)["locale"] = "fr" }, archive.Problem{Table: "profile", Code: "invalid_locale"}},
