@@ -42,7 +42,7 @@ func (q *Queries) ExportFocus(ctx context.Context, userID pgtype.UUID) ([]DailyF
 }
 
 const exportOccurrences = `-- name: ExportOccurrences :many
-SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at FROM task_occurrences WHERE user_id = $1 ORDER BY task_id, occurrence_date
+SELECT task_id, user_id, occurrence_date, status, completed_at, created_at, updated_at, planned_date, planned_start, planned_end FROM task_occurrences WHERE user_id = $1 ORDER BY task_id, occurrence_date
 `
 
 func (q *Queries) ExportOccurrences(ctx context.Context, userID pgtype.UUID) ([]TaskOccurrence, error) {
@@ -62,6 +62,9 @@ func (q *Queries) ExportOccurrences(ctx context.Context, userID pgtype.UUID) ([]
 			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -75,7 +78,8 @@ func (q *Queries) ExportOccurrences(ctx context.Context, userID pgtype.UUID) ([]
 
 const exportTasks = `-- name: ExportTasks :many
 SELECT id, user_id, area_id, milestone_id, title, notes, due_date,
-       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at
+       recurrence_rule, recurrence_start, completed_at, created_at, updated_at, archived_at,
+       planned_date, planned_start, planned_end
 FROM tasks
 WHERE user_id = $1
   AND CASE WHEN archived_at IS NOT NULL THEN 'archived'
@@ -108,6 +112,9 @@ type ExportTasksRow struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ArchivedAt      pgtype.Timestamptz
+	PlannedDate     pgtype.Date
+	PlannedStart    pgtype.Time
+	PlannedEnd      pgtype.Time
 }
 
 // One page of one list. after_id is the last row of the previous page, or null.
@@ -139,6 +146,9 @@ func (q *Queries) ExportTasks(ctx context.Context, arg ExportTasksParams) ([]Exp
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.PlannedDate,
+			&i.PlannedStart,
+			&i.PlannedEnd,
 		); err != nil {
 			return nil, err
 		}

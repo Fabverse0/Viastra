@@ -72,6 +72,9 @@ func (r iteratorForRestoreOccurrences) Values() ([]interface{}, error) {
 		r.rows[0].CompletedAt,
 		r.rows[0].CreatedAt,
 		r.rows[0].UpdatedAt,
+		r.rows[0].PlannedDate,
+		r.rows[0].PlannedStart,
+		r.rows[0].PlannedEnd,
 	}, nil
 }
 
@@ -80,7 +83,7 @@ func (r iteratorForRestoreOccurrences) Err() error {
 }
 
 func (q *Queries) RestoreOccurrences(ctx context.Context, arg []RestoreOccurrencesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"task_occurrences"}, []string{"task_id", "user_id", "occurrence_date", "status", "completed_at", "created_at", "updated_at"}, &iteratorForRestoreOccurrences{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"task_occurrences"}, []string{"task_id", "user_id", "occurrence_date", "status", "completed_at", "created_at", "updated_at", "planned_date", "planned_start", "planned_end"}, &iteratorForRestoreOccurrences{rows: arg})
 }
 
 // iteratorForRestoreTasks implements pgx.CopyFromSource.
@@ -116,6 +119,9 @@ func (r iteratorForRestoreTasks) Values() ([]interface{}, error) {
 		r.rows[0].CreatedAt,
 		r.rows[0].UpdatedAt,
 		r.rows[0].ArchivedAt,
+		r.rows[0].PlannedDate,
+		r.rows[0].PlannedStart,
+		r.rows[0].PlannedEnd,
 	}, nil
 }
 
@@ -124,5 +130,5 @@ func (r iteratorForRestoreTasks) Err() error {
 }
 
 func (q *Queries) RestoreTasks(ctx context.Context, arg []RestoreTasksParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"tasks"}, []string{"id", "user_id", "area_id", "milestone_id", "title", "notes", "due_date", "recurrence_rule", "recurrence_start", "completed_at", "created_at", "updated_at", "archived_at"}, &iteratorForRestoreTasks{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"tasks"}, []string{"id", "user_id", "area_id", "milestone_id", "title", "notes", "due_date", "recurrence_rule", "recurrence_start", "completed_at", "created_at", "updated_at", "archived_at", "planned_date", "planned_start", "planned_end"}, &iteratorForRestoreTasks{rows: arg})
 }

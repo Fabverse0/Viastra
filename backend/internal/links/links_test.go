@@ -24,6 +24,7 @@ import (
 	"github.com/Fabverse0/viastra/backend/internal/achievements"
 	"github.com/Fabverse0/viastra/backend/internal/areas"
 	"github.com/Fabverse0/viastra/backend/internal/auth"
+	"github.com/Fabverse0/viastra/backend/internal/calendar"
 	"github.com/Fabverse0/viastra/backend/internal/dailylog"
 	"github.com/Fabverse0/viastra/backend/internal/goals"
 	"github.com/Fabverse0/viastra/backend/internal/inbox"
@@ -89,6 +90,7 @@ func newApp(t *testing.T) *app {
 		links.TypeAchievement:  achievementService.LookUp,
 		links.TypeVisionItem:   manifestingService.LookUpVisionItems,
 		links.TypeWishlistItem: manifestingService.LookUpWishlist,
+		links.TypeEvent:        calendar.NewService(db, areaService, a.auth.Location).LookUp,
 	}
 	for kind, lookup := range lookups {
 		lookups[kind] = func(ctx context.Context, userID pgtype.UUID, ids []pgtype.UUID) ([]links.Item, error) {
@@ -272,6 +274,8 @@ func (p *person) addTargets(t *testing.T) []target {
 		{"task", p.query(t, "INSERT INTO tasks (user_id, title) VALUES ($1, 'Task') RETURNING id::text", p.id), "task Task"},
 		{"achievement", p.query(t, "INSERT INTO achievements (user_id, source, title, achieved_on) VALUES ($1, 'manual', 'Prize', '2027-01-01') RETURNING id::text", p.id), "achievement Prize"},
 		{"vision_item", p.query(t, "INSERT INTO vision_items (user_id, title, position) VALUES ($1, 'House', 1) RETURNING id::text", p.id), "vision_item House"},
+		{"event", p.query(t, `INSERT INTO calendar_events (user_id, title, starts_at, ends_at)
+			VALUES ($1, 'Meeting', '2027-01-07 18:00+00', '2027-01-07 19:00+00') RETURNING id::text`, p.id), "event Meeting 2027-01-07"},
 		{"daily_log", p.save(t, http.MethodPatch, "/api/daily-logs/2026-12-20", map[string]any{"note": "x"}), "daily_log 2026-12-20"},
 		{"review", p.save(t, http.MethodPatch, "/api/reviews/weekly/2026-12-14", map[string]any{"content": "x"}), "review weekly 2026-12-14"},
 	}
@@ -355,7 +359,7 @@ func TestArchivedTargets(t *testing.T) {
 	p := newApp(t).signIn(t, "owner")
 	tables := map[string]string{
 		"wishlist_item": "wishlist_items", "note": "notes", "goal": "goals", "milestone": "milestones",
-		"task": "tasks", "achievement": "achievements", "vision_item": "vision_items",
+		"task": "tasks", "achievement": "achievements", "vision_item": "vision_items", "event": "calendar_events",
 	}
 	for _, target := range p.addTargets(t) {
 		table, ok := tables[target.kind]
