@@ -11,11 +11,12 @@
 		type Times
 	} from '#lib/calendar/event-form.js';
 	import { showTime } from '#lib/calendar/hours.js';
+	import { showUndo } from '#lib/calendar/undo.js';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
-	import { Action, refreshAll, useResource } from '#lib/data/resource.svelte.js';
+	import { Action, useResource } from '#lib/data/resource.svelte.js';
 	import { formatDay } from '#lib/dates.js';
 	import { choosableAreas } from '#lib/goals/areas.js';
 	import { areaLabel } from '#lib/goals/describe.js';
@@ -117,13 +118,9 @@
 			() => patchEvent(eventId, { archived: true }),
 			() => {
 				open = false;
-				toast.show({
-					text: m.event_archived_toast({ title }),
-					undo: async () => {
-						await patchEvent(eventId, { archived: false });
-						await refreshAll();
-					}
-				});
+				showUndo(m.event_archived_toast({ title }), () =>
+					patchEvent(eventId, { archived: false })
+				);
 			}
 		);
 	}

@@ -982,7 +982,7 @@
 	"calendar_agenda_until": "Sudah dimuat sampai {date}.",
 	"calendar_error_exists": "Tugas ini sudah ada di tanggal itu. Pilih tanggal lain, atau pindahkan yang di sana dulu.",
 	"calendar_error_future": "Yang sudah selesai tidak bisa dipindah ke hari yang belum datang. Buka lagi dulu tugasnya.",
-	"calendar_error_occurrence": "Tanggal ini sudah tidak ada di jadwalnya. Muat ulang halaman untuk melihat jadwal terbaru.",
+	"calendar_error_occurrence": "Tanggal aslinya sudah tidak ada di jadwal, jadi perubahan ini tidak disimpan.",
 	"calendar_error_schedule": "Tanggal atau jamnya tidak cocok. Selesainya harus setelah mulai, paling lama 366 hari.",
 	"event_new": "Kegiatan baru",
 	"event_resume_new": "Lanjutkan kegiatan baru",

@@ -982,7 +982,7 @@
 	"calendar_agenda_until": "Loaded until {date}.",
 	"calendar_error_exists": "This task is already on that date. Choose another date, or move the other one first.",
 	"calendar_error_future": "Something done cannot move to a day that is still to come. Open the task again first.",
-	"calendar_error_occurrence": "This date is no longer part of the schedule. Load the page again to see the newest one.",
+	"calendar_error_occurrence": "Its original date is no longer in the schedule, so this change was not saved.",
 	"calendar_error_schedule": "The dates or times do not fit. The end has to be after the start, within 366 days.",
 	"event_new": "New event",
 	"event_resume_new": "Continue the new event",

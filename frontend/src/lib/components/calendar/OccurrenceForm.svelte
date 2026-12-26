@@ -3,10 +3,10 @@
 	import { whenText } from '#lib/calendar/describe.js';
 	import { endsTooEarly, occurrenceTimes, type Times } from '#lib/calendar/event-form.js';
 	import { minutesInto } from '#lib/calendar/hours.js';
-	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
+	import { showUndo } from '#lib/calendar/undo.js';
+	import { Action } from '#lib/data/resource.svelte.js';
 	import { formatNearDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/ui/toast.svelte.js';
 	import CalendarError from './CalendarError.svelte';
 	import TimeFields from './TimeFields.svelte';
 
@@ -50,13 +50,7 @@
 			() => {
 				edited = undefined;
 				onsaved(day);
-				toast.show({
-					text,
-					undo: async () => {
-						await patchEventOccurrence(id, date, back);
-						await refreshAll();
-					}
-				});
+				showUndo(text, () => patchEventOccurrence(id, date, back));
 			}
 		);
 	}

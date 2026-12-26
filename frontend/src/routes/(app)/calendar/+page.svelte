@@ -23,6 +23,7 @@
 	import { accepts, moveEntry, moveTask, type Change, type Slot } from '#lib/calendar/moves.js';
 	import { monthDays, monthOf, weekDays } from '#lib/calendar/range.js';
 	import { Ticks } from '#lib/calendar/ticks.svelte.js';
+	import { showUndo } from '#lib/calendar/undo.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import Agenda from '#lib/components/calendar/Agenda.svelte';
 	import AreaFilter from '#lib/components/calendar/AreaFilter.svelte';
@@ -196,13 +197,7 @@
 	async function carryOut({ save, undo }: Change, text: string) {
 		try {
 			await save();
-			toast.show({
-				text,
-				undo: async () => {
-					await undo();
-					await refreshAll();
-				}
-			});
+			showUndo(text, undo);
 		} catch (error) {
 			noteSignedOut(error);
 			toast.show({ text: calendarError(error) });

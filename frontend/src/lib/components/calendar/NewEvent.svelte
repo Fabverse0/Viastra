@@ -12,15 +12,15 @@
 		placedForm,
 		type NewForm
 	} from '#lib/calendar/new-form.js';
+	import { showUndo } from '#lib/calendar/undo.js';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import { useDraft } from '#lib/data/draft.svelte.js';
 	import { draftStore } from '#lib/data/kept-drafts.js';
-	import { Action, refreshAll } from '#lib/data/resource.svelte.js';
+	import { Action } from '#lib/data/resource.svelte.js';
 	import { guardUnsaved } from '#lib/data/unsaved.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/ui/toast.svelte.js';
 	import CalendarError from './CalendarError.svelte';
 	import EventFields from './EventFields.svelte';
 	import { eventLabels } from './labels.js';
@@ -90,13 +90,7 @@
 				draft.discard();
 				open = false;
 				oncreated(date);
-				toast.show({
-					text: m.event_created({ title: form.title.trim() }),
-					undo: async () => {
-						await undo();
-						await refreshAll();
-					}
-				});
+				showUndo(m.event_created({ title: form.title.trim() }), undo);
 			}
 		);
 	}

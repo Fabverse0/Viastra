@@ -24,12 +24,12 @@
 	import { whenText } from '#lib/calendar/describe.js';
 	import { minutesInto } from '#lib/calendar/hours.js';
 	import { planForm, planOf, withPlanStart } from '#lib/calendar/plan-form.js';
+	import { showUndo } from '#lib/calendar/undo.js';
 	import ErrorNote from '#lib/components/ErrorNote.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
-	import { Action, refreshAll, useResource } from '#lib/data/resource.svelte.js';
+	import { Action, useResource } from '#lib/data/resource.svelte.js';
 	import { formatNearDay } from '#lib/dates.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/ui/toast.svelte.js';
 	import CalendarError from './CalendarError.svelte';
 	import PlanFields from './PlanFields.svelte';
 
@@ -75,13 +75,7 @@
 		await action.run(save, () => {
 			open = false;
 			onsaved(day);
-			toast.show({
-				text,
-				undo: async () => {
-					await undo();
-					await refreshAll();
-				}
-			});
+			showUndo(text, undo);
 		});
 	}
 

@@ -6,6 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { toast } from '#lib/ui/toast.svelte.js';
 import { isDone, type Entry } from './entries';
 import { calendarError } from './errors';
+import { showUndo } from './undo';
 
 type Tickable = Exclude<Entry, { kind: 'event' }>;
 
@@ -32,13 +33,9 @@ export class Ticks {
 		this.#chosen.set(key, done);
 		try {
 			await save(entry, done);
-			toast.show({
-				text: done ? m.task_done({ title }) : m.calendar_reopen({ title }),
-				undo: async () => {
-					await save(entry, !done);
-					await refreshAll();
-				}
-			});
+			showUndo(done ? m.task_done({ title }) : m.calendar_reopen({ title }), () =>
+				save(entry, !done)
+			);
 		} catch (error) {
 			noteSignedOut(error);
 			toast.show({ text: calendarError(error) });
