@@ -11,8 +11,49 @@ on:
 permissions:
   contents: read
 
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 jobs:
+  # On a machine of its own, because the npm packages run code while they are installed
+  # and must not get near the database address.
+  build:
+    # Same condition as below.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend
+          path: frontend/build
+          if-no-files-found: error
+          retention-days: 1
+
   deploy:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
     # CI also runs for pull requests, and a fork can name its branch main. Only a push
     # to main of this repository, or a start by hand on main, may reach the secrets.
     if: >-
@@ -30,7 +71,6 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     env:
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       APP_URL: https://viastra.pages.dev
     steps:
       - name: Check the secrets and the commit
@@ -56,6 +96,12 @@ jobs:
             echo "::notice title=Deploy skipped::main has moved on to $latest."
             exit 0
           fi
+          # A start by hand does not wait for CI by itself.
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success" --jq .total_count)
+          if [ "$passed" -lt 1 ]; then
+            echo "::error::CI has not passed for $SHA."
+            exit 1
+          fi
           case "$NEON_DIRECT_URL" in
             *-pooler.*) echo "::error::NEON_DIRECT_URL is the pooled address. Migrations need the direct one."; exit 1 ;;
           esac
@@ -71,8 +117,6 @@ jobs:
           ref: ${{ env.SHA }}
           persist-credentials: false
 
-      # Everything that can fail without touching production comes first, and none of
-      # these steps sees a secret.
       - uses: actions/setup-go@v7
         if: env.GO == 'true'
         with:
@@ -81,19 +125,6 @@ jobs:
       - name: Install goose
         if: env.GO == 'true'
         run: go install -tags='no_clickhouse no_mssql no_mysql no_sqlite3 no_vertica no_ydb no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.30.2
-      - uses: actions/setup-node@v7
-        if: env.GO == 'true'
-        with:
-          node-version: "26"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build the frontend
-        if: env.GO == 'true'
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
-
       - name: Migrate the database
         if: env.GO == 'true'
         working-directory: backend
@@ -143,6 +174,23 @@ jobs:
           done
           echo "::error::The backend did not report $SHA in 25 minutes. See the logs on Render."
           exit 1
+
+      # Only now, after the steps that hold the database address and the deploy hook.
+      - uses: actions/setup-node@v7
+        if: env.GO == 'true'
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install wrangler
+        if: env.GO == 'true'
+        working-directory: frontend
+        run: npm ci
+      - uses: actions/download-artifact@v8
+        if: env.GO == 'true'
+        with:
+          name: frontend
+          path: frontend/build
 
       # --branch main makes it the production deployment. Without it, Pages takes the
       # branch of the checkout, which is a detached commit here.

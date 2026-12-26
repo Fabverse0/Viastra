@@ -305,7 +305,7 @@ Kalau dibuka saat server tidur, muncul pesan bahwa server sedang bangun. Tunggu 
 
 ## Deploy berikutnya
 
-Tidak perlu apa-apa. Setiap kali perubahan digabung ke `main` dan **CI** lulus, workflow **Deploy** jalan sendiri. Kalau mau mengulang deploy, pakai **Run workflow** seperti di langkah 6.
+Tidak perlu apa-apa. Setiap kali perubahan digabung ke `main` dan **CI** lulus, workflow **Deploy** jalan sendiri. Kalau mau mengulang deploy, pakai **Run workflow** seperti di langkah 6. Commit yang CI-nya belum lulus ditolak.
 
 Kalau yang diubah hanya nilai di Render (menu **Environment**), pilih tombol simpan yang sekaligus men-deploy. Kalau yang diubah `BACKEND_URL` di Pages, jalankan workflow Deploy lagi.
 
@@ -330,7 +330,7 @@ Database **tidak** ikut mundur. Perubahan struktur database tetap ada. Jangan me
 | Render | bandwidth dan menit build bulanan (lihat halaman **Billing**) | Tanpa kartu: layanan dimatikan, atau build baru ditolak dan versi lama tetap jalan |
 | Neon | 100 CU-jam komputasi per bulan | Database berhenti sampai bulan depan. Data tidak hilang |
 | Neon | 5 GB transfer keluar per bulan | Database berhenti sampai bulan depan |
-| Cloudflare | 100.000 panggilan `/api` per hari | `/api` error sampai pukul 07.00 WIB. Tampilan tetap terbuka |
+| Cloudflare | 100.000 panggilan `/api` per hari | `/api` tidak bisa dipakai sampai pukul 07.00 WIB. Lihat **Settings** > **Runtime** > **Fail open / closed** di project Pages |
 
 Dengan jadwal cron di atas, Render menyala sekitar 670 jam dalam bulan 31 hari. Sisanya tidak banyak, jadi **jangan menambah layanan gratis lain di akun Render yang sama**, dan jangan memperpanjang jam cronjob 2 tanpa menghitung ulang. Angka bisa berubah, jadi sesekali lihat halaman pemakaian di Render dan Neon, terutama di bulan pertama.
 
@@ -352,4 +352,14 @@ Container di laptop dibutuhkan karena setiap backup langsung dicoba dipulihkan d
 
 Kalau sudah punya jadwal di Task Scheduler, ganti argumen `create` menjadi `-Source neon`. Kalau tidak, yang ter-backup masih database lama di laptop.
 
-Untuk memulihkan, pakai `.\backup.ps1 restore backups\viastra-neon-<...>.dump.age viastra_pulih`. Perintah ini hanya menulis ke laptop, tidak pernah ke Neon. Penjelasan lengkapnya ada di README, bagian "Backup dan pemulihan".
+Untuk memulihkan, pakai `.\backup.ps1 restore backups\viastra-neon-<...>.dump.age viastra_pulih`. Perintah ini hanya menulis ke laptop, tidak pernah ke Neon.
+
+Kalau isi Neon hilang dan harus dikembalikan:
+
+1. Pulihkan backup ke laptop dengan perintah di atas, lalu ikuti "Memulihkan lalu pindah ke hasilnya" di README sampai Viastra lokal menampilkan datanya.
+2. Siapkan database Neon yang kosong dan jalankan workflow **Deploy**, supaya tabelnya dibuat.
+3. Pindahkan datanya seperti langkah 9: **Unduh semua data** di laptop, lalu **Pulihkan data** di yang online.
+
+File backup ada di laptop yang sama. Salin sesekali ke tempat lain, misalnya flashdisk. Isinya sudah terenkripsi.
+
+Penjelasan lengkapnya ada di README, bagian "Backup dan pemulihan".
