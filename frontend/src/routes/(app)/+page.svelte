@@ -15,6 +15,7 @@
 	import NewTask from '#lib/components/NewTask.svelte';
 	import QuickTask from '#lib/components/QuickTask.svelte';
 	import AreaCards from '#lib/components/today/AreaCards.svelte';
+	import CalendarCard from '#lib/components/today/CalendarCard.svelte';
 	import DayCard from '#lib/components/today/DayCard.svelte';
 	import FocusCard from '#lib/components/today/FocusCard.svelte';
 	import GoalCard from '#lib/components/today/GoalCard.svelte';
@@ -40,9 +41,14 @@
 		const { date } = await getTodayLog({ signal });
 		const day = await getTaskDay(date, { signal });
 		void lookup.load(
-			[...day.focus, ...day.dueTasks, ...day.overdueTasks, ...day.completedTasks].concat(
-				day.occurrences.map(({ task }) => task)
-			),
+			[
+				...day.focus,
+				...day.dueTasks,
+				...day.plannedTasks,
+				...day.overdueTasks,
+				...day.completedTasks,
+				...day.occurrences.map(({ task }) => task)
+			],
 			signal
 		);
 		return day;
@@ -128,6 +134,9 @@
 		<div class="sky"><DayCard user={data.user} {day} {plan} {colorOf} /></div>
 		<div class="focus">
 			<FocusCard items={plan.focus} date={day.date} {colorOf} onarrange={arrange} />
+		</div>
+		<div class="calendar">
+			{#key day.date}<CalendarCard date={day.date} {areas} />{/key}
 		</div>
 		<section class="tasks">
 			<h2 class="sr-only">{m.today_tasks()}</h2>
@@ -232,6 +241,7 @@
 		min-width: 0;
 	}
 	.sky > :global(*),
+	.calendar > :global(*),
 	.log > :global(*) {
 		height: 100%;
 	}
@@ -240,6 +250,9 @@
 	}
 	.focus {
 		grid-area: focus;
+	}
+	.calendar {
+		grid-area: calendar;
 	}
 	.tasks {
 		grid-area: tasks;
@@ -255,20 +268,20 @@
 	}
 	/* The order of a phone is the order in the page. */
 	.board {
-		grid-template-areas: 'sky' 'focus' 'tasks' 'log' 'goal' 'rest';
+		grid-template-areas: 'sky' 'focus' 'calendar' 'tasks' 'log' 'goal' 'rest';
 		grid-template-columns: minmax(0, 1fr);
 	}
 	@media (width >= 48rem) {
 		.board {
 			gap: 0.875rem;
-			grid-template-areas: 'sky sky' 'focus tasks' 'log rest' 'goal goal';
+			grid-template-areas: 'sky sky' 'focus tasks' 'calendar rest' 'log rest' 'goal goal';
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 	@media (width >= 68rem) {
 		.board {
-			grid-template-areas: 'sky sky log' 'focus tasks rest' 'goal goal rest';
-			grid-template-rows: auto auto 1fr;
+			grid-template-areas: 'sky sky calendar' 'focus tasks log' 'focus tasks rest' 'goal goal rest';
+			grid-template-rows: auto auto auto 1fr;
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
