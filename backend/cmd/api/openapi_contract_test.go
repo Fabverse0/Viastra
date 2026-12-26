@@ -193,7 +193,7 @@ func docsAccount(t *testing.T, p docsPerson, days docsDays) {
 	p.ok(t, "POST", "/api/integrations/one/disconnect", "")
 	p.ok(t, "GET", "/api/integrations", "")
 
-	for _, path := range []string{"/health", "/api/health", "/api/auth/google/login"} {
+	for _, path := range []string{"/health", "/api/health", "/api/live", "/api/live?%zz", "/api/auth/google/login"} {
 		p.send(t, docsCall{method: "GET", path: path})
 	}
 	docsPlainAnswers(t, p)

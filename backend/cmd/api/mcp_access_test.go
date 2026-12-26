@@ -89,7 +89,7 @@ func TestTokensAndSessionsDoNotMix(t *testing.T) {
 	a := newApp(t)
 	session := a.signIn("owner")
 	_, secret := a.aiToken(session, aiAccess{kinds: aiKinds, mayPropose: true})
-	public := []string{"GET /health", "GET /api/health", "GET /api/auth/google/login", "GET /api/auth/google/callback", "POST /api/auth/logout", "POST /api/mcp"}
+	public := []string{"GET /health", "GET /api/health", "GET /api/live", "GET /api/auth/google/login", "GET /api/auth/google/callback", "POST /api/auth/logout", "POST /api/mcp"}
 	routes := 0
 	err := chi.Walk(a.router, func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		if slices.Contains(public, method+" "+path) {

@@ -92,6 +92,28 @@ func TestHealthLimitsDatabaseWait(t *testing.T) {
 	}, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", nil))
 }
 
+// A pinger calls this every few minutes. A database query would keep a sleeping one awake.
+func TestLiveAnswersWithoutTheDatabase(t *testing.T) {
+	noDatabase := func(context.Context) error {
+		t.Error("GET /api/live asked the database")
+		return errors.New("down")
+	}
+	router := newRouter(t, noDatabase)
+	router.Get("/api/live", LiveHandler("abc123"))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/live", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"status":"ok","version":"abc123"}`; got != want {
+		t.Errorf("body = %s, want %s", got, want)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+}
+
 func TestCrossSiteWritesAreRejected(t *testing.T) {
 	router := newRouter(t, databaseUp)
 	router.Post("/write", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
