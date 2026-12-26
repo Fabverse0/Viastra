@@ -18,7 +18,8 @@ import (
 const (
 	statusConnected    = "connected"
 	statusDisconnected = "disconnected"
-	// statusNeedsReconnect means that the stored tokens cannot be decrypted.
+	// statusNeedsReconnect means that the stored tokens cannot be decrypted, or that the
+	// service refuses them.
 	statusNeedsReconnect = "needs_reconnect"
 )
 
@@ -46,17 +47,25 @@ type Connection struct {
 	Provider string
 	Scopes   []string
 	Tokens   Tokens
+	// Account is the name of the user at the service. It can be empty.
+	Account string
+	// Marker is what SetMarker stored for this connection.
+	Marker string
 
 	version int32
 }
 
-// integration is what the user sees. It never holds a token.
-type integration struct {
-	Provider       string     `json:"provider"`
-	Status         string     `json:"status"`
+// Integration is what the user sees. It never holds a token.
+type Integration struct {
+	Provider string `json:"provider"`
+	Status   string `json:"status"`
+	// Reason says why Status is needs_reconnect. It is nil otherwise.
+	Reason         *string    `json:"reason"`
+	Account        *string    `json:"account"`
 	Scopes         []string   `json:"scopes"`
 	ConnectedAt    time.Time  `json:"connectedAt"`
 	DisconnectedAt *time.Time `json:"disconnectedAt"`
+	LastSyncedAt   *time.Time `json:"lastSyncedAt"`
 }
 
 type Service struct {
@@ -73,6 +82,11 @@ func NewService(db integrationsdb.DBTX, keys *secret.Keyring) *Service {
 // Connect stores the tokens of a new connection and replaces an earlier one with
 // the same provider. A provider is a short name such as "google_calendar".
 func (s *Service) Connect(ctx context.Context, userID pgtype.UUID, provider string, scopes []string, tokens Tokens) error {
+	return s.ConnectAccount(ctx, userID, provider, "", scopes, tokens)
+}
+
+// ConnectAccount is Connect with the name of the user at the service.
+func (s *Service) ConnectAccount(ctx context.Context, userID pgtype.UUID, provider, account string, scopes []string, tokens Tokens) error {
 	access, refresh, err := s.seal(userID, provider, tokens)
 	if err != nil {
 		return fmt.Errorf("connect %s: %w", provider, err)
@@ -84,6 +98,7 @@ func (s *Service) Connect(ctx context.Context, userID pgtype.UUID, provider stri
 		UserID:               userID,
 		Provider:             provider,
 		Scopes:               scopes,
+		AccountName:          pgtype.Text{String: account, Valid: account != ""},
 		AccessToken:          access,
 		RefreshToken:         refresh,
 		AccessTokenExpiresAt: expiry(tokens),
@@ -107,7 +122,10 @@ func (s *Service) Connection(ctx context.Context, userID pgtype.UUID, provider s
 	if err != nil {
 		return Connection{}, fmt.Errorf("get %s connection: %w", provider, err)
 	}
-	return Connection{UserID: userID, Provider: provider, Scopes: row.Scopes, Tokens: tokens, version: row.TokenVersion}, nil
+	return Connection{
+		UserID: userID, Provider: provider, Scopes: row.Scopes, Tokens: tokens,
+		Account: row.AccountName.String, Marker: row.SyncMarker.String, version: row.TokenVersion,
+	}, nil
 }
 
 // UpdateTokens stores refreshed tokens and returns the connection with them. An
@@ -155,20 +173,47 @@ func (s *Service) Disconnect(ctx context.Context, userID pgtype.UUID, provider s
 	return nil
 }
 
-func (s *Service) list(ctx context.Context, userID pgtype.UUID) ([]integration, error) {
+// CanStore reports whether tokens can be stored at all. Without a key they cannot.
+func (s *Service) CanStore() bool { return s.keys != nil }
+
+// Status returns what the user sees of one connection.
+func (s *Service) Status(ctx context.Context, userID pgtype.UUID, provider string) (Integration, error) {
+	items, err := s.list(ctx, userID)
+	if err != nil {
+		return Integration{}, err
+	}
+	for _, item := range items {
+		if item.Provider == provider {
+			return item, nil
+		}
+	}
+	return Integration{}, ErrNotConnected
+}
+
+func (s *Service) list(ctx context.Context, userID pgtype.UUID) ([]Integration, error) {
 	rows, err := s.queries.ListIntegrations(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list integrations: %w", err)
 	}
-	items := make([]integration, 0, len(rows))
+	items := make([]Integration, 0, len(rows))
 	for _, row := range rows {
-		item := integration{Provider: row.Provider, Status: statusConnected, Scopes: row.Scopes, ConnectedAt: row.ConnectedAt.Time.UTC()}
+		item := Integration{
+			Provider: row.Provider, Status: statusConnected, Scopes: row.Scopes, ConnectedAt: row.ConnectedAt.Time.UTC(),
+			LastSyncedAt: optionalTime(row.SyncedAt),
+		}
+		if row.AccountName.Valid {
+			item.Account = &row.AccountName.String
+		}
+		if row.RefusedReason.Valid {
+			item.Status, item.Reason = statusNeedsReconnect, &row.RefusedReason.String
+		}
+		// Without a readable token nobody can tell whether the service still refuses it.
 		if row.UnreadableSince.Valid {
-			item.Status = statusNeedsReconnect
+			reason := reasonTokenUnreadable
+			item.Status, item.Reason = statusNeedsReconnect, &reason
 		}
 		if row.DisconnectedAt.Valid {
-			at := row.DisconnectedAt.Time.UTC()
-			item.Status, item.DisconnectedAt = statusDisconnected, &at
+			item.Status, item.DisconnectedAt = statusDisconnected, optionalTime(row.DisconnectedAt)
 		}
 		items = append(items, item)
 	}
@@ -205,6 +250,19 @@ func (s *Service) ReencryptTokens(ctx context.Context) error {
 			return errors.Join(failures...)
 		}
 	}
+}
+
+// noteUnreadable tells the user that the tokens cannot be decrypted. It returns the
+// reason only the first time.
+func (s *Service) noteUnreadable(ctx context.Context, userID pgtype.UUID, provider string) error {
+	row, err := s.queries.GetConnection(ctx, integrationsdb.GetConnectionParams{UserID: userID, Provider: provider})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get %s connection: %w", provider, err)
+	}
+	return s.reencrypt(ctx, row)
 }
 
 func (s *Service) reencrypt(ctx context.Context, row integrationsdb.Integration) error {
@@ -268,4 +326,12 @@ func (s *Service) open(row integrationsdb.Integration) (Tokens, error) {
 
 func expiry(tokens Tokens) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: tokens.ExpiresAt, Valid: !tokens.ExpiresAt.IsZero()}
+}
+
+func optionalTime(at pgtype.Timestamptz) *time.Time {
+	if !at.Valid {
+		return nil
+	}
+	utc := at.Time.UTC()
+	return &utc
 }

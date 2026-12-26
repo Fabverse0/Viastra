@@ -21,6 +21,10 @@ export type DataTable =
 	| 'inboxItems'
 	| 'dailyLogs'
 	| 'reviews'
+	| 'githubRepos'
+	| 'githubCommitDays'
+	| 'codingDays'
+	| 'codingTimes'
 	| 'timelineEvents';
 
 export type DataImportResult = {

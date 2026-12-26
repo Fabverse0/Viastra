@@ -31,7 +31,7 @@ import (
 const (
 	maxDataBytes  = 64 << 20
 	maxZipEntries = 50_000
-	// An export has fewer than 20.
+	// An export has fewer than 30.
 	maxMembers = 64
 	maxRows    = 300_000
 	// The longest valid row, a note, needs about 1.3 MB when JSON escapes all of it.

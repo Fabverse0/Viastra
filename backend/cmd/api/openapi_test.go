@@ -127,6 +127,9 @@ func docsPushKey(t *testing.T) *webpush.Key {
 type docsPushServices struct{}
 
 func (docsPushServices) RoundTrip(r *http.Request) (*http.Response, error) {
+	if answer := docsConnectedServices(r); answer != nil {
+		return answer, nil
+	}
 	status, err := strconv.Atoi(path.Base(r.URL.Path))
 	return &http.Response{StatusCode: status, Header: http.Header{}, Body: http.NoBody}, err
 }

@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import type { TimelineItem } from '#lib/api/timeline.js';
-import { groupEvents, clock, withTimes } from './events';
+import { clock, describe, groupEvents, withTimes } from './events';
 
 const event: TimelineItem = {
 	id: '1',
@@ -39,4 +39,22 @@ it('marks a time that repeats within the same minute', () => {
 		['17.00', true],
 		['16.59', false]
 	]);
+});
+
+it('describes commits and coding time', () => {
+	const commits = { ...event, type: 'commits.recorded', source: 'github', title: 'a/b' } as const;
+	expect(describe({ ...commits, commits: 1 })).toEqual({ label: '1 commit', text: 'a/b' });
+	expect(describe({ ...commits, commits: 3 })).toEqual({ label: '3 commit', text: 'a/b' });
+	const coding = { ...event, type: 'coding.recorded', source: 'wakatime' } as const;
+	expect(describe({ ...coding, seconds: 12_000, projects: ['viastra', 'skripsi'] })).toEqual({
+		label: 'Ngoding di viastra, skripsi',
+		text: '3 jam 20 menit'
+	});
+	expect(describe({ ...coding, seconds: 7200, projects: [] })).toEqual({
+		label: 'Ngoding',
+		text: '2 jam'
+	});
+	expect(describe({ ...coding, seconds: 60 }).text).toBe('1 menit');
+	expect(describe({ ...event, title: 'Lari' })).toEqual({ label: 'Tugas selesai', text: 'Lari' });
+	expect(describe({ ...event, type: 'mood.recorded', mood: 5 }).label).toBe('Mood dicatat');
 });
