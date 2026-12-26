@@ -244,7 +244,7 @@
 		position: sticky;
 		z-index: 7;
 		top: 0;
-		background: #f7f7f5;
+		background: var(--color-grid-head);
 	}
 	.names button {
 		display: flex;
@@ -282,7 +282,7 @@
 	}
 	.whole {
 		min-height: 2.5rem;
-		border-block: 1px solid #1111111a;
+		border-block: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
 	}
 	.whole > span {
 		padding-top: 0.625rem;
@@ -303,7 +303,7 @@
 		scrollbar-width: thin;
 	}
 	.whole .target {
-		background: #11111114;
+		background: color-mix(in srgb, var(--color-ink) 8%, transparent);
 	}
 	.body {
 		position: relative;
@@ -330,12 +330,15 @@
 	}
 	.column {
 		position: relative;
-		border-left: 1px solid #11111117;
-		background: repeating-linear-gradient(#11111117 0 1px, #0000 1px calc(100% / 24));
+		border-left: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
+		background: repeating-linear-gradient(
+			color-mix(in srgb, var(--color-ink) 9%, transparent) 0 1px,
+			#0000 1px calc(100% / 24)
+		);
 		cursor: cell;
 	}
 	.column.today {
-		background-color: #ffffff96;
+		background-color: color-mix(in srgb, var(--color-raise) 59%, transparent);
 	}
 	.now {
 		position: absolute;
@@ -349,7 +352,11 @@
 	.skipped {
 		position: absolute;
 		inset-inline: 0;
-		background: repeating-linear-gradient(-45deg, #1111111f 0 1px, #0000 1px 8px);
+		background: repeating-linear-gradient(
+			-45deg,
+			color-mix(in srgb, var(--color-ink) 12%, transparent) 0 1px,
+			#0000 1px 8px
+		);
 		pointer-events: none;
 	}
 	.ghost {
@@ -361,7 +368,7 @@
 		background: var(--soft);
 		box-shadow:
 			0 14px 24px -10px #00000070,
-			inset 0 0 0 1.5px #11111133;
+			inset 0 0 0 1.5px color-mix(in srgb, var(--color-ink) 20%, transparent);
 		font-size: 0.8125rem;
 		line-height: 1.25;
 		overflow: hidden;
@@ -375,7 +382,7 @@
 		overflow-wrap: anywhere;
 	}
 	.ghost.drawn {
-		background: #111111e6;
+		background: color-mix(in srgb, var(--color-ink) 90%, transparent);
 		color: var(--color-on-ink);
 		font-weight: 600;
 	}
@@ -402,7 +409,7 @@
 			position: sticky;
 			z-index: 5;
 			left: 0;
-			background: #f7f7f5;
+			background: var(--color-grid-head);
 		}
 		/* The page scrolls, so nothing has to be left out. */
 		.single .whole ul {

@@ -98,7 +98,7 @@
 			opacity 200ms;
 	}
 	dialog::backdrop {
-		background: #11111155;
+		background: var(--color-scrim);
 		/* Keeps the page behind it still. */
 		overflow: hidden;
 		overscroll-behavior: contain;

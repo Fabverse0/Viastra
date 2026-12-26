@@ -29,12 +29,12 @@
 
 <style>
 	.morning {
-		background: linear-gradient(165deg, #f1dccd 0, #f1e9dc 46%, #f1f0ec 100%);
+		background: var(--sky-morning);
 	}
 	.day {
-		background: linear-gradient(165deg, #d3deea 0, #e4e9ec 48%, #f2f1ec 100%);
+		background: var(--sky-day);
 	}
 	.night {
-		background: linear-gradient(165deg, #d5d0e3 0, #dfdce8 45%, #eeebec 100%);
+		background: var(--sky-night);
 	}
 </style>

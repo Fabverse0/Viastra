@@ -66,7 +66,7 @@
 	}
 	@media (hover: hover) and (pointer: fine) {
 		button:hover:not([aria-pressed='true'], [aria-disabled='true']) {
-			background: #1111111f;
+			background: color-mix(in srgb, var(--color-ink) 12%, transparent);
 		}
 	}
 </style>

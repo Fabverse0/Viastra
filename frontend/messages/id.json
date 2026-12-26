@@ -1355,5 +1355,10 @@
 	"obsidian_error_folder": "Nama folder itu tidak bisa dipakai. Pakai nama biasa seperti Viastra, tanpa titik di awal atau karakter khusus.",
 	"obsidian_error_parts": "Ada pilihan yang tidak dikenal. Muat ulang halaman lalu coba lagi.",
 	"obsidian_error_busy": "Pengiriman lain masih berjalan. Coba lagi sebentar lagi.",
-	"obsidian_state_stopped": "Pengiriman berhenti"
+	"obsidian_state_stopped": "Pengiriman berhenti",
+	"theme_title": "Tampilan",
+	"theme_text": "Berlaku di perangkat ini saja.",
+	"theme_system": "Ikuti perangkat",
+	"theme_light": "Terang",
+	"theme_dark": "Gelap"
 }

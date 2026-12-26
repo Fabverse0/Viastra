@@ -64,11 +64,11 @@
 		font-weight: 600;
 	}
 	.hours:active {
-		background: #1111111f;
+		background: color-mix(in srgb, var(--color-ink) 12%, transparent);
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.hours:hover {
-			background: #1111111f;
+			background: color-mix(in srgb, var(--color-ink) 12%, transparent);
 		}
 	}
 </style>

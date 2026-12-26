@@ -80,25 +80,25 @@
 	.grid-month {
 		display: grid;
 		grid-template-columns: repeat(7, minmax(0, 1fr));
-		border-top: 1px solid #11111117;
-		border-left: 1px solid #11111117;
+		border-top: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
+		border-left: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
 	}
 	.day {
 		position: relative;
 		min-height: 9.25rem;
 		padding: 0.3125rem;
-		border-right: 1px solid #11111117;
-		border-bottom: 1px solid #11111117;
+		border-right: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
+		border-bottom: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
 	}
 	.day.today {
-		background: #ffffff96;
+		background: color-mix(in srgb, var(--color-raise) 59%, transparent);
 	}
 	.day.chosen {
 		border-radius: 0.75rem;
 		box-shadow: inset 0 0 0 2px var(--color-ink);
 	}
 	.day.target {
-		background: #11111114;
+		background: color-mix(in srgb, var(--color-ink) 8%, transparent);
 	}
 	.number {
 		display: grid;
@@ -155,7 +155,7 @@
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.day:not(.today) .number:hover {
-			background: #11111114;
+			background: color-mix(in srgb, var(--color-ink) 8%, transparent);
 		}
 		.more:hover {
 			text-decoration: underline;

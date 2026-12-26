@@ -61,7 +61,7 @@
 		inset: 2.875rem 0 auto;
 		height: 0.375rem;
 		border-radius: 0.1875rem;
-		background: #1111111f;
+		background: color-mix(in srgb, var(--color-ink) 12%, transparent);
 		overflow: hidden;
 	}
 	.track i {
@@ -101,7 +101,7 @@
 		width: 2rem;
 		height: 2rem;
 		border-radius: 50%;
-		box-shadow: 0 0 0 3px #fcfcfb;
+		box-shadow: 0 0 0 3px var(--color-button);
 		color: var(--color-on-ink);
 		font-size: 0.875rem;
 		font-weight: 700;
