@@ -317,7 +317,7 @@ func docsExpect(t *testing.T, doc *openapi3.T) docsCoverage {
 			c.documented[docsNote(name, parameter.Value.In, parameter.Value.Name)] = true
 		}
 		if operation.RequestBody != nil {
-			if media := operation.RequestBody.Value.Content["application/json"]; media.Schema != nil {
+			if media := operation.RequestBody.Value.Content["application/json"]; media != nil && media.Schema != nil {
 				c.walk(t, media.Schema, docsNote(name, "body"), false)
 			}
 		}
@@ -470,7 +470,7 @@ func (a *docsApp) check(t *testing.T, call docsCall, r *http.Request, got *httpt
 			}
 		}
 		if operation.RequestBody != nil && call.body != "" {
-			if media := operation.RequestBody.Value.Content["application/json"]; media.Schema != nil {
+			if media := operation.RequestBody.Value.Content["application/json"]; media != nil && media.Schema != nil {
 				a.coverage.see(media.Schema, docsNote(name, "body"), docsDecode(t, []byte(call.body)))
 			}
 		}
