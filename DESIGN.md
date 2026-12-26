@@ -158,7 +158,7 @@ Kartu memakai garis dalam `inset 0 0 0 1px #ffffffe6` dan satu bayangan pendek `
 
 Halaman yang satu keluarga memakai tab (`SectionTabs`), bukan tempat baru di menu: Jejak berisi Kegiatan, Review, dan Pencapaian, sedangkan Goal berisi Goal dan Visi.
 
-Menu hanya memuat halaman yang sudah ada. Kalender baru muncul di menu setelah halamannya jadi. Sebelum itu, tempatnya di bar HP dipakai Goal supaya tombol tambah tetap di tengah.
+Menu hanya memuat halaman yang sudah ada.
 
 ---
 
